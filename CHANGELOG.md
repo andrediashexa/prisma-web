@@ -16,6 +16,21 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.50.0 - BNG sessions — 2026-12-01
+
+### Added
+- A **BNG** section on each router with Prisma 0.155.7 or newer (#98):
+  - **Sessions:** who is dialled in over PPPoE, with the address, the IPv6 prefixes, the state, the uptime, the traffic and the plan. A session's detail shows how its plan is enforced: the shaper's queue, delays and drops, or the policer's drops.
+  - **Status:** the PPPoE control plane, the sessions by state against the limit, the pools, how each direction's plan is enforced, and each RADIUS server's state.
+  - **Session trail:** who held an inside address (IPv4 or IPv6) and when, searched by user, address, session id, an instant or a period. The search is an operator's and is in the change log. The trail's hash chain is checked, with its head to compare with a copy kept elsewhere.
+- Operators can end one PPPoE session or all of them, after a confirmation. A router before Prisma 0.155.9 is refused before it is asked, since it lets no API client end a session (#98).
+
+### Changed
+- The Box log offers the **RADIUS** and **Session trail** kinds (#98).
+
+### Internal
+- The Prisma contract is fetched at 0.156.7; integration notes read up to 0.156.7. The fetch works with no credential while prismarouting is public, and falls back to it when the deploy key is refused. The mock reports 0.156.7 and answers the PPPoE reads and clears (#98).
+
 ## 0.49.0 - Live upgrade download — 2026-10-12
 
 ### Changed

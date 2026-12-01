@@ -334,6 +334,17 @@ sequenceDiagram
   `front/src/components/clear-action.tsx`, a button with a confirmation that says what the clear
   disrupts, placed where the object is shown (interfaces, BGP sessions, OSPF, IS-IS, a CGNAT
   subscriber). The monitor probes `prisma.v1.SystemService`'s health to know whether a box has it.
+- **BNG (#98):** the PPPoE reads of Prisma 0.155.7 behind `routes/pppoe.rs`:
+  `GET /api/routers/{id}/pppoe/sessions`, `/pppoe/sessions/{session_id}` (16 hexadecimal digits,
+  checked before the box), `/pppoe/summary`, `/pppoe/history?user&address&session_id&at|since&last`
+  and `/pppoe/verify`, each the box's typed answer with its screen in `text`; a box before
+  0.155.7 is 501 with the release named. The history says who held an inside address and when,
+  so, like the CGNAT translation lookup, it is an operator's and recorded (`router.pppoe-history`,
+  with its filters). The session clears (`pppoe_session`, `pppoe_user`, `pppoe_address`,
+  `pppoe_all`) go through the same `POST /api/routers/{id}/clear`, refused (409) on a box before
+  0.155.9, where no API client may end a session. The front's `/routers/{id}/bng` pages
+  (Sessions, Status, Session trail) share `components/bng/`; the mock's `bng.rs` answers three
+  sessions, RADIUS with a server in its dead-time and a trail in which an address changed hands.
 - **Live CGNAT log (#49):** the back end's only streaming route, `routes/log_watch.rs`, relays
   `WatchLogging` as Server-Sent Events (axum's `Sse`, a keep-alive every 15 s); Caddy passes
   `text/event-stream` through as it comes. `front/src/components/cgnat/live-log.tsx` reads it with

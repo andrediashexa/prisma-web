@@ -422,7 +422,150 @@ export interface UpgradeProgress {
 }
 
 /** OperationalService.Clear's targets (Prisma 0.149.25, #48). */
-export type ClearTarget = "interface_counters" | "cgnat_subscriber" | "bgp" | "ospf_process" | "ospf_neighbor" | "isis_adjacency" | "configuration_pending"
+export type ClearTarget =
+  | "interface_counters"
+  | "cgnat_subscriber"
+  | "bgp"
+  | "ospf_process"
+  | "ospf_neighbor"
+  | "isis_adjacency"
+  | "configuration_pending"
+  // Prisma 0.155.7 (#98): PPPoE sessions ended.
+  | "pppoe_session"
+  | "pppoe_user"
+  | "pppoe_address"
+  | "pppoe_all"
+
+/** One PPPoE session (Prisma 0.155.7, #98). Counters reset with the session; kbit/s; "" is none. */
+export interface PppoeSession {
+  session_id: string
+  user: string
+  address: string
+  mac: string
+  interface: string
+  state: string
+  uptime_seconds: number
+  rx_bytes: number
+  tx_bytes: number
+  rate_limit_down_kbit: number
+  rate_limit_up_kbit: number
+  ipv6_prefix: string
+  ipv6_delegated_prefix: string
+}
+
+export interface PppoeSessions {
+  running: boolean
+  sessions: PppoeSession[]
+  text: string
+}
+
+export interface PppoePolicer {
+  direction: string
+  conform_packets: number
+  dropped_packets: number
+}
+
+/** A session's queue, one direction (Prisma 0.155.15). */
+export interface PppoeShaper {
+  direction: string
+  rate_kbit: number
+  queue_ms: number
+  queued_packets: number
+  queued_bytes: number
+  queued_ms: number
+  queued_bytes_max: number
+  passed_packets: number
+  delayed_packets: number
+  dropped_queue_packets: number
+  dropped_codel_packets: number
+  dropped_box_packets: number
+  bytes: number
+  delay_avg_us: number
+  delay_max_us: number
+}
+
+export interface PppoeSessionDetail {
+  session: PppoeSession | null
+  sw_if_index: number
+  policers: PppoePolicer[]
+  shapers: PppoeShaper[]
+  text: string
+}
+
+export interface PppoeDelegatedPool {
+  prefix: string
+  length: number
+}
+
+export interface PppoeSummary {
+  configured: boolean
+  control_plane: string
+  sessions_active: number
+  sessions_starting: number
+  sessions_finishing: number
+  trail_known: boolean
+  trail_written: number
+  trail_failed: number
+  trail_seq: number
+  refusals_known: boolean
+  refused_not_access: number
+  refused_mac_held: number
+  access_interfaces: string[]
+  radius: boolean
+  local_users: number
+  radius_mode: string
+  radius_servers: { address: string; role: string; priority: number; state: string }[]
+  accounting: boolean
+  dynamic_authorization_listen: string
+  dynamic_authorization_port: number
+  dynamic_authorization_clients: number
+  address_pools: string[]
+  gateway: string
+  session_limit: number
+  rate_limit_default_down_kbit: number
+  rate_limit_default_up_kbit: number
+  text: string
+  ipv6: boolean
+  ipv6_prefix_pools: string[]
+  ipv6_delegated_pools: PppoeDelegatedPool[]
+  rate_limit_download: string
+  rate_limit_upload: string
+}
+
+export interface PppoeHistorySession {
+  user: string
+  address: string
+  session_id: string
+  mac: string
+  interface: string
+  start: string | null
+  stop: string | null
+  held: boolean
+  cause: string
+  ipv6_prefix: string
+  ipv6_delegated_prefix: string
+  delegated: string | null
+}
+
+export interface PppoeHistory {
+  sessions: PppoeHistorySession[]
+  more: number
+  text: string
+}
+
+export interface PppoeHistoryVerification {
+  path: string
+  verdict: "UNSPECIFIED" | "INTACT" | "NO_TRAIL" | "NO_CHAINED_ENTRIES" | "ALTERED" | "REMOVED" | "UNREADABLE"
+  files: number
+  checked: number
+  first_seq: number
+  uncovered: string[]
+  head_seq: number
+  head_sha256: string
+  entry: number
+  problem: string[]
+  text: string
+}
 
 /** TelemetryService.WatchLogging's events (Prisma 0.149.25, #49); the kind by name. */
 export interface WatchedLogEvent {

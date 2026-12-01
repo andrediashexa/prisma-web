@@ -187,13 +187,13 @@ prisma-web compares it with the release recorded below and follows every entry.
 
 | Fetched to | From prismarouting | sha256 (`prisma-contract.lock`) |
 |---|---|---|
-| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.153.3 | `9f767af77bcd343f9665a28f4d9ffbb7d195fc93478af065276efe8eca4856b4` |
-| `docs/prisma-api.md` | `docs/api.md` at v0.153.3 | `c2d5a5673fc55ec217186295958a135017c5b186c3587856fbb4345be1d1f60d` |
-| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.153.3 | `cd9b712b0097a8f1f7a24f1fe5579746252700d0fcc2cadb5aa6c3094d9e0342` |
+| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.156.7 | `9b298af151af06689e5e694c5b2e5b832d9b154241567f64fa5c1cf303e8ce32` |
+| `docs/prisma-api.md` | `docs/api.md` at v0.156.7 | `b64ebb1949046820bbaebc79fcf62948487fc8c738111e5118c4278dacd83983` |
+| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.156.7 | `a45bda5993a1e824b9d7862c7e8140a0c77f73d1730fa189e63660ddb5a745b3` |
 
-0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md.
+0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15).
 
-Read up to 0.153.3 in `clients.md` and already handled:
+Read up to 0.156.7 in `clients.md` and already handled:
 - 0.149.3 made an unknown `speed_bps` 0; prisma-web still treats 4294967295000 as unknown for
   0.149.2 boxes (#25).
 - 0.149.4: after an upgrade the API can refuse connections for a while on older boxes; the monitor
@@ -755,6 +755,30 @@ Read up to 0.153.3 in `clients.md` and already handled:
   `DOWNLOAD` lines as rows. "Last run" (GetUpgradeStatus) shows the numbers during a download. The
   back end already passed every field. The mock streams a download with a stall and a resume from
   0.153.3. A sha256 mismatch retried once and a `FAILED` output naming the connections need nothing.
+- 0.153.4 to 0.153.8 (contract unchanged): screen text (`GetHardware`'s claim note), which public
+  address a BPA arrival gets, fewer `settings` warnings at boot, a lab, and a statistics segment
+  sized per thread. prisma-web parses none of it; nothing to change.
+- 0.154.0 to 0.155.6 (contract unchanged): the BNG arrives as configuration text (`pppoe`, then
+  RADIUS under `aaa`), `show pppoe` screens, `pppoe_session<n>` and `tap1863` interfaces the client
+  must not configure, and the events' component `bng` with kinds `start`, `exit` and `radius`.
+- 0.155.7 (additive, #597), 0.155.12 (IPv6) and 0.155.15 (shapers): the BNG typed. Followed in #98
+  for its reads and clears: the `BNG` pages list the sessions (IPv6 prefixes, the plan), a
+  session's shapers and policers, the summary with each RADIUS server's state, and the session
+  trail with its hash chain; the trail is an operator's and recorded. The clears need 0.155.9
+  (before it only root may, and a client's certificate never is), so prisma-web refuses them
+  there; a box before 0.155.7 is 501 with the release named. The box log offers the kinds `radius`
+  and `trail` (0.155.5, 0.155.11), and shows any other kind as it comes. The configuration areas
+  `pppoe` and `aaa` (write-only secrets; the IPv6 and rate-limit fields applied only when named)
+  and their commit-check refusals (0.156.5) are the next step.
+- 0.155.8 to 0.155.11, 0.155.13, 0.155.14, 0.155.16 to 0.155.19, 0.156.0 to 0.156.3 (contract
+  unchanged): session limits, bug fixes the release gates above follow, SNMP, a VM's management
+  card in a VRF, the medium, documents, and `LookupTranslation`'s text saying `BPA`
+  (prisma-web reads `source`).
+- 0.156.4 (contract unchanged): a certificate naming root, or one naming no account, is
+  `UNAUTHENTICATED` in the box's words. prisma-web's certificates name `prisma-api`; the fleet
+  status shows the refusal as it comes.
+- 0.156.6 and 0.156.7 (contract unchanged): wording, and `LogStream.spill_cap_bytes` sized from the
+  log volume; the log export card already shows the cap the box sends.
 - On 0.151.5 (seen 2026-10-05 on 192.0.2.166, #92) GetSchema states the static route's
   `<next-hop>` as kind `address` with `source: next_hops`, though its help says "an address, an
   interface, blackhole, Null0 or reject" and the box's own configuration holds

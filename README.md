@@ -40,10 +40,11 @@ flowchart LR
 
 ## Starting up
 
-The Prisma contract (its proto and API guide) lives in the private repository
-`andrediashexa/prismarouting` and is not committed here: fetch it first, with a credential that can
-read that repository (`PRISMAROUTING_SSH_KEY`, a read-only deploy key; `PRISMAROUTING_TOKEN`; or
-the GitHub CLI's login). CI uses the deploy key, kept as a repository secret. Each file is checked
+The Prisma contract (its proto and API guide) lives in the repository
+`andrediashexa/prismarouting` and is not committed here: fetch it first. A credential that can
+read that repository is used when one is set (`PRISMAROUTING_SSH_KEY`, a read-only deploy key;
+`PRISMAROUTING_TOKEN`; or the GitHub CLI's login); with none, the files are read anonymously,
+which works while the repository is public. CI uses the deploy key, kept as a repository secret. Each file is checked
 against the sha256 in `prisma-contract.lock`.
 
 ```bash
