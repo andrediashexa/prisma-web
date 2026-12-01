@@ -150,6 +150,10 @@ def tls_checks(admin, args):
         check(st == 501 and "0.152.11" in errmsg(b), "a peer copy path is refused on a box before 0.152.11, which would read the default one", b)
         st, b = admin.get(f"/routers/{r['id']}/cgnat/ha")
         check(st == 200 and [x.get("family", 0) for x in b["routers"]] == [0], "a box before 0.153.1 sends family 0 and one router per VRRP id", b.get("routers"))
+        st, b = admin.get(f"/routers/{r['id']}/pppoe/sessions")
+        check(st == 501 and "0.155.7" in errmsg(b), "a box before the BNG has no PPPoE through its API, and says which release has", b)
+        st, b = admin.post(f"/routers/{r['id']}/clear", {"target": "pppoe_all"})
+        check(st == 409 and "0.155.9" in errmsg(b), "a PPPoE clear is refused before a box on which no API client may end a session", b)
     finally:
         admin.delete(f"/routers/{r['id']}")
     read_only_checks(admin, args)
@@ -760,6 +764,56 @@ def system_checks(admin, R, router_id):
     check(audit["items"] and audit["items"][0]["details"].get("connection_lost") is True, "the audit log says the connection was lost", audit["items"][:1])
 
 
+def bng_checks(admin, R, router_id):
+    """The BNG's PPPoE sessions (Prisma 0.155.7, #98): the reads, the trail an operator searches and the
+    change log records, and the session clears."""
+    st, b = admin.get(f"{R}/pppoe/sessions")
+    users = [(x["user"], x["state"]) for x in b.get("sessions", [])] if st == 200 else []
+    check(st == 200 and b["running"] and ("alice", "active") in users and ("", "starting") in users and b["text"],
+          "the sessions list who is dialled in, one still authenticating, with the box's screen", b)
+    alice = next((x for x in b.get("sessions", []) if x["user"] == "alice"), {})
+    check(alice.get("ipv6_delegated_prefix") == "2001:db8:200::/56" and alice.get("rate_limit_down_kbit") == 300000,
+          "a session carries its IPv6 prefixes and its plan in kbit/s", alice)
+    st, d = admin.get(f"{R}/pppoe/sessions/{alice.get('session_id', '').upper()}")
+    check(st == 200 and [q["direction"] for q in d["shapers"]] == ["down"] and [p["direction"] for p in d["policers"]] == ["up"],
+          "a session's detail: the download shaped, the upload policed (the default since 0.155.15)", d)
+    st, b = admin.get(f"{R}/pppoe/sessions/0a1b")
+    check(st == 422, "a session id that is not 16 hexadecimal digits is refused before the router", b)
+    st, b = admin.get(f"{R}/pppoe/sessions/ffffffffffffffff")
+    check(st == 404 and "no PPPoE session" in errmsg(b), "an unknown session is the router's NOT_FOUND, in its words", b)
+    st, s = admin.get(f"{R}/pppoe/summary")
+    check(st == 200 and s["control_plane"] == "running" and s["sessions_active"] == 2 and s["rate_limit_download"] == "shaper"
+          and [(x["address"], x["state"]) for x in s["radius_servers"]] == [("192.0.2.10", "active"), ("192.0.2.11", "failed")],
+          "the summary: the control plane, the sessions by state, how plans are enforced, each RADIUS server's state", s)
+    st, h = admin.get(f"{R}/pppoe/history?address=100.64.0.10")
+    held = [(x["user"], x["held"], x.get("cause", "")) for x in h.get("sessions", [])] if st == 200 else []
+    check(held == [("dave", False, "User-Request"), ("alice", True, "")] and all(x["start"] for x in h["sessions"]),
+          "the trail says who held an inside address, oldest first: dave until he hung up, alice since", h)
+    st, h = admin.get(f"{R}/pppoe/history?address=100.64.0.10&at=50h")
+    check(st == 200 and [x["user"] for x in h["sessions"]] == ["dave"], "at an instant, only who held it then", h)
+    st, h = admin.get(f"{R}/pppoe/history?address=2001:db8:200:0:1::1")
+    check(st == 200 and [x["user"] for x in h["sessions"]] == ["alice"] and h["sessions"][0]["delegated"],
+          "an IPv6 address names the session its delegated prefix was given to (0.155.12)", h)
+    st, b = admin.get(f"{R}/pppoe/history?at=1h&since=2d")
+    check(st == 422, "an instant and a period together are refused before the router", b)
+    st, b = admin.get(f"{R}/pppoe/history?since=yesterday")
+    check(st == 422 and "not a time" in errmsg(b), "a time the router cannot read is refused in its words", b)
+    st, audit = admin.get(f"/audit?router_id={router_id}&action=router.pppoe-history&limit=10")
+    check(any(e["details"].get("address") == "100.64.0.10" for e in audit.get("items", [])), "each trail search is in the change log, with its filters", audit)
+    st, v = admin.get(f"{R}/pppoe/verify")
+    check(st == 200 and v["verdict"] == "INTACT" and v["head_seq"] == 1042 and len(v["head_sha256"]) == 64,
+          "the trail's hash chain is intact, its head to compare with a copy off the box", v)
+    st, b = admin.post(f"{R}/clear", {"target": "pppoe_session", "name": alice.get("session_id", "")})
+    check(st == 200 and b["command"] == f"clear pppoe session {alice.get('session_id')}", "an operator ends a PPPoE session", b)
+    st, b = admin.post(f"{R}/clear", {"target": "pppoe_user", "name": "nobody"})
+    check(st == 409 and "no PPPoE session" in errmsg(b), "ending a user with no session is the router's refusal", b)
+    st, b = admin.post(f"{R}/clear", {"target": "pppoe_session", "name": "alice"})
+    check(st == 422, "a session clear needs a session id", b)
+    st, b = admin.get(f"{R}/events?kind=radius&last=0")
+    check(st == 200 and any(e["subject"] == "192.0.2.11" and e.get("component") == "bng" for e in b["events"]),
+          "a RADIUS server's failure is in the box's record, from the BNG (0.155.5)", b)
+
+
 def cgnat_screen_checks(admin, R, router_id):
     """The rest of show cgnat, typed (Prisma 0.150.3, #63)."""
     for name, key in [("top", "subscribers"), ("blocks", "pools"), ("drops", "nodes"), ("memory", "heap_bytes"), ("algs", "pools"),
@@ -1188,7 +1242,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.153.3"), "the main mock reports 0.153.3 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.156.7"), "the main mock reports 0.156.7 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -1486,6 +1540,15 @@ def lab(admin, args):
             for name in ("top", "drops", "memory", "blocks", "identity", "history", "algs", "forwards", "ha"):
                 st, b = admin.get(f"{R}/cgnat/{name}")
                 check(st == 200 and b.get("text") is not None, f"the real Prisma's {name} screen ({st})", b if st != 200 else None)
+        # The BNG's reads (0.155.7, #98): reads only; no history search (it names subscribers) and no clear.
+        st, b = admin.get(f"{R}/pppoe/summary")
+        if st == 501:
+            check("0.155.7" in errmsg(b), "no typed PPPoE: a box before 0.155.7, said so", b)
+        else:
+            check(st == 200 and b.get("text") is not None, f"the real Prisma's PPPoE summary: configured {b.get('configured')}, control plane {b.get('control_plane') or '-'}", b)
+            for path in ("sessions", "verify"):
+                st, b = admin.get(f"{R}/pppoe/{path}")
+                check(st == 200 and b.get("text") is not None, f"the real Prisma's PPPoE {path} ({st}){': ' + b.get('verdict', '') if path == 'verify' and st == 200 else ''}", b if st != 200 else None)
         # WatchLogging only reads the box's observation ring: a 3 s watch, read-only (#49).
         if st_lab.get("system_service"):
             check(True, f"WhoAmI can_operate on the real Prisma: {(st_lab.get('access') or {}).get('can_operate')} (#51)")
@@ -1663,6 +1726,7 @@ def main():
         clear_checks(admin, R, router_id)
         log_watch_checks(admin, R, router_id)
         cgnat_screen_checks(admin, R, router_id)
+        bng_checks(admin, R, router_id)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)
         bfd_checks(admin, R)

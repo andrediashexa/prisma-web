@@ -5,6 +5,7 @@ pub mod config;
 mod dashboard;
 mod log_watch;
 mod ops;
+mod pppoe;
 mod route_table;
 mod screens;
 mod system;
@@ -52,6 +53,12 @@ pub fn router(state: AppState) -> Router {
         .route("/routers/{id}/show", post(ops::show))
         .route("/routers/{id}/clear", post(ops::clear))
         .route("/routers/{id}/cgnat/{screen}", get(cgnat_screens::screen))
+        // Prisma 0.155.7 (#98): the BNG's PPPoE sessions.
+        .route("/routers/{id}/pppoe/sessions", get(pppoe::sessions))
+        .route("/routers/{id}/pppoe/sessions/{sid}", get(pppoe::session))
+        .route("/routers/{id}/pppoe/summary", get(pppoe::summary))
+        .route("/routers/{id}/pppoe/history", get(pppoe::history))
+        .route("/routers/{id}/pppoe/verify", get(pppoe::verify))
         .route("/routers/{id}/screens/{name}", get(screens::screen))
         .route("/routers/{id}/snmp-file", get(screens::snmp_file))
         // Prisma 0.151.14 (#75): `show log`.

@@ -55,6 +55,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "prisma.v1.LoggingDestinationState.last_sent",
         // Prisma 0.152.9 (#87): when the per-CPU usage's window ended.
         "prisma.v1.SystemInfo.cpu_usage_at",
+        // Prisma 0.155.7 (#98): the PPPoE session trail.
+        "prisma.v1.PppoeHistorySession.start", "prisma.v1.PppoeHistorySession.stop", "prisma.v1.PppoeHistorySession.delegated",
     ] {
         cfg = cfg.field_attribute(ts, "#[serde(serialize_with = \"crate::ser::timestamp\")]");
     }

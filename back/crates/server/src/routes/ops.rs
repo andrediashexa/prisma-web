@@ -157,6 +157,9 @@ pub struct ClearBody {
     bgp: String,
 }
 
+/// An administrator's `Clear` of PPPoE sessions applies from this release (prismarouting 0.155.9).
+const PPPOE_CLEAR_SINCE: (u32, u32, u32) = (0, 155, 9);
+
 /// The request `Clear` takes for a body; what the UI names wrongly is a 400 here (#48).
 fn clear_request(b: &ClearBody) -> Result<ClearRequest, AppError> {
     use clear_request::{BgpMode, Target};
@@ -169,6 +172,11 @@ fn clear_request(b: &ClearBody) -> Result<ClearRequest, AppError> {
         "isis_adjacency" => Target::IsisAdjacency,
         // Prisma 0.151.5 (#70): give up what the boot left out, so `save` writes again.
         "configuration_pending" => Target::ConfigurationPending,
+        // Prisma 0.155.7 (#98): PPPoE sessions ended; each CPE redials.
+        "pppoe_session" => Target::PppoeSession,
+        "pppoe_user" => Target::PppoeUser,
+        "pppoe_address" => Target::PppoeAddress,
+        "pppoe_all" => Target::PppoeAll,
         t => return Err(AppError::BadRequest(format!("'{t}' is not something to clear"))),
     };
     let bgp = match b.bgp.as_str() {
@@ -182,6 +190,19 @@ fn clear_request(b: &ClearBody) -> Result<ClearRequest, AppError> {
     if target == Target::CgnatSubscriber && name.parse::<std::net::IpAddr>().is_err() {
         return Err(AppError::BadRequest(format!("'{name}' is not a subscriber's address")));
     }
+    match target {
+        Target::PppoeSession if name.len() != 16 || !name.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            return Err(AppError::BadRequest(format!("'{name}' is not a session id (16 hexadecimal digits)")))
+        }
+        Target::PppoeAddress if name.parse::<std::net::IpAddr>().is_err() => {
+            return Err(AppError::BadRequest(format!("'{name}' is not a subscriber's address")))
+        }
+        Target::PppoeUser if name.is_empty() => return Err(AppError::BadRequest("which user's sessions".into())),
+        Target::PppoeAll if !name.is_empty() => return Err(AppError::BadRequest("every session: no name".into())),
+        _ => {}
+    }
+    let name = if target == Target::PppoeSession { name.to_ascii_lowercase() } else { name.to_string() };
+    let name = name.as_str();
     Ok(ClearRequest { target: target as i32, name: name.to_string(), bgp: bgp as i32, ..Default::default() })
 }
 
@@ -198,6 +219,13 @@ pub async fn clear(
     user.require(Role::Operator)?;
     let msg = clear_request(&b)?;
     let r = st.routers.get(id).await?;
+    if b.target.starts_with("pppoe_") {
+        // Before 0.155.9 only root may clear a PPPoE session, and a client's certificate is never root.
+        let release = r.ops().get_version(req(GetVersionRequest {})).await?.into_inner().release;
+        if super::config::release_triplet(&release).is_none_or(|v| v < PPPOE_CLEAR_SINCE) {
+            return Err(AppError::Conflict(format!("Prisma {release} lets no API client end a PPPoE session: it needs 0.155.9")));
+        }
+    }
     let res = r.ops().clear(req(msg)).await;
     let mut entry = Entry::by(&user, &meta, "router.clear").target(&r.name).router(id);
     entry = entry.details(json!({
@@ -315,5 +343,18 @@ mod tests {
         assert!(clear_request(&body("bgp", "x", "harder")).is_err());
         assert!(clear_request(&body("cgnat_subscriber", "not-an-ip", "")).is_err());
         assert!(clear_request(&body("cgnat_subscriber", "100.64.0.10", "")).is_ok());
+    }
+
+    #[test]
+    fn a_pppoe_clear_names_what_it_ends() {
+        use clear_request::Target;
+        let r = clear_request(&body("pppoe_session", " 0A1B2C3D4E5F6071 ", "")).unwrap();
+        assert_eq!((r.target(), r.name.as_str()), (Target::PppoeSession, "0a1b2c3d4e5f6071"));
+        assert_eq!(clear_request(&body("pppoe_all", "", "")).unwrap().target(), Target::PppoeAll);
+        assert!(clear_request(&body("pppoe_session", "0a1b", "")).is_err());
+        assert!(clear_request(&body("pppoe_address", "alice", "")).is_err());
+        assert!(clear_request(&body("pppoe_user", " ", "")).is_err());
+        assert!(clear_request(&body("pppoe_all", "alice", "")).is_err());
+        assert!(PPPOE_CLEAR_SINCE == (0, 155, 9));
     }
 }

@@ -502,6 +502,27 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         before_0_150_3()?;
         Ok(Response::new(crate::cgnat_screens::forwards(&req.get_ref().pool)))
     }
+    // The BNG's PPPoE sessions (0.155.7, #98).
+    async fn list_pppoe_sessions(&self, _: Request<ListPppoeSessionsRequest>) -> R<PppoeSessions> {
+        crate::bng::since_bng()?;
+        Ok(Response::new(crate::bng::sessions()))
+    }
+    async fn get_pppoe_session(&self, req: Request<GetPppoeSessionRequest>) -> R<PppoeSessionDetail> {
+        crate::bng::since_bng()?;
+        crate::bng::session(&req.get_ref().session_id).map(Response::new)
+    }
+    async fn get_pppoe_summary(&self, _: Request<GetPppoeSummaryRequest>) -> R<PppoeSummary> {
+        crate::bng::since_bng()?;
+        Ok(Response::new(crate::bng::summary()))
+    }
+    async fn list_pppoe_history(&self, req: Request<ListPppoeHistoryRequest>) -> R<PppoeHistory> {
+        crate::bng::since_bng()?;
+        crate::bng::history(req.get_ref()).map(Response::new)
+    }
+    async fn verify_pppoe_history(&self, _: Request<VerifyPppoeHistoryRequest>) -> R<PppoeHistoryVerification> {
+        crate::bng::since_bng()?;
+        Ok(Response::new(crate::bng::verify()))
+    }
     async fn get_ha_status(&self, req: Request<GetHaStatusRequest>) -> R<HaStatus> {
         before_0_150_3()?;
         crate::cgnat_screens::ha_at(&req.get_ref().peer_path).map(Response::new)
@@ -768,6 +789,12 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
             Target::OspfProcess => "clear ip ospf process".to_string(),
             Target::OspfNeighbor => if name.is_empty() { "clear ip ospf neighbor".to_string() } else { format!("clear ip ospf neighbor {name}") },
             Target::IsisAdjacency => if name.is_empty() { "clear isis neighbor".to_string() } else { format!("clear isis neighbor {name}") },
+            // 0.155.7 (#98): the control plane ends them and each CPE redials, so the mock's stay.
+            Target::PppoeSession | Target::PppoeUser | Target::PppoeAddress | Target::PppoeAll => {
+                crate::bng::since_bng()?;
+                let target = req.target();
+                crate::bng::clear(target, name).map_err(|m| Status::failed_precondition(m))?
+            }
             Target::ConfigurationPending => {
                 let had = st.boot_pending.take().is_some();
                 // The state's lock is held here: the health follows on its own task.

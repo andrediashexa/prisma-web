@@ -52,6 +52,9 @@ const KINDS: [string, string][] = [
   ["gave-up", "Gave up"],
   // 0.152.7 (#84): a VRF move whose wait for FRR ran out.
   ["vrf-settle", "VRF settle"],
+  // 0.155.5 and 0.155.11 (#98): a RADIUS server failed or back, and the PPPoE session trail's head.
+  ["radius", "RADIUS"],
+  ["trail", "Session trail"],
 ]
 
 /** A remote syslog destination of the box's record and how sending to it goes (Prisma 0.152.2, #79). */

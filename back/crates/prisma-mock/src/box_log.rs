@@ -20,11 +20,14 @@ pub fn standing() -> bool {
     crate::operational::release_at_least((0, 152, 2))
 }
 
-pub const KINDS: [&str; 18] = [
+pub const KINDS: [&str; 21] = [
     "commit", "rollback", "confirm", "confirm-expired", "asked", "start", "boot", "upgraded", "link", "transceiver", "bgp", "bfd", "pool", "collector",
     "login", "settings", "gave-up",
     // 0.152.7 (#84): a VRF move whose wait for zebra ran out.
     "vrf-settle",
+    // 0.155.5 and 0.155.11 (#98): the PPPoE control plane's exit, a RADIUS server failed or back,
+    // and the session trail's head.
+    "exit", "radius", "trail",
 ];
 
 pub const SEVERITIES: [&str; 4] = ["error", "warning", "notice", "info"];
@@ -88,6 +91,18 @@ pub fn seed(boot: DateTime<Utc>) -> Vec<BoxEvent> {
             "flap",
             "interface wan0: link went down and came back between two readings (2 time(s)): the wire or the far end".into(),
         ));
+    }
+    if seen() && crate::operational::release_at_least((0, 155, 11)) {
+        // 0.155.5 and 0.155.11 (#98): a RADIUS server in its dead-time, and the session trail's head.
+        let at = boot + chrono::Duration::minutes(110);
+        log.push(BoxEvent {
+            component: "bng".into(),
+            ..happened(at, "warning", "host", "radius", "192.0.2.11", "failed", "RADIUS server 192.0.2.11 failed: no answer in 3 s, 1 retry".into())
+        });
+        log.push(BoxEvent {
+            component: "bng".into(),
+            ..happened(at + chrono::Duration::minutes(10), "info", "host", "trail", "pppoe-sessions.log", "", "session trail pppoe-sessions.log: head 1042 5f2b0c1e9a7d4e83".into())
+        });
     }
     if standing() {
         // The dirty fibre on lan0 (#76) was already there at the boot's first reading.

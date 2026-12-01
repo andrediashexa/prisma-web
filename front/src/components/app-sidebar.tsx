@@ -42,6 +42,7 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { POLICY_PAGES } from "@/components/policies/policies-pages"
+import { BNG_PAGES } from "@/components/bng/bng-pages"
 import { ROUTING_PAGES } from "@/components/routing/routing-pages"
 import { useFleetStatus, useRouters } from "@/hooks/use-routers"
 import { cn } from "@/lib/utils"
@@ -55,6 +56,8 @@ const ROUTER_PAGES: { href: string; label: string; children?: readonly { href: s
   { href: "/interfaces", label: "Interfaces" },
   { href: "/config", label: "Configuration" },
   { href: "/cgnat", label: "CGNAT" },
+  // The BNG's PPPoE sessions (Prisma 0.155.7, #98).
+  { href: "/bng", label: "BNG", children: BNG_PAGES },
   // One page per protocol and the routing table (#88).
   { href: "/routing", label: "Routing", children: ROUTING_PAGES },
   // The policies, and the lists they match on (#89).
