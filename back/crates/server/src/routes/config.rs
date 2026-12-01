@@ -859,10 +859,12 @@ pub async fn validate(
 
 // --- The configuration as fields (Prisma 0.149.20 and 0.149.22, #46) -----------
 
-/// The areas GetConfig answers since 0.149.22 (`policy` and `frr_lists` since 0.149.24, #89);
-/// anything else is refused here.
-const TYPED_AREAS: [&str; 13] =
-    ["interfaces", "pools", "logging", "static", "bgp", "ospf", "ospf6", "isis", "interface_routing", "bfd", "nat64", "policy", "frr_lists"];
+/// The areas GetConfig answers since 0.149.22 (`policy` and `frr_lists` since 0.149.24, #89;
+/// the BNG's `pppoe` and `aaa` since 0.155.7, #99); anything else is refused here.
+const TYPED_AREAS: [&str; 15] = [
+    "interfaces", "pools", "logging", "static", "bgp", "ospf", "ospf6", "isis", "interface_routing", "bfd", "nat64", "policy", "frr_lists", "pppoe",
+    "aaa",
+];
 
 #[derive(Deserialize)]
 pub struct TypedQuery {
@@ -920,7 +922,24 @@ pub async fn typed(
             scrub(&mut n.other);
         }
     }
+    blank_bng_secrets(&mut c);
     Ok(Json(c))
+}
+
+/// The BNG's secrets are write only (Prisma 0.155.7, #99): the box never fills them on a read,
+/// and one that did would not reach the browser either.
+fn blank_bng_secrets(c: &mut TypedConfig) {
+    for u in c.pppoe.iter_mut().flat_map(|p| &mut p.local_users) {
+        u.password.clear();
+    }
+    if let Some(r) = c.aaa.as_mut().and_then(|a| a.radius.as_mut()) {
+        for s in &mut r.servers {
+            s.secret.clear();
+        }
+        for x in &mut r.dynamic_authorization_clients {
+            x.secret.clear();
+        }
+    }
 }
 
 /// The object of a SetConfig: exactly one of them, and the fields it changes.
@@ -936,6 +955,10 @@ pub struct SetBody {
     /// BFD (Prisma 0.150.12, #67).
     bfd_peer: Option<BfdPeerConfig>,
     bfd_profile: Option<BfdProfileConfig>,
+    /// The BNG's blocks (Prisma 0.155.7, #99), each one object; a secret left empty keeps the
+    /// one configured.
+    pppoe: Option<PppoeConfig>,
+    aaa: Option<AaaConfig>,
     #[serde(default)]
     fields: Vec<String>,
 }
@@ -952,12 +975,14 @@ impl SetBody {
             self.bgp_neighbor.map(Object::BgpNeighbor),
             self.bfd_peer.map(Object::BfdPeer),
             self.bfd_profile.map(Object::BfdProfile),
+            self.pppoe.map(Object::Pppoe),
+            self.aaa.map(Object::Aaa),
         ]
         .into_iter()
         .flatten()
         .collect();
         let [object] = <[Object; 1]>::try_from(objects).map_err(|_| {
-            AppError::BadRequest("send exactly one object: interface, pool, nat64_pool, logging, static_route, bgp_neighbor, bfd_peer or bfd_profile".into())
+            AppError::BadRequest("send exactly one object: interface, pool, nat64_pool, logging, static_route, bgp_neighbor, bfd_peer, bfd_profile, pppoe or aaa".into())
         })?;
         // An empty mask sets EVERY field to the value sent, clearing what a partial
         // object leaves out (docs/prisma-api.md): this server never sends one.
@@ -969,14 +994,16 @@ impl SetBody {
     }
 }
 
-/// `password <secret>` in a line, masked as the box masks it. The box never echoes one
-/// (0.149.22); this keeps an older or misbehaving answer from reaching the browser.
+/// `password <secret>` or `secret <secret>` in a line (a BGP neighbour's, a PPPoE local user's, a
+/// RADIUS server's or client's, #99), masked as the box masks it. The box never echoes one
+/// (0.149.22, 0.155.7); this keeps an older or misbehaving answer from reaching the browser.
 fn mask_password(line: &str) -> String {
     let w: Vec<&str> = line.split_whitespace().collect();
-    match w.iter().position(|x| *x == "password") {
-        Some(i) if w.get(i + 1).is_some_and(|v| !v.starts_with('<')) => format!("{} password <set, not shown>", w[..i].join(" ")),
-        _ => line.to_string(),
+    let secret = |i: usize| i > 0 && matches!(w[i - 1], "password" | "secret") && !w[i].starts_with('<');
+    if !(0..w.len()).any(secret) {
+        return line.to_string();
     }
+    (0..w.len()).map(|i| if secret(i) { "<set, not shown>" } else { w[i] }).collect::<Vec<_>>().join(" ")
 }
 
 fn scrub(lines: &mut [String]) {
@@ -1031,6 +1058,19 @@ pub struct DeleteBody {
     bfd_peer: Option<BfdPeerConfig>,
 }
 
+/// The areas DeleteConfig takes; `pppoe` and `aaa` (Prisma 0.155.7, #99) are the whole block,
+/// so they name nothing.
+fn check_delete(b: &DeleteBody) -> AppResult<()> {
+    const AREAS: [&str; 9] = ["interfaces", "pools", "nat64", "logging", "static", "bgp", "bfd", "pppoe", "aaa"];
+    if !AREAS.contains(&b.area.as_str()) {
+        return Err(AppError::BadRequest(format!("area is one of {}", AREAS.join(", "))));
+    }
+    if matches!(b.area.as_str(), "pppoe" | "aaa") && !(b.name.is_empty() && b.bfd_peer.is_none()) {
+        return Err(AppError::BadRequest(format!("area {} removes the whole block: it names nothing", b.area)));
+    }
+    Ok(())
+}
+
 /// DeleteConfig: an interface, pool, collector, static route or BGP neighbor
 /// removed, statement by statement as the box reads them off the candidate (#46).
 pub async fn typed_delete(
@@ -1041,9 +1081,7 @@ pub async fn typed_delete(
 ) -> AppResult<Json<SetConfigResponse>> {
     user.require(Role::Operator)?;
     st.candidates.check(id, &cid, &user)?;
-    if !["interfaces", "pools", "nat64", "logging", "static", "bgp", "bfd"].contains(&b.area.as_str()) {
-        return Err(AppError::BadRequest("area is one of interfaces, pools, nat64, logging, static, bgp, bfd".into()));
-    }
+    check_delete(&b)?;
     let r = st.routers.get(id).await?;
     require_can_change(&st, &r).await?;
     let msg = DeleteConfigRequest {
@@ -1097,10 +1135,56 @@ mod typed_tests {
     }
 
     #[test]
+    fn the_bng_blocks_are_set_whole_or_by_field_and_removed_whole() {
+        let body = |v: serde_json::Value| serde_json::from_value::<SetBody>(v).unwrap().into_request("c1");
+        let p = body(json!({ "pppoe": { "gateway": "100.64.0.1", "local_users": [{ "name": "lab", "password": "pw" }], "rate_limit_download": "shaper" },
+            "fields": ["gateway", "local_users", "rate_limit_download"] })).unwrap();
+        match p.object {
+            Some(set_config_request::Object::Pppoe(p)) => assert_eq!((p.gateway.as_str(), p.local_users[0].password.as_str(), p.rate_limit_download.as_str()), ("100.64.0.1", "pw", "shaper")),
+            _ => panic!("the pppoe block"),
+        }
+        let a = body(json!({ "aaa": { "radius": { "retries": 0, "servers": [{ "address": "192.0.2.10", "secret": "s" }] } }, "fields": ["radius.retries", "radius.servers"] })).unwrap();
+        match a.object {
+            Some(set_config_request::Object::Aaa(a)) => {
+                let r = a.radius.unwrap();
+                assert_eq!((r.retries, r.timeout_seconds), (Some(0), None), "retries 0 is a value, an absent timeout is not");
+                assert_eq!(r.servers[0].secret, "s");
+            }
+            _ => panic!("the aaa block"),
+        }
+        assert!(body(json!({ "pppoe": {}, "aaa": {}, "fields": ["gateway"] })).is_err(), "one block at a time");
+        assert!(matches!(body(json!({ "pppoe": { "gateway": "100.64.0.1" }, "fields": [] })), Err(AppError::BadRequest(_))), "never the whole block by an empty mask");
+
+        let del = |v: serde_json::Value| check_delete(&serde_json::from_value::<DeleteBody>(v).unwrap());
+        assert!(del(json!({ "area": "pppoe" })).is_ok());
+        assert!(del(json!({ "area": "aaa" })).is_ok());
+        assert!(del(json!({ "area": "pppoe", "name": "lan0" })).is_err(), "the whole block, nothing named");
+        assert!(del(json!({ "area": "radius" })).is_err());
+
+        let mut c = TypedConfig {
+            pppoe: Some(PppoeConfig { local_users: vec![PppoeLocalUser { name: "lab".into(), password_set: true, password: "leak".into() }], ..Default::default() }),
+            aaa: Some(AaaConfig {
+                configured: true,
+                radius: Some(RadiusConfig {
+                    servers: vec![RadiusServerConfig { address: "192.0.2.10".into(), secret: "leak".into(), ..Default::default() }],
+                    dynamic_authorization_clients: vec![RadiusClientConfig { address: "192.0.2.20".into(), secret: "leak".into(), ..Default::default() }],
+                    ..Default::default()
+                }),
+            }),
+            ..Default::default()
+        };
+        blank_bng_secrets(&mut c);
+        assert!(!format!("{c:?}").contains("leak"), "a secret a box answered never reaches the browser");
+    }
+
+    #[test]
     fn a_password_never_reaches_the_browser() {
         assert_eq!(mask_password("neighbor 192.0.2.1 password s3cret"), "neighbor 192.0.2.1 password <set, not shown>");
         assert_eq!(mask_password("neighbor 192.0.2.1 password <set, not shown>"), "neighbor 192.0.2.1 password <set, not shown>");
         assert_eq!(mask_password("neighbor 192.0.2.1 remote-as 64500"), "neighbor 192.0.2.1 remote-as 64500");
+        assert_eq!(mask_password("local-user lab password pw"), "local-user lab password <set, not shown>");
+        assert_eq!(mask_password("server 192.0.2.10 secret s1 auth-port 1645 priority 1"), "server 192.0.2.10 secret <set, not shown> auth-port 1645 priority 1");
+        assert_eq!(mask_password("dynamic-authorization client 192.0.2.20 secret s2"), "dynamic-authorization client 192.0.2.20 secret <set, not shown>");
         let r = scrub_reply(SetConfigResponse {
             lines: vec!["neighbor 192.0.2.1 password hunter2".into()],
             output: "staged: neighbor 192.0.2.1 password hunter2".into(),

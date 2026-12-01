@@ -356,8 +356,20 @@ pub struct Line {
     pub values: BTreeMap<usize, String>,
 }
 
+/// The secret a running configuration shows blanked (a BGP password, the BNG's secrets, #99).
+const MASKED: &str = "<set, not shown>";
+
+/// A line's words; the blanked secret is one word, as the secret it stands for was.
 fn words(s: &str) -> Vec<&str> {
-    s.split_whitespace().collect()
+    let mut out = vec![];
+    let mut rest = s;
+    while let Some(i) = rest.find(MASKED) {
+        out.extend(rest[..i].split_whitespace());
+        out.push(&rest[i..i + MASKED.len()]);
+        rest = &rest[i + MASKED.len()..];
+    }
+    out.extend(rest.split_whitespace());
+    out
 }
 
 /// The keywords that start a part of a statement (`enterprise <n>`, `[port <n>]`)
@@ -498,6 +510,13 @@ mod tests {
 
     fn w(s: &str) -> Vec<&str> {
         s.split_whitespace().collect()
+    }
+
+    #[test]
+    fn a_blanked_secret_is_one_word() {
+        assert_eq!(words("server 192.0.2.10 secret <set, not shown> priority 1"), ["server", "192.0.2.10", "secret", "<set, not shown>", "priority", "1"]);
+        assert_eq!(words("local-user lab password <set, not shown>"), ["local-user", "lab", "password", "<set, not shown>"]);
+        assert!(element_matches("server <A.B.C.D> secret <secret> [auth-port <n>] [priority <n>]", "server 192.0.2.10 secret <set, not shown> priority 1"));
     }
 
     #[test]

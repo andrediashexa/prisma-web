@@ -768,12 +768,18 @@ Read up to 0.156.7 in `clients.md` and already handled:
   (before it only root may, and a client's certificate never is), so prisma-web refuses them
   there; a box before 0.155.7 is 501 with the release named. The box log offers the kinds `radius`
   and `trail` (0.155.5, 0.155.11), and shows any other kind as it comes. The configuration areas
-  `pppoe` and `aaa` (write-only secrets; the IPv6 and rate-limit fields applied only when named)
-  and their commit-check refusals (0.156.5) are the next step.
+  `pppoe` and `aaa` are followed in #99: BNG > Configuration reads both blocks and stages changes
+  by the fields named (the IPv6 fields and the shapers only when named, as the contract asks of a
+  client that writes the block whole), each list whole; the secrets are write only and never
+  reach the browser, a summary or the change log.
 - 0.155.8 to 0.155.11, 0.155.13, 0.155.14, 0.155.16 to 0.155.19, 0.156.0 to 0.156.3 (contract
   unchanged): session limits, bug fixes the release gates above follow, SNMP, a VM's management
   card in a VRF, the medium, documents, and `LookupTranslation`'s text saying `BPA`
   (prisma-web reads `source`).
+- 0.156.5 (contract unchanged): the commit check says the `pppoe` and `aaa` refusals, so
+  SetConfig answers them as FAILED_PRECONDITION in the VTY's words and the review shows them
+  (#99); two are new (#622): an address pool no CGNAT pool serving VRF 0 covers, and a
+  Disconnect/CoA listener on an address the box does not hold.
 - 0.156.4 (contract unchanged): a certificate naming root, or one naming no account, is
   `UNAUTHENTICATED` in the box's words. prisma-web's certificates name `prisma-api`; the fleet
   status shows the refusal as it comes.

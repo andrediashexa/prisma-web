@@ -22,6 +22,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "InterfaceConfig", "PoolConfig", "PortForwardConfig", "LogCollectorConfig", "LoggingConfig",
         "StaticRouteConfig", "Nat64PoolConfig", "BfdPeerConfig", "BfdProfileConfig", "BfdTimers", "BgpNeighborEdit", "BgpNeighborConfig", "BgpNeighborFamilyEdit", "BgpNeighborFamilyConfig",
         "KeyValue",
+        // The BNG's blocks (Prisma 0.155.7, #99).
+        "PppoeConfig", "PppoeLocalUser", "PppoeDelegatedPool", "AaaConfig", "RadiusConfig", "RadiusServerConfig", "RadiusClientConfig", "RateProfileConfig",
     ] {
         cfg = cfg.type_attribute(format!(".prisma.v1.{m}"), "#[derive(serde::Deserialize)] #[serde(default)]");
     }

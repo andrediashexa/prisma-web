@@ -118,7 +118,7 @@ pub fn summary() -> PppoeSummary {
         radius_mode: "failover".into(),
         radius_servers: vec![server("192.0.2.10", 1, "active"), server("192.0.2.11", 2, "failed")],
         accounting: true,
-        dynamic_authorization_listen: "192.0.2.1".into(),
+        dynamic_authorization_listen: "192.168.20.1".into(),
         dynamic_authorization_port: 3799,
         dynamic_authorization_clients: 1,
         address_pools: vec!["100.64.0.0/22".into()],

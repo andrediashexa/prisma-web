@@ -414,7 +414,8 @@ impl Config {
     /// a list that does not exist or has no entry, an entry that matches no address, an inside
     /// list that translates nothing, an outside one that leaves no public address.
     pub fn list_refusals(&self) -> Vec<(Vec<String>, String, String)> {
-        let mut out = vec![];
+        // The BNG's blocks (0.155.7, #99): what a commit of `pppoe` or `aaa` refuses.
+        let mut out = crate::bng_config::refusals(self);
         // Management's VRF must be one of the box's (0.152.4, #82), as `commit check` says.
         if let (vrf, 0) = self.management_vrf() {
             if !vrf.is_empty() {

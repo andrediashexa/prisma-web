@@ -214,6 +214,84 @@ export interface TypedConfig {
   /** policy-options' lists and FRR's (Prisma 0.149.24, #89). */
   policy?: PolicyLists | null
   frr_lists?: FrrLists | null
+  /** The BNG's blocks (Prisma 0.155.7, #99): `pppoe` and RADIUS under `aaa`. */
+  pppoe?: TypedPppoe | null
+  aaa?: TypedAaa | null
+}
+
+/** A `local-user`: its password is never read, only whether one is set; `password` is write only. */
+export interface TypedPppoeLocalUser {
+  name: string
+  password_set?: boolean
+  password?: string
+}
+
+/** The `pppoe` block (Prisma 0.155.7, #99); a field at its default is a statement the block does not have. */
+export interface TypedPppoe {
+  configured: boolean
+  interfaces: string[]
+  gateway: string
+  address_pools: string[]
+  dns_servers: string[]
+  authentication: string[]
+  session_limit: number
+  mtu: number
+  tcp_mss: number
+  ac_name: string
+  rate_limit_default_down_kbit: number
+  rate_limit_default_up_kbit: number
+  local_users: TypedPppoeLocalUser[]
+  /** IPv6 (0.155.12): applied only when named. */
+  ipv6_enable: boolean
+  ipv6_prefix_pools: string[]
+  ipv6_delegated_pools: { prefix: string; length: number }[]
+  ipv6_dns_servers: string[]
+  /** "shaper", "policer" or "" (0.155.15): applied only when named. */
+  rate_limit_download: string
+  rate_limit_upload: string
+}
+
+/** A RADIUS server or Disconnect/CoA client: `secret` is write only, empty keeps the one configured. */
+export interface TypedRadiusServer {
+  address: string
+  secret_set?: boolean
+  secret?: string
+  auth_port: number
+  acct_port: number
+  role: string
+  priority: number
+}
+
+export interface TypedRadiusClient {
+  address: string
+  secret_set?: boolean
+  secret?: string
+}
+
+export interface TypedRateProfile {
+  name: string
+  down_kbit: number
+  up_kbit: number
+}
+
+/** RADIUS under `aaa` (Prisma 0.155.7, #99): null is no statement, 0 a value (`retries 0`). */
+export interface TypedRadius {
+  servers: TypedRadiusServer[]
+  mode: string
+  timeout_seconds: number | null
+  retries: number | null
+  dead_time_seconds: number | null
+  nas_identifier: string
+  interim_interval_seconds: number | null
+  dynamic_authorization_listen: string
+  dynamic_authorization_port: number
+  dynamic_authorization_clients: TypedRadiusClient[]
+  rate_profiles: TypedRateProfile[]
+}
+
+export interface TypedAaa {
+  configured: boolean
+  radius: TypedRadius | null
 }
 
 /** BFD's timers (Prisma 0.150.12, #67): 0 / false is not stated, FRR's default applies. */
@@ -248,7 +326,22 @@ export interface TypedBfdProfile {
   other: string[]
 }
 
-export type TypedArea = "interfaces" | "pools" | "logging" | "static" | "bgp" | "ospf" | "ospf6" | "isis" | "interface_routing" | "bfd" | "nat64" | "policy" | "frr_lists"
+export type TypedArea =
+  | "interfaces"
+  | "pools"
+  | "logging"
+  | "static"
+  | "bgp"
+  | "ospf"
+  | "ospf6"
+  | "isis"
+  | "interface_routing"
+  | "bfd"
+  | "nat64"
+  | "policy"
+  | "frr_lists"
+  | "pppoe"
+  | "aaa"
 
 /** What SetConfig sets: one object, and the fields of it that change. */
 export type TypedObject =
@@ -259,6 +352,8 @@ export type TypedObject =
   | { static_route: Partial<TypedStaticRoute> & { prefix: string; next_hop: string } }
   | { bfd_peer: Partial<TypedBfdPeer> & { address: string } }
   | { bfd_profile: Partial<TypedBfdProfile> & { name: string } }
+  | { pppoe: Partial<TypedPppoe> }
+  | { aaa: { radius: Partial<TypedRadius> } }
   | {
       bgp_neighbor: {
         asn: string
@@ -271,7 +366,8 @@ export type TypedObject =
     }
 
 export interface TypedDelete {
-  area: "interfaces" | "pools" | "nat64" | "logging" | "static" | "bgp" | "bfd"
+  /** `pppoe` and `aaa` (#99): the whole block, nothing named. */
+  area: "interfaces" | "pools" | "nat64" | "logging" | "static" | "bgp" | "bfd" | "pppoe" | "aaa"
   name?: string
   /** area `bfd`: the session to remove (#67). */
   bfd_peer?: Partial<TypedBfdPeer> & { address: string }

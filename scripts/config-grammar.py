@@ -43,7 +43,10 @@ def parse(text):
             continue
         m = re.match(r"^\| `(.+?)` \| ([a-z/]+) \| (.*?) \| (.*?) \|$", line)
         if m and m.group(2) != "n/a":
-            cur["statements"].append({"syntax": m.group(1).replace("\\|", "|"), "class": m.group(2), "notes": m.group(4).strip()})
+            # Prose after the syntax ("interface <interface>, or a name that creates one", the
+            # pppoe block's access interface, #99) is the map's note, not words of the line.
+            syntax = m.group(1).replace("\\|", "|").split(", ")[0]
+            cur["statements"].append({"syntax": syntax, "class": m.group(2), "notes": m.group(4).strip()})
     # "..." in a path is the enclosing mode's path: the nearest earlier area whose
     # last path element is the mode the "Entered with" names before this one.
     for i, a in enumerate(areas):

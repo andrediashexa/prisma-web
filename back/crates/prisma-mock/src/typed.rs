@@ -42,6 +42,10 @@ fn num(v: Option<&str>) -> u32 {
 
 /// `neighbor X password <secret>` as `show running-config` prints it on the box.
 pub fn mask(line: &str) -> String {
+    // The BNG's secrets: a local user's password, a RADIUS server's and a client's (#99).
+    if let Some(m) = crate::bng_config::mask(line) {
+        return m;
+    }
     let ws = w(line);
     let neighbor = ws.first() == Some(&"neighbor") || ws.get(1) == Some(&"neighbor");
     match ws.iter().position(|x| *x == "password") {
@@ -54,7 +58,9 @@ pub fn mask(line: &str) -> String {
 
 pub fn read(c: &Config, areas: &[String]) -> Result<TypedConfig, Usage> {
     const KNOWN: [&str; 13] = ["interfaces", "pools", "logging", "static", "bgp", "ospf", "ospf6", "isis", "interface_routing", "bfd", "nat64", "policy", "frr_lists"];
-    if let Some(a) = areas.iter().find(|a| !KNOWN.contains(&a.as_str())) {
+    // The BNG's blocks from 0.155.7 (#99); before it, an unknown area as on the box.
+    let bng = crate::bng_config::typed();
+    if let Some(a) = areas.iter().find(|a| !KNOWN.contains(&a.as_str()) && !(bng && matches!(a.as_str(), "pppoe" | "aaa"))) {
         return usage(format!("unknown area {a}"));
     }
     let want = |a: &str| areas.is_empty() || areas.iter().any(|x| x == a);
@@ -92,6 +98,12 @@ pub fn read(c: &Config, areas: &[String]) -> Result<TypedConfig, Usage> {
     if want("bfd") {
         t.bfd_peers = bfd_peers(c);
         t.bfd_profiles = bfd_profiles(c);
+    }
+    if bng && want("pppoe") {
+        t.pppoe = Some(crate::bng_config::read_pppoe(c));
+    }
+    if bng && want("aaa") {
+        t.aaa = Some(crate::bng_config::read_aaa(c));
     }
     // policy-options' lists and FRR's (0.149.24; #89).
     if want("policy") {
@@ -543,7 +555,7 @@ pub struct Plan {
 }
 
 impl Plan {
-    fn at(path: Vec<String>, lines: Vec<String>) -> Self {
+    pub fn at(path: Vec<String>, lines: Vec<String>) -> Self {
         Self { shown: lines.iter().map(|l| mask(l)).collect(), steps: vec![(path.clone(), lines)], path }
     }
 }

@@ -345,6 +345,22 @@ sequenceDiagram
   0.155.9, where no API client may end a session. The front's `/routers/{id}/bng` pages
   (Sessions, Status, Session trail) share `components/bng/`; the mock's `bng.rs` answers three
   sessions, RADIUS with a server in its dead-time and a trail in which an address changed hands.
+- **BNG configuration (#99):** the `pppoe` and `aaa` areas of Prisma 0.155.7 through the same
+  `/config/typed` routes as every typed form (`routes/config.rs`): GetConfig areas `pppoe,aaa`,
+  SetConfig objects `pppoe` and `aaa` (always with their fields; `"rate_limit_default"` is both
+  rates, RADIUS's are `"radius.<field>"`) and DeleteConfig areas `pppoe` and `aaa`, the whole block,
+  a name refused. The secrets are write only: a read blanks any `password`/`secret` a box answered,
+  and `mask_password` blanks the word after `password` or `secret` in a reply's lines and output.
+  The page `/routers/{id}/bng/config` (`components/bng/bng-config.tsx`, `lib/bng-config.ts`) edits
+  the settings by the fields that changed, and each list - local users, RADIUS servers,
+  Disconnect/CoA clients, rate profiles - whole, staged as one SetConfig keyed by the list, so
+  editing it twice starts from what was staged and two edits cannot undo each other. A secret is
+  sent only when typed and a summary says only that one was set. A `pppoe` change carries the
+  warning that its commit makes every session redial. From 0.156.5 the box's commit check
+  refuses at SetConfig (409, in its words) what a commit of the blocks would; the review shows it.
+  The mock's `bng_config.rs` reads and writes the blocks as lines, masks the secrets in its
+  running configuration and says the refusals (no gateway, no access interface, an address pool
+  no CGNAT pool covers, a Disconnect/CoA listener not on the box).
 - **Live CGNAT log (#49):** the back end's only streaming route, `routes/log_watch.rs`, relays
   `WatchLogging` as Server-Sent Events (axum's `Sse`, a keep-alive every 15 s); Caddy passes
   `text/event-stream` through as it comes. `front/src/components/cgnat/live-log.tsx` reads it with
