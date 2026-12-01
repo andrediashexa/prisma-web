@@ -154,6 +154,8 @@ def tls_checks(admin, args):
         check(st == 501 and "0.155.7" in errmsg(b), "a box before the BNG has no PPPoE through its API, and says which release has", b)
         st, b = admin.post(f"/routers/{r['id']}/clear", {"target": "pppoe_all"})
         check(st == 409 and "0.155.9" in errmsg(b), "a PPPoE clear is refused before a box on which no API client may end a session", b)
+        st, b = admin.get(f"/routers/{r['id']}/config/typed?areas=pppoe,aaa")
+        check(st == 501, "a box before the BNG does not type pppoe and aaa (501: the page says which release does)", b)
     finally:
         admin.delete(f"/routers/{r['id']}")
     read_only_checks(admin, args)
@@ -812,6 +814,89 @@ def bng_checks(admin, R, router_id):
     st, b = admin.get(f"{R}/events?kind=radius&last=0")
     check(st == 200 and any(e["subject"] == "192.0.2.11" and e.get("component") == "bng" for e in b["events"]),
           "a RADIUS server's failure is in the box's record, from the BNG (0.155.5)", b)
+
+
+BNG_SECRETS = ["e2e-user-pw", "e2e-radius-secret", "e2e-coa-secret"]
+
+
+def bng_config_checks(admin, R):
+    """The BNG's configuration as fields (Prisma 0.155.7, #99): the pppoe and aaa blocks read with
+    their secrets never read, set by the fields named, a secret written but never echoed, and the
+    refusals of the commit check said at SetConfig (0.156.5)."""
+    st, t = admin.get(f"{R}/config/typed?areas=pppoe,aaa")
+    p, a = t.get("pppoe") or {}, (t.get("aaa") or {}).get("radius") or {}
+    check(st == 200 and p.get("configured") and p["interfaces"] == ["lan0"] and p["gateway"] == "100.64.0.1"
+          and p["ipv6_delegated_pools"] == [{"prefix": "2001:db8:200::/40", "length": 56}], "the pppoe block reads as fields", p)
+    check(p.get("local_users") == [{"name": "lab", "password_set": True, "password": ""}]
+          and [(x["address"], x["priority"], x["secret_set"], x["secret"]) for x in a.get("servers", [])] == [("192.0.2.10", 1, True, ""), ("192.0.2.11", 2, True, "")]
+          and a.get("retries") is None and a.get("dynamic_authorization_port") == 3799,
+          "the aaa block reads as fields: a secret is only set or not, an absent timer is null", a)
+    check(not any(x in json.dumps(t) for x in ["lab-secret", "radius-one", "coa-secret"]), "no secret is ever read")
+    st, c = admin.post(f"{R}/config/candidates")
+    cid = c["candidate_id"]
+    T = f"{R}/config/typed/{cid}"
+    try:
+        st, b = admin.post(f"{T}/set", {"pppoe": {"gateway": "100.64.0.1"}, "fields": []})
+        check(st == 422 and "empty mask" in errmsg(b), "the pppoe block is never set whole by an empty mask", b)
+        st, b = admin.post(f"{T}/set", {"pppoe": {"session_limit": 20000, "rate_limit_download": "policer",
+                                                   "local_users": [{"name": "lab"}, {"name": "e2e", "password": BNG_SECRETS[0]}]},
+                                        "fields": ["session_limit", "rate_limit_download", "local_users"]})
+        check(st == 200 and b["path"] == ["pppoe"] and "session-limit 20000" in b["lines"] and "rate-limit download policer" in b["lines"]
+              and "local-user e2e password <set, not shown>" in b["lines"] and BNG_SECRETS[0] not in json.dumps(b),
+              "SetConfig writes the fields named, the new user's password staged but never echoed", b)
+        st, b = admin.post(f"{T}/set", {"pppoe": {"local_users": [{"name": "nopw"}]}, "fields": ["local_users"]})
+        check(st == 422 and "needs a password" in errmsg(b), "a new local user without a password is refused in the box's words", b)
+        st, b = admin.post(f"{T}/set", {"aaa": {"radius": {"retries": 0, "servers": [
+            {"address": "192.0.2.10", "auth_port": 1645}, {"address": "192.0.2.11"}, {"address": "192.0.2.12", "secret": BNG_SECRETS[1], "role": "acct"}]}},
+            "fields": ["radius.retries", "radius.servers"]})
+        check(st == 200 and b["path"] == ["aaa", "radius"] and "retries 0" in b["lines"]
+              and "server 192.0.2.10 secret <set, not shown> auth-port 1645 priority 1" in b["lines"]
+              and "server 192.0.2.12 secret <set, not shown> role acct priority 3" in b["lines"] and BNG_SECRETS[1] not in json.dumps(b),
+              "RADIUS: retries 0 is a value, a server's secret is kept when left empty, a new one takes the next priority", b)
+        st, b = admin.post(f"{T}/set", {"aaa": {"radius": {"servers": [{"address": "192.0.2.13"}]}}, "fields": ["radius.servers"]})
+        check(st == 422 and "needs a secret" in errmsg(b), "a new RADIUS server without a secret is refused", b)
+        st, b = admin.post(f"{T}/set", {"aaa": {"radius": {"dynamic_authorization_clients": [{"address": "192.0.2.20"}, {"address": "192.0.2.21", "secret": BNG_SECRETS[2]}]}},
+                                        "fields": ["radius.dynamic_authorization_clients"]})
+        check(st == 200 and b["lines"] == ["dynamic-authorization client 192.0.2.21 secret <set, not shown>"], "a Disconnect/CoA client is added, its secret not echoed", b)
+        # The commit check's refusals at SetConfig (0.156.5): nothing is staged.
+        st, b = admin.post(f"{T}/set", {"pppoe": {"gateway": ""}, "fields": ["gateway"]})
+        check(st == 409 and "pppoe: not applied: no gateway" in errmsg(b), "a pppoe block without a gateway is refused at SetConfig, in the box's words (0.156.5)", b)
+        st, b = admin.post(f"{T}/set", {"pppoe": {"address_pools": ["100.64.0.0/22", "10.99.0.0/24"]}, "fields": ["address_pools"]})
+        check(st == 409 and "10.99.0.0/24 not covered" in errmsg(b), "an address pool no CGNAT pool covers is refused, the range named (#622)", b)
+        st, b = admin.post(f"{T}/set", {"aaa": {"radius": {"dynamic_authorization_listen": "192.0.2.99"}}, "fields": ["radius.dynamic_authorization"]})
+        check(st == 409 and "not on this box" in errmsg(b), "a Disconnect/CoA listener on an address the box does not hold is refused (#622)", b)
+        st, b = admin.post(f"{T}/delete", {"area": "pppoe", "name": "lan0"})
+        check(st == 422, "removing pppoe removes the whole block: a name is refused before the box", b)
+        st, ct = admin.get(f"{R}/config/typed?areas=pppoe,aaa&candidate={cid}")
+        cp, ca = ct["pppoe"], ct["aaa"]["radius"]
+        check(cp["gateway"] == "100.64.0.1" and cp["address_pools"] == ["100.64.0.0/22"] and cp["session_limit"] == 20000
+              and [u["name"] for u in cp["local_users"]] == ["lab", "e2e"] and ca["retries"] == 0 and len(ca["servers"]) == 3,
+              "the candidate holds what was staged, and nothing of what was refused", ct)
+        st, cmp = admin.get(f"{R}/config/candidates/{cid}/compare")
+        check(st == 200 and "local-user e2e password <set, not shown>" in cmp["diff"] and not any(x in cmp["diff"] for x in BNG_SECRETS),
+              "the candidate's diff shows the new user, its password masked", cmp)
+        st, b = admin.post(f"{R}/config/candidates/{cid}/commit", {"comment": "e2e: BNG configuration", "confirmed_minutes": 0})
+        check(st == 200, "the BNG's configuration commits", b)
+        st, t = admin.get(f"{R}/config/typed?areas=pppoe,aaa")
+        check(t["pppoe"]["rate_limit_download"] == "policer" and [x["address"] for x in t["aaa"]["radius"]["servers"]] == ["192.0.2.10", "192.0.2.11", "192.0.2.12"],
+              "the running configuration reads back as committed", t)
+        st, running = admin.get(f"{R}/config/running")
+        st2, aud = admin.get("/audit?action=config.commit&limit=5")
+        check(not any(x in running["text"] + json.dumps(aud) for x in BNG_SECRETS), "no secret in the running configuration nor in the commit's log")
+    finally:
+        admin.delete(f"{R}/config/candidates/{cid}")
+    # Back as it was, through the API, for the UI tests that read it after.
+    st, c = admin.post(f"{R}/config/candidates")
+    T = f"{R}/config/typed/{c['candidate_id']}"
+    admin.post(f"{T}/set", {"pppoe": {"session_limit": 16000, "rate_limit_download": "", "local_users": [{"name": "lab"}]},
+                            "fields": ["session_limit", "rate_limit_download", "local_users"]})
+    admin.post(f"{T}/set", {"aaa": {"radius": {"servers": [{"address": "192.0.2.10", "auth_port": 1812}, {"address": "192.0.2.11"}],
+                                               "dynamic_authorization_clients": [{"address": "192.0.2.20"}]}},
+                            "fields": ["radius.retries", "radius.servers", "radius.dynamic_authorization_clients"]})
+    st, b = admin.post(f"{R}/config/candidates/{c['candidate_id']}/commit", {"comment": "e2e: undo BNG configuration", "confirmed_minutes": 0})
+    st, t = admin.get(f"{R}/config/typed?areas=pppoe,aaa")
+    check(t["pppoe"]["session_limit"] == 16000 and len(t["aaa"]["radius"]["servers"]) == 2 and t["aaa"]["radius"]["retries"] is None,
+          "the BNG's configuration back as it was", t)
 
 
 def cgnat_screen_checks(admin, R, router_id):
@@ -1508,6 +1593,16 @@ def lab(admin, args):
             check(True, f"the real Prisma's BFD configuration as fields: {len(b.get('bfd_peers', []))} sessions, {len(b.get('bfd_profiles', []))} profiles")
         else:
             check(st in (422, 501), f"no typed BFD configuration: a box before 0.150.12 ({st})", b)
+        # The BNG's configuration as fields (0.155.7, #99): read only; a secret is never read.
+        st, b = admin.get(f"{R}/config/typed?areas=pppoe,aaa")
+        if st == 200:
+            secrets = [u.get("password") for u in (b.get("pppoe") or {}).get("local_users", [])]
+            radius = (b.get("aaa") or {}).get("radius") or {}
+            secrets += [x.get("secret") for x in radius.get("servers", []) + radius.get("dynamic_authorization_clients", [])]
+            check(not any(secrets), f"the real Prisma's pppoe and aaa blocks as fields, no secret read (pppoe configured {(b.get('pppoe') or {}).get('configured')}, "
+                                    f"{len(radius.get('servers', []))} RADIUS servers)")
+        else:
+            check(st == 501, f"no typed pppoe and aaa: a box before 0.155.7 ({st})", b)
         # BFD (0.150.10, #66): the list and a short watch, reads only.
         st, b = admin.get(f"{R}/screens/bfd-sessions")
         if st == 501:
@@ -1727,6 +1822,7 @@ def main():
         log_watch_checks(admin, R, router_id)
         cgnat_screen_checks(admin, R, router_id)
         bng_checks(admin, R, router_id)
+        bng_config_checks(admin, R)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)
         bfd_checks(admin, R)

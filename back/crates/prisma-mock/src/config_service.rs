@@ -12,7 +12,7 @@ use tonic::{Request, Response, Status};
 use prisma_proto::v1::diagnostics::Reason;
 
 use crate::config::{self, diag, Config, BGP_PATH};
-use crate::typed;
+use crate::{bng_config, typed};
 use crate::state::{timestamp, Candidate, Pending, SharedRef, State};
 
 pub struct ConfigSvc(pub SharedRef);
@@ -166,6 +166,21 @@ fn stage(config: &mut Config, plan: typed::Plan) -> Result<Response<SetConfigRes
         expires_at: expiry(),
         ..Default::default()
     }))
+}
+
+/// `stage`, then for the BNG's blocks from 0.156.5 the commit check SetConfig runs (#622): what a
+/// commit of `pppoe` or `aaa` refuses is FAILED_PRECONDITION in the VTY's words, nothing staged.
+fn stage_checked(config: &mut Config, plan: typed::Plan, bng: bool) -> Result<Response<SetConfigResponse>, Status> {
+    let before = config.clone();
+    let resp = stage(config, plan)?;
+    let refusals = if bng && bng_config::checked_at_set() { bng_config::refusals(config) } else { vec![] };
+    if refusals.is_empty() {
+        return Ok(resp);
+    }
+    *config = before;
+    let message = refusals.iter().map(|(_, _, m)| format!("error: {m}")).collect::<Vec<_>>().join("\n");
+    let items = refusals.iter().map(|(path, line, m)| diag(Severity::Error, m.clone(), path, line)).collect();
+    Err(refused(tonic::Code::FailedPrecondition, message, items, Reason::Validation))
 }
 
 impl ConfigSvc {
@@ -561,11 +576,15 @@ impl ConfigService for ConfigSvc {
             Object::BgpNeighbor(n) => typed::set_bgp_neighbor(c, n, &req.fields),
             Object::BfdPeer(p) => typed::set_bfd_peer(c, p, &req.fields),
             Object::BfdProfile(p) => typed::set_bfd_profile(c, p, &req.fields),
+            // The BNG's blocks (0.155.7, #99); an unknown object before it, as on the box.
+            Object::Pppoe(p) if bng_config::typed() => bng_config::set_pppoe(c, p, &req.fields),
+            Object::Aaa(a) if bng_config::typed() => bng_config::set_aaa(c, a, &req.fields),
             // Prisma 0.149.24's other typed objects: prisma-web writes those areas as lines.
             _ => return Err(Status::unimplemented("SetConfig for this object is not simulated")),
         }
         .map_err(usage)?;
-        stage(&mut cand.config, plan)
+        let bng = matches!(object, Object::Pppoe(_) | Object::Aaa(_));
+        stage_checked(&mut cand.config, plan, bng)
     }
 
     async fn delete_config(&self, req: Request<DeleteConfigRequest>) -> R<SetConfigResponse> {
@@ -589,8 +608,9 @@ impl ConfigService for ConfigSvc {
                 return Err(refused(tonic::Code::InvalidArgument, message, vec![d], Reason::Grammar));
             }
         }
-        let plan = typed::delete(&cand.config, &req).map_err(usage)?;
-        stage(&mut cand.config, plan)
+        let bng = matches!(req.area.as_str(), "pppoe" | "aaa") && bng_config::typed();
+        let plan = if bng { bng_config::delete(&cand.config, &req.area) } else { typed::delete(&cand.config, &req) }.map_err(usage)?;
+        stage_checked(&mut cand.config, plan, bng)
     }
 
     async fn validate_lines(&self, req: Request<ValidateLinesRequest>) -> R<ValidateLinesResponse> {

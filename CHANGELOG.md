@@ -16,6 +16,23 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.51.0 - BNG configuration — 2026-12-01
+
+### Added
+- **BNG > Configuration** on each router with Prisma 0.155.7 or newer (#99): the PPPoE and RADIUS configuration as forms, staged and reviewed like every other change.
+  - **PPPoE:** access interfaces, gateway, address pools, DNS, authentication, session limit, MTU, TCP MSS, AC name, the default plan and what enforces each direction (shaper or policer), IPv6 (WAN prefix pools, delegated pools, DNS) and the local users.
+  - **RADIUS:** the servers with their ports, role and priority; mode, timers and NAS identifier; the Disconnect/CoA listener and its clients; the rate profiles.
+  - Passwords and secrets are write only: never read, never shown, never in the staged list or the change log. Left empty they keep the one set; a new user, server or client needs one.
+  - A PPPoE change says that committing it makes every session redial. PPPoE and RADIUS can each be removed whole.
+- The router's commit-check refusals for PPPoE and RADIUS (Prisma 0.156.5) are shown at the review in its words: no gateway, an address pool no CGNAT pool covers, a Disconnect/CoA listener on an address the router does not hold (#99).
+
+### Changed
+- A secret shown blanked in the running configuration (`<set, not shown>`) is matched as one word, so the structured editor recognises those lines (#99).
+
+### Internal
+- The mock simulates the `pppoe` and `aaa` blocks, their write-only secrets, the empty-mask rule for the IPv6 fields and the shapers, and the 0.156.5 refusals; e2e and UI tests cover the page; the lab checks read the blocks only (#99).
+- The grammar generator drops the coverage map's prose after a statement's syntax (#99).
+
 ## 0.50.0 - BNG sessions — 2026-12-01
 
 ### Added

@@ -3,6 +3,7 @@
 //! prisma-web can be developed without a real box.
 
 mod bng;
+mod bng_config;
 mod box_log;
 mod config;
 mod lists;
