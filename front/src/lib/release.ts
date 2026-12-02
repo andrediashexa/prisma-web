@@ -13,6 +13,9 @@ export const REBALANCE_FROM: [number, number, number] = [0, 156, 8]
 /** `tcp-mss` on every interface, and tunnels (Prisma 0.156.10, #101). */
 export const TCP_MSS_FROM: [number, number, number] = [0, 156, 10]
 
+/** IPsec tunnels and the certificate store (Prisma 0.156.12, #102). */
+export const IPSEC_FROM: [number, number, number] = [0, 156, 12]
+
 /** `show cgnat ha peer <file>` through GetHaStatus (Prisma 0.152.11, #95). */
 export const HA_PEER_PATH_FROM: [number, number, number] = [0, 152, 11]
 

@@ -47,6 +47,12 @@ pub fn mask(line: &str) -> String {
         return m;
     }
     let ws = w(line);
+    // A tunnel's keys (#101, #102), as the box's Compare blanks them; `generate` is no key.
+    if let [no @ .., "tunnel", kind @ ("wireguard" | "ipsec"), word @ ("private-key" | "preshared-key"), k] = ws.as_slice() {
+        if *k != "generate" && (*kind == "wireguard" || *word == "preshared-key") {
+            return format!("{}tunnel {kind} {word} {MASKED}", no.iter().map(|n| format!("{n} ")).collect::<String>());
+        }
+    }
     let neighbor = ws.first() == Some(&"neighbor") || ws.get(1) == Some(&"neighbor");
     match ws.iter().position(|x| *x == "password") {
         Some(i) if neighbor && i + 1 < ws.len() => format!("{} password {MASKED}", ws[..i].join(" ")),

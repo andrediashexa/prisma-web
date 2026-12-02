@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 
 import { linesRouterId, routerId } from "./helpers"
 
-// The BNG's PPPoE sessions (Prisma 0.155.7, #98) on the main mock, which reports 0.156.11.
+// The BNG's PPPoE sessions (Prisma 0.155.7, #98) on the main mock, which reports 0.156.12.
 
 test("the BNG lists the PPPoE sessions, and a session's detail says how its plan is enforced", async ({ page }) => {
   await page.goto(`/routers/${routerId()}/bng`)

@@ -899,6 +899,46 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         Ok(Response::new(ListTunnelsResponse { tunnels, ..Default::default() }))
     }
 
+    /// `show ipsec pki` (0.156.12, #102): every account reads it; never a key.
+    async fn list_ipsec_pki(&self, _: Request<ListIpsecPkiRequest>) -> R<ListIpsecPkiResponse> {
+        let _turno = self.shared.ops.lock().await;
+        if !crate::tunnels::ipsec() {
+            return Err(Status::unimplemented("ListIpsecPki is not implemented"));
+        }
+        Ok(Response::new(ListIpsecPkiResponse { items: crate::tunnels::pki_list(), ..Default::default() }))
+    }
+
+    /// `ipsec pki import certificate|ca <name>`: an administrator's, like a commit.
+    async fn import_ipsec_pki(&self, req: Request<ImportIpsecPkiRequest>) -> R<IpsecPkiResponse> {
+        let _turno = self.shared.ops.lock().await;
+        if !crate::tunnels::ipsec() {
+            return Err(Status::unimplemented("ImportIpsecPki is not implemented"));
+        }
+        if !crate::session::identity(&crate::session::account_of(&req)).can_configure {
+            return Err(Status::permission_denied("importing a certificate is an administrator's"));
+        }
+        let r = req.into_inner();
+        let item = crate::tunnels::pki_import(&r.kind, &r.name, &r.pem).map_err(Status::invalid_argument)?;
+        Ok(Response::new(IpsecPkiResponse { item: Some(item), ..Default::default() }))
+    }
+
+    /// `ipsec pki delete <name>`: refused while a running tunnel names it.
+    async fn delete_ipsec_pki(&self, req: Request<DeleteIpsecPkiRequest>) -> R<IpsecPkiResponse> {
+        let _turno = self.shared.ops.lock().await;
+        if !crate::tunnels::ipsec() {
+            return Err(Status::unimplemented("DeleteIpsecPki is not implemented"));
+        }
+        if !crate::session::identity(&crate::session::account_of(&req)).can_configure {
+            return Err(Status::permission_denied("removing a certificate is an administrator's"));
+        }
+        let st = self.shared.state.lock().unwrap();
+        match crate::tunnels::pki_delete(&st.running, &req.into_inner().name) {
+            Ok(item) => Ok(Response::new(IpsecPkiResponse { item: Some(item), ..Default::default() })),
+            Err((true, m)) => Err(Status::not_found(m)),
+            Err((false, m)) => Err(Status::invalid_argument(m)),
+        }
+    }
+
     async fn list_policies(&self, _: Request<ListPoliciesRequest>) -> R<ListPoliciesResponse> {
         let _turno = self.shared.ops.lock().await;
         Ok(Response::new(ListPoliciesResponse { policies: crate::policy::policies(), ..Default::default() }))
