@@ -269,7 +269,8 @@ Read up to 0.156.7 in `clients.md` and already handled:
   Every SetConfig names its fields: an empty mask sets every field, so the back end refuses one
   (422) before it reaches the box. A BGP password is write-only: the form starts empty, sends it
   only when typed (`password` named only then, so an empty field never clears it), and no reply or
-  read shows it (the back end also masks any `password <secret>` in a reply's lines). A family
+  read shows it (the back end also masks any `password <secret>` in a reply's lines, and every
+  secret in the configuration's text, #100). A family
   listed for a neighbor is set whole, so the form lists only the families that changed, each built
   from what the box read (a `default-originate` the form does not show is kept). A neighbor is
   removed with `DeleteConfig`, statement by statement as the box reads them, never a bare
@@ -772,6 +773,9 @@ Read up to 0.156.7 in `clients.md` and already handled:
   by the fields named (the IPv6 fields and the shapers only when named, as the contract asks of a
   client that writes the block whole), each list whole; the secrets are write only and never
   reach the browser, a summary or the change log.
+  The same release says that `GetRunning` and `ShowCandidate` carry the box's secrets (BGP, SNMP,
+  RADIUS) and that a client must not show that text raw; prisma-web did until #100, which masks
+  every secret in each configuration text it returns (0.156.11 adds a WireGuard tunnel's keys).
 - 0.155.8 to 0.155.11, 0.155.13, 0.155.14, 0.155.16 to 0.155.19, 0.156.0 to 0.156.3 (contract
   unchanged): session limits, bug fixes the release gates above follow, SNMP, a VM's management
   card in a VRF, the medium, documents, and `LookupTranslation`'s text saying `BPA`

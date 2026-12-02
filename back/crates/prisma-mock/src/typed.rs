@@ -1271,7 +1271,7 @@ mod tests {
         assert!(p.steps[0].1.contains(&"neighbor 192.0.2.1 password s3cret".to_string()), "the box is given the real one");
         assert_eq!(&p.shown[p.shown.len() - 4..], ["address-family ipv4 unicast", " neighbor 192.0.2.1 activate", " neighbor 192.0.2.1 route-map IN in", "exit-address-family"]);
         apply(&mut c, &p);
-        assert!(!c.render().contains("s3cret"), "show running-config masks it too");
+        assert!(c.render().contains("s3cret") && !c.masked().contains("s3cret"), "the text holds it, the screens mask it");
 
         // An empty password with the field named is not a clearing.
         let again = BgpNeighborEdit { password: String::new(), families: vec![], ..e.clone() };

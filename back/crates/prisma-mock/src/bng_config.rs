@@ -601,7 +601,7 @@ mod tests {
         let r = read_aaa(&c).radius.unwrap();
         assert_eq!(r.servers.iter().map(|s| (s.address.as_str(), s.priority, s.auth_port)).collect::<Vec<_>>(), [("192.0.2.10", 1, 1812), ("192.0.2.11", 2, 1812)]);
         assert_eq!((r.dynamic_authorization_port, r.timeout_seconds), (3799, None));
-        let text = format!("{:?}{:?}{}", read_pppoe(&c), read_aaa(&c), c.render());
+        let text = format!("{:?}{:?}{}", read_pppoe(&c), read_aaa(&c), c.masked());
         for secret in ["lab-secret", "radius-one", "coa-secret"] {
             assert!(!text.contains(secret), "{secret} is never read");
         }

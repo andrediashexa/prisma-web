@@ -272,7 +272,7 @@ impl ConfigService for ConfigSvc {
     async fn compare(&self, req: Request<CandidateRef>) -> R<CompareResponse> {
         let c = self.candidate_config(&req.into_inner().candidate_id)?;
         let running = self.0.state.lock().unwrap().running.render();
-        let diff = config::compare(&running, &c.render());
+        let diff = config::masked(&config::compare(&running, &c.render()));
         Ok(Response::new(CompareResponse { changed: !diff.is_empty(), diff, ..Default::default() }))
     }
 

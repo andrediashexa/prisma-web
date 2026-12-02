@@ -816,6 +816,38 @@ def bng_checks(admin, R, router_id):
           "a RADIUS server's failure is in the box's record, from the BNG (0.155.5)", b)
 
 
+SEEDED_SECRETS = ["lab-secret", "radius-one", "radius-two", "coa-secret"]
+
+
+def secret_text_checks(admin, R):
+    """The configuration's text carries the box's secrets (GetRunning, ShowCandidate: Prisma's
+    clients.md says not to show it raw); the back end masks them everywhere it hands text to the
+    browser, and gives a masked line sent back its secret again from the candidate (#100)."""
+    st, running = admin.get(f"{R}/config/running")
+    check(st == 200 and "local-user lab password <set, not shown>" in running["text"]
+          and "server 192.0.2.10 secret <set, not shown>" in running["text"]
+          and not any(x in running["text"] for x in SEEDED_SECRETS), "the running configuration's secrets are masked", running.get("text"))
+    st, tree = admin.get(f"{R}/config/tree")
+    check(st == 200 and not any(x in json.dumps(tree) for x in SEEDED_SECRETS)
+          and any(l["text"] == "local-user lab password <set, not shown>" for i in tree["instances"] for l in i["lines"]),
+          "the tree's secrets are masked, and a masked line is still matched", [i for i in tree["instances"] if i.get("path") == ["pppoe"]])
+    st, c = admin.post(f"{R}/config/candidates")
+    cid = c["candidate_id"]
+    C = f"{R}/config/candidates/{cid}"
+    try:
+        check(st == 200 and not any(x in c.get("text", "") for x in SEEDED_SECRETS), "the candidate's text is masked as opened")
+        st, b = admin.post(f"{C}/edit", {"path": ["pppoe"], "lines": ["no local-user ghost password <set, not shown>"]})
+        check(st == 422 and "not shown cannot be sent back" in errmsg(b), "a masked line the candidate does not have is refused", b)
+        st, b = admin.post(f"{C}/edit", {"path": ["pppoe"], "lines": ["no local-user lab password <set, not shown>"]})
+        st2, shown = admin.get(C)
+        check(st == 200 and st2 == 200 and "local-user lab" not in shown["text"] and not any(x in shown["text"] for x in SEEDED_SECRETS),
+              "a masked line sent back removes what it names: the back end gives it its secret again", (b, shown.get("text")))
+        st, d = admin.get(f"{C}/compare")
+        check(st == 200 and "local-user lab password <set, not shown>" in d["diff"] and "lab-secret" not in d["diff"], "the diff is masked", d)
+    finally:
+        admin.delete(C)
+
+
 BNG_SECRETS = ["e2e-user-pw", "e2e-radius-secret", "e2e-coa-secret"]
 
 
@@ -1823,6 +1855,7 @@ def main():
         cgnat_screen_checks(admin, R, router_id)
         bng_checks(admin, R, router_id)
         bng_config_checks(admin, R)
+        secret_text_checks(admin, R)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)
         bfd_checks(admin, R)
