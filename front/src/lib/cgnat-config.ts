@@ -37,6 +37,8 @@ export interface CgnatGlobal {
   identity: { kind: IdentityKind; path: string; secret: string; port: string }
   sessionTable: { buckets: string; memory: string }
   memory: string
+  /** `rebalance enable` (Prisma 0.156.8, #101): a worker out of blocks borrows another's; off is its absence. */
+  rebalance: boolean
 }
 
 export type LogKind = "syslog" | "tcp" | "udp"
@@ -159,6 +161,7 @@ export function readCgnat(instances: Instance[]): CgnatConfig {
     identity: { kind: "", path: "", secret: "", port: "" },
     sessionTable: { buckets: "", memory: "" },
     memory: "",
+    rebalance: false,
   }
   const logging: CgnatLogging = { export: "", targets: { syslog: emptyTarget(), tcp: emptyTarget(), udp: emptyTarget() } }
   const other: string[] = []
@@ -174,11 +177,13 @@ export function readCgnat(instances: Instance[]): CgnatConfig {
       global.identity = {
         kind,
         path: kind === "file" || kind === "dhcp-leases" ? w.slice(2).join(" ") : "",
-        secret: kind === "radius" ? after(w, "secret") : "",
+        // Read masked since 0.51.1 (#100): kept whole, the back end gives it its secret again (#101).
+        secret: kind === "radius" ? (l.includes(SECRET_MASKED) ? SECRET_MASKED : after(w, "secret")) : "",
         port: kind === "radius" ? after(w, "port") : "",
       }
     } else if (w[0] === "session-table") global.sessionTable = { buckets: after(w, "buckets"), memory: after(w, "memory") }
     else if (w[0] === "memory" && w[1]) global.memory = w[1]
+    else if (w[0] === "rebalance" && w.length === 2 && (w[1] === "enable" || w[1] === "disable")) global.rebalance = w[1] === "enable"
     else if (w[0] === "logging" && (w[1] === "enable" || w[1] === "disable") && w.length === 2) logging.export = w[1]
     else if (w[0] === "logging" && (LOG_KINDS as string[]).includes(w[1]) && w[2]) {
       const t = emptyTarget()
@@ -214,6 +219,9 @@ export function check(kind: Kind, v: string, required = false): string | null {
 
 export const int = (min: number, max: number): Kind => ({ k: "int", min, max })
 
+/** A secret as the back end shows it (#100): the one set, kept as it is. */
+export const SECRET_MASKED = "<set, not shown>"
+
 const noSpaces = (v: string) => (/\s/.test(v.trim()) ? "a single word, no spaces" : null)
 
 /** Problems of the global form, by field. */
@@ -229,7 +237,7 @@ export function globalErrors(before: CgnatGlobal, g: CgnatGlobal): Record<string
   const id = g.identity
   if (id.kind === "file" || id.kind === "dhcp-leases") e["identity path"] = id.path.trim() ? noSpaces(id.path) : "required"
   if (id.kind === "radius") {
-    e["identity secret"] = id.secret.trim() ? noSpaces(id.secret) : "required"
+    e["identity secret"] = id.secret.trim() === SECRET_MASKED ? null : id.secret.trim() ? noSpaces(id.secret) : "required"
     e["identity port"] = check(int(1, 65535), id.port)
   }
   const names = g.interfaces.map((i) => i.name)
@@ -332,6 +340,7 @@ export function globalChanges(a: CgnatGlobal, b: CgnatGlobal): ConfigChange[] {
     lines.push(`session-table buckets ${st.buckets.trim()} memory ${st.memory.trim()}`)
   }
   if (b.memory.trim() && b.memory.trim() !== a.memory) lines.push(`memory ${b.memory.trim()}`)
+  if (b.rebalance !== a.rebalance) lines.push(`rebalance ${b.rebalance ? "enable" : "disable"}`)
   return lines.length ? [{ path: CGNAT_PATH, lines, label: "CGNAT settings" }] : []
 }
 

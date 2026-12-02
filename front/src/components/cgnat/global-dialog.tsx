@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { ConfigChange } from "@/hooks/use-config-changes"
-import { GLOBAL_TIMEOUTS, globalChanges, globalErrors, type CgnatGlobal, type IdentityKind, type Side } from "@/lib/cgnat-config"
+import { GLOBAL_TIMEOUTS, globalChanges, globalErrors, SECRET_MASKED, type CgnatGlobal, type IdentityKind, type Side } from "@/lib/cgnat-config"
 
 const TIMEOUT_LABEL: Record<(typeof GLOBAL_TIMEOUTS)[number], string> = {
   udp: "UDP",
@@ -25,11 +25,14 @@ export function GlobalDialog({
   current,
   open,
   interfaces,
+  rebalance = false,
   onClose,
   onStage,
 }: {
   current: CgnatGlobal
   open: boolean
+  /** The box has `rebalance` (Prisma 0.156.8, #101). */
+  rebalance?: boolean
   /** The router's interfaces, to pick from. */
   interfaces: string[]
   onClose: () => void
@@ -157,7 +160,14 @@ export function GlobalDialog({
             )}
             {id.kind === "radius" && (
               <>
-                <TextField label="Secret" value={id.secret} error={errors["identity secret"]} onChange={(secret) => setId({ secret })} />
+                {/* Write only (#100): empty keeps the one set, which the back end gives back to the line (#101). */}
+                <TextField
+                  label="Secret"
+                  value={id.secret === SECRET_MASKED ? "" : id.secret}
+                  placeholder={current.identity.secret === SECRET_MASKED ? "unchanged" : undefined}
+                  error={errors["identity secret"]}
+                  onChange={(secret) => setId({ secret: secret || (current.identity.secret === SECRET_MASKED ? SECRET_MASKED : "") })}
+                />
                 <TextField label="Port" value={id.port} numeric placeholder="default" error={errors["identity port"]} onChange={(port) => setId({ port })} />
               </>
             )}
@@ -184,6 +194,17 @@ export function GlobalDialog({
               onChange={(memory) => set({ sessionTable: { ...form.sessionTable, memory } })}
             />
             <TextField label="CGNAT memory (GB)" value={form.memory} numeric placeholder="default" error={errors.memory} onChange={(memory) => set({ memory })} />
+            {(rebalance || current.rebalance) && (
+              <ChoiceField
+                label="Lend blocks between workers"
+                value={form.rebalance ? "enable" : "disable"}
+                onChange={(v) => set({ rebalance: v === "enable" })}
+                options={[
+                  ["disable", "off: a worker out of blocks refuses"],
+                  ["enable", "on: it borrows another worker's"],
+                ]}
+              />
+            )}
           </div>
         </section>
 

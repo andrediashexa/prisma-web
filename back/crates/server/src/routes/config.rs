@@ -323,7 +323,7 @@ pub async fn edit(
             .into_iter()
             .map(|l| match l.contains(MASKED) {
                 false => Ok(l),
-                true => unmask(&l, &text).ok_or_else(|| AppError::BadRequest(format!("`{}`: a secret that is not shown cannot be sent back: type it", l.trim()))),
+                true => unmask(&l, &text, &body.path).ok_or_else(|| AppError::BadRequest(format!("`{}`: a secret that is not shown cannot be sent back: type it", l.trim()))),
             })
             .collect::<AppResult<Vec<_>>>()?
     } else {
@@ -878,10 +878,11 @@ pub async fn validate(
 // --- The configuration as fields (Prisma 0.149.20 and 0.149.22, #46) -----------
 
 /// The areas GetConfig answers since 0.149.22 (`policy` and `frr_lists` since 0.149.24, #89;
-/// the BNG's `pppoe` and `aaa` since 0.155.7, #99); anything else is refused here.
-const TYPED_AREAS: [&str; 15] = [
+/// the BNG's `pppoe` and `aaa` since 0.155.7, #99; `tunnels` since 0.156.10, #101); anything else
+/// is refused here.
+const TYPED_AREAS: [&str; 16] = [
     "interfaces", "pools", "logging", "static", "bgp", "ospf", "ospf6", "isis", "interface_routing", "bfd", "nat64", "policy", "frr_lists", "pppoe",
-    "aaa",
+    "aaa", "tunnels",
 ];
 
 #[derive(Deserialize)]
@@ -1018,7 +1019,7 @@ impl SetBody {
 /// keys (#100).
 const SECRET_WORDS: [&str; 7] = ["password", "secret", "private-key", "preshared-key", "authentication-key", "area-password", "domain-password"];
 /// How the box writes a secret it does not show.
-const MASKED: &str = "<set, not shown>";
+pub(crate) const MASKED: &str = "<set, not shown>";
 
 /// Whether the k-th word of a line is a secret. Besides the word after one of [`SECRET_WORDS`]:
 /// IS-IS's `password [clear|md5] <password>`, OSPF's `message-digest-key <n> md5 <key>`, and SNMP's
@@ -1071,6 +1072,26 @@ fn mask_password(line: &str) -> String {
     out
 }
 
+/// The secrets a text's lines hold, as words (a trailing `:` or `,` not part of one): what a
+/// refusal may also quote outside a statement (#101).
+pub(crate) fn secrets_in(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let w: Vec<&str> = line.split_whitespace().collect();
+        let skip = usize::from(matches!(w.first(), Some(&("+" | "-"))));
+        let w = &w[skip..];
+        for k in 0..w.len() {
+            if is_secret(w, k) {
+                let x = w[k].trim_end_matches([':', ',', ';', '.']);
+                if x.len() >= 4 && !out.iter().any(|o| o == x) {
+                    out.push(x.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
 /// A configuration's text with its secrets masked (#100).
 pub(crate) fn mask_text(text: &str) -> String {
     text.lines().map(mask_password).collect::<Vec<_>>().join("\n") + if text.ends_with('\n') { "\n" } else { "" }
@@ -1081,20 +1102,58 @@ fn masked(mut t: ConfigText) -> ConfigText {
     t
 }
 
-/// A line the browser sends back as it read it, its secret masked (removing a BGP neighbour, a
-/// local user, a WireGuard key), given its secret again from the candidate's own text (#100): the
-/// one line there that masks to it. None when no line or more than one does.
-fn unmask(line: &str, candidate: &str) -> Option<String> {
+/// The lines of a configuration's text directly in the block at `path` (`[]`: the top level),
+/// trimmed: a line belongs to the headers above it, by indentation.
+fn block_lines<'a>(text: &'a str, path: &[String]) -> Vec<&'a str> {
+    let lines: Vec<&str> = text.lines().filter(|l| !matches!(l.trim(), "" | "!" | "end") && !l.trim().starts_with("exit")).collect();
+    let depth = |l: &str| l.len() - l.trim_start().len();
+    let mut headers: Vec<(usize, &str)> = Vec::new();
+    let mut out = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        let d = depth(l);
+        while headers.last().is_some_and(|(h, _)| *h >= d) {
+            headers.pop();
+        }
+        if headers.iter().map(|(_, h)| *h).eq(path.iter().map(String::as_str)) {
+            out.push(l.trim());
+        }
+        if lines.get(i + 1).is_some_and(|n| depth(n) > d) {
+            headers.push((d, l.trim()));
+        }
+    }
+    out
+}
+
+/// A line the browser sends back as it read it, its secret masked (removing a BGP neighbour or a
+/// local user, rewriting a line whose other words changed), given its secret again from the
+/// candidate's own text (#100, #101): each masked word takes the secret the block at `path` holds
+/// after the same words. None when the block holds none, or several different ones.
+fn unmask(line: &str, candidate: &str, path: &[String]) -> Option<String> {
     let (no, body) = match line.trim().strip_prefix("no ") {
         Some(rest) => ("no ", rest),
         None => ("", line.trim()),
     };
-    let body = body.split_whitespace().collect::<Vec<_>>().join(" ");
-    let found: std::collections::BTreeSet<&str> = candidate.lines().map(str::trim).filter(|l| mask_password(l).split_whitespace().collect::<Vec<_>>().join(" ") == body).collect();
-    match found.len() {
-        1 => found.into_iter().next().map(|l| format!("{no}{l}")),
-        _ => None,
+    // The masked secret as one word.
+    let sent: Vec<String> = body.replace(MASKED, "\u{1}").split_whitespace().map(|w| w.replace('\u{1}', MASKED)).collect();
+    let block = block_lines(candidate, path);
+    let mut out = sent.clone();
+    for (k, w) in sent.iter().enumerate() {
+        if w != MASKED {
+            continue;
+        }
+        let found: std::collections::BTreeSet<&str> = block
+            .iter()
+            .filter_map(|l| {
+                let lw: Vec<&str> = l.split_whitespace().collect();
+                (lw.len() > k && lw[..k].iter().eq(sent[..k].iter()) && is_secret(&lw, k)).then(|| lw[k])
+            })
+            .collect();
+        match found.len() {
+            1 => out[k] = found.into_iter().next()?.to_string(),
+            _ => return None,
+        }
     }
+    Some(format!("{no}{}", out.join(" ")))
 }
 
 fn scrub(lines: &mut [String]) {
@@ -1311,11 +1370,30 @@ mod typed_tests {
 
     #[test]
     fn a_masked_line_sent_back_gets_its_secret_again() {
-        let text = "router bgp 64496\n neighbor 192.0.2.1 password hunter2\n neighbor 192.0.2.2 password a\n neighbor 192.0.2.2  password b\npppoe\n local-user lab password pw\n";
-        assert_eq!(unmask("no neighbor 192.0.2.1 password <set, not shown>", text).as_deref(), Some("no neighbor 192.0.2.1 password hunter2"));
-        assert_eq!(unmask("local-user lab password <set, not shown>", text).as_deref(), Some("local-user lab password pw"), "a line rewritten as read keeps its secret");
-        assert_eq!(unmask("no neighbor 192.0.2.2 password <set, not shown>", text), None, "two lines mask alike: which one is not guessed");
-        assert_eq!(unmask("no neighbor 192.0.2.9 password <set, not shown>", text), None);
+        let text = "router bgp 64496\n neighbor 192.0.2.1 password hunter2\n neighbor 192.0.2.2 password a\n neighbor 192.0.2.2  password b\nexit\n!\npppoe\n local-user lab password pw\nexit\n!\ninterface tun0\n tunnel wireguard private-key k0\n exit\ninterface tun1\n tunnel wireguard private-key k1\n exit\nnat\n cgnat\n  identity radius secret r1 port 1812\n  exit\n";
+        let at = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let bgp = at(&["router bgp 64496"]);
+        assert_eq!(unmask("no neighbor 192.0.2.1 password <set, not shown>", text, &bgp).as_deref(), Some("no neighbor 192.0.2.1 password hunter2"));
+        assert_eq!(unmask("local-user lab password <set, not shown>", text, &at(&["pppoe"])).as_deref(), Some("local-user lab password pw"), "a line rewritten as read keeps its secret");
+        assert_eq!(unmask("no neighbor 192.0.2.2 password <set, not shown>", text, &bgp), None, "two secrets after the same words: which one is not guessed");
+        assert_eq!(unmask("no neighbor 192.0.2.9 password <set, not shown>", text, &bgp), None);
+        assert_eq!(unmask("no tunnel wireguard private-key <set, not shown>", text, &at(&["interface tun1"])).as_deref(), Some("no tunnel wireguard private-key k1"), "the key of the block edited");
+        assert_eq!(
+            unmask("identity radius secret <set, not shown> port 1813", text, &at(&["nat", "cgnat"])).as_deref(),
+            Some("identity radius secret r1 port 1813"),
+            "the other words may change: the secret is kept"
+        );
+        assert_eq!(unmask("local-user lab password <set, not shown>", text, &bgp), None, "not in that block");
+    }
+
+    #[test]
+    fn a_tunnel_is_read_in_its_area_and_its_mss_is_an_interface_field() {
+        assert_eq!(typed_areas("tunnels,interfaces").unwrap(), ["tunnels", "interfaces"]);
+        let r = serde_json::from_value::<SetBody>(json!({ "interface": { "name": "tun0", "tcp_mss": 1436 }, "fields": ["tcp_mss"] })).unwrap().into_request("c1").unwrap();
+        match r.object {
+            Some(set_config_request::Object::Interface(i)) => assert_eq!((i.name.as_str(), i.tcp_mss), ("tun0", 1436)),
+            _ => panic!("an interface"),
+        }
     }
 
     #[test]

@@ -42,10 +42,13 @@ export function InterfaceForm({
   onClose,
   onSave,
   typedBox = false,
+  mss = false,
 }: {
   routerId: string
   /** The box answers SetConfig for interfaces (#46): the form sends fields, not lines. */
   typedBox?: boolean
+  /** The box has `tcp-mss` on every interface (Prisma 0.156.10, #101). */
+  mss?: boolean
   editing: InterfaceEditing | null
   /** Every interface, for overlaps and bundle members. */
   all: InterfaceConfig[]
@@ -91,7 +94,7 @@ export function InterfaceForm({
 
         <div className="max-h-[62vh] space-y-6 overflow-y-auto pr-1">
           <Section title="General">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_10rem_auto]">
+            <div className={cn("grid grid-cols-1 gap-4", mss || cur.tcpMss ? "sm:grid-cols-[1fr_8rem_8rem_auto]" : "sm:grid-cols-[1fr_10rem_auto]")}>
               <Field>
                 <FieldLabel htmlFor="if-description">Description</FieldLabel>
                 <Input id="if-description" value={cur.description} maxLength={64} onChange={(e) => set({ description: e.target.value })} />
@@ -108,6 +111,20 @@ export function InterfaceForm({
                 />
                 {problems.mtu ? <FieldError>{problems.mtu}</FieldError> : <FieldDescription>{MTU_MIN}-{MTU_MAX}</FieldDescription>}
               </Field>
+              {(mss || cur.tcpMss) && (
+                <Field data-invalid={!!problems.tcpMss}>
+                  <FieldLabel htmlFor="if-tcp-mss">TCP MSS clamp</FieldLabel>
+                  <Input
+                    id="if-tcp-mss"
+                    inputMode="numeric"
+                    value={cur.tcpMss}
+                    placeholder="none"
+                    aria-invalid={!!problems.tcpMss}
+                    onChange={(e) => set({ tcpMss: e.target.value.trim() })}
+                  />
+                  {problems.tcpMss ? <FieldError>{problems.tcpMss}</FieldError> : <FieldDescription>536-9000; IPv6 20 less</FieldDescription>}
+                </Field>
+              )}
               <Field>
                 <FieldLabel htmlFor="if-enabled">Enabled</FieldLabel>
                 <div className="flex h-9 items-center gap-2">

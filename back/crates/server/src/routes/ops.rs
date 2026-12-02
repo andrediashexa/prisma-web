@@ -37,6 +37,8 @@ passthrough!(ospf, list_ospf_neighbors, ListOspfNeighborsRequest {}, ListOspfNei
 passthrough!(isis, list_isis_adjacencies, ListIsisAdjacenciesRequest {}, ListIsisAdjacenciesResponse);
 passthrough!(vrrp, list_vrrp, ListVrrpRequest {}, ListVrrpResponse);
 passthrough!(bundles, list_bundles, ListBundlesRequest {}, ListBundlesResponse);
+// `show tunnel` typed (0.156.10, #101): every account may read it; an older box answers 501.
+passthrough!(tunnels, list_tunnels, ListTunnelsRequest::default(), ListTunnelsResponse);
 /// Prisma interfaces. 0.148.4 also lists linux_cp's internal `tap*` ones
 /// (fixed in 0.148.5, according to the Prisma team); they are hidden here.
 pub async fn interfaces(

@@ -888,6 +888,17 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         Ok(Response::new(ListBundlesResponse { bundles, ..Default::default() }))
     }
 
+    /// `show tunnel` (0.156.10, #101): the running configuration's complete tunnels.
+    async fn list_tunnels(&self, req: Request<ListTunnelsRequest>) -> R<ListTunnelsResponse> {
+        let _turno = self.shared.ops.lock().await;
+        if !crate::tunnels::typed() {
+            return Err(Status::unimplemented("ListTunnels is not implemented"));
+        }
+        let st = self.shared.state.lock().unwrap();
+        let tunnels = crate::tunnels::list(&st.running, &req.into_inner().name, st.uptime_seconds());
+        Ok(Response::new(ListTunnelsResponse { tunnels, ..Default::default() }))
+    }
+
     async fn list_policies(&self, _: Request<ListPoliciesRequest>) -> R<ListPoliciesResponse> {
         let _turno = self.shared.ops.lock().await;
         Ok(Response::new(ListPoliciesResponse { policies: crate::policy::policies(), ..Default::default() }))

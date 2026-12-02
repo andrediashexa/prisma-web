@@ -50,6 +50,7 @@ pub fn router(state: AppState) -> Router {
         .route("/routers/{id}/isis", get(ops::isis))
         .route("/routers/{id}/vrrp", get(ops::vrrp))
         .route("/routers/{id}/bundles", get(ops::bundles))
+        .route("/routers/{id}/tunnels", get(ops::tunnels))
         .route("/routers/{id}/show", post(ops::show))
         .route("/routers/{id}/clear", post(ops::clear))
         .route("/routers/{id}/cgnat/{screen}", get(cgnat_screens::screen))

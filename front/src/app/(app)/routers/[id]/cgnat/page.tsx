@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useConfigChanges, type ConfigChange } from "@/hooks/use-config-changes"
-import { useHasSystemService, useRouterAccess, useRouterRole } from "@/hooks/use-routers"
+import { useFleetStatus, useHasSystemService, useRouterAccess, useRouterRole } from "@/hooks/use-routers"
 import { api, errorMessage, fetcher } from "@/lib/api"
 import {
   CGNAT_PATH,
@@ -37,6 +37,7 @@ import {
 } from "@/lib/cgnat-config"
 import { boxAllows, type Instance, type Grammar } from "@/lib/config-model"
 import { formatNumber } from "@/lib/format"
+import { releaseAtLeast, REBALANCE_FROM } from "@/lib/release"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi, type Pool, type RouterInterface, type Subscriber } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -71,6 +72,7 @@ export default function CgnatPage() {
   )
   const canChange = roleAtLeast(myRole, "operator") && !readOnly && boxAllows(access, CGNAT_ROLES)
   const liveLog = useHasSystemService(id) && roleAtLeast(myRole, "operator")
+  const release = useFleetStatus().data?.find((r) => r.id === id)?.version?.release
   const staged = (key: string) => cc.changes.some((c) => c.key === key)
   // Each form stages at most one change, keyed so that editing it again replaces it.
   const stageAs = (key: string, list: ConfigChange[]) => cc.stage({ ...(list[0] ?? { path: CGNAT_PATH, lines: [], label: "" }), key })
@@ -264,6 +266,7 @@ export default function CgnatPage() {
             current={config.global}
             open={editing === "global"}
             interfaces={ifaces?.interfaces.map((i) => i.name) ?? config.global.interfaces.map((i) => i.name)}
+            rebalance={releaseAtLeast(release, REBALANCE_FROM)}
             onClose={() => setEditing(null)}
             onStage={(c) => stageAs("cgnat-global", c)}
           />
@@ -351,6 +354,9 @@ function GlobalCard({ config, canChange, staged, onEdit }: { config: CgnatConfig
           <Value label="Outside">{sides("outside").join(", ") || <span className="text-muted-foreground font-sans">none</span>}</Value>
           <Value label="Session table">{g.sessionTable.buckets ? `${g.sessionTable.buckets} buckets, ${g.sessionTable.memory} MB` : unset}</Value>
           <Value label="Memory">{g.memory ? `${g.memory} GB` : unset}</Value>
+          <Value label="Block lending">
+            <span data-rebalance>{g.rebalance ? "on" : "off"}</span>
+          </Value>
         </dl>
       </CardContent>
     </Card>

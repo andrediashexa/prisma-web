@@ -15,6 +15,7 @@ import useSWR from "swr"
 
 import { ApiError, fetcher } from "@/lib/api"
 import type { FrrLists, PolicyLists } from "@/lib/policy-lists"
+import type { TypedTunnel } from "@/lib/tunnel-config"
 import { routerApi } from "@/lib/types"
 
 export interface TypedInterface {
@@ -35,6 +36,8 @@ export interface TypedInterface {
   router_advertisements: boolean
   /** PREF64 (Prisma 0.150.2, #61): the NAT64 prefixes the advertisements carry. */
   pref64?: string[]
+  /** `tcp-mss` (Prisma 0.156.10, #101): 0 is no statement. */
+  tcp_mss?: number
 }
 
 export interface TypedPool {
@@ -217,6 +220,8 @@ export interface TypedConfig {
   /** The BNG's blocks (Prisma 0.155.7, #99): `pppoe` and RADIUS under `aaa`. */
   pppoe?: TypedPppoe | null
   aaa?: TypedAaa | null
+  /** Tunnels (Prisma 0.156.10, #101): each tunnel's own statements. */
+  tunnels?: TypedTunnel[]
 }
 
 /** A `local-user`: its password is never read, only whether one is set; `password` is write only. */
@@ -342,6 +347,7 @@ export type TypedArea =
   | "frr_lists"
   | "pppoe"
   | "aaa"
+  | "tunnels"
 
 /** What SetConfig sets: one object, and the fields of it that change. */
 export type TypedObject =

@@ -122,6 +122,7 @@ impl State {
     fn empty(hostname: &str, scale: f64) -> Self {
         let mut running = Config::seed(hostname);
         crate::bng_config::seed(&mut running);
+        crate::tunnels::seed(&mut running);
         if std::env::var("MOCK_LOG_EXPORT").is_ok_and(|v| v == "1") {
             let path = crate::config::CGNAT_PATH.map(String::from);
             running.edit(&path, &crate::config::SEED_LOGGING.map(String::from)).ok().expect("seed logging lines");

@@ -46,6 +46,9 @@ def parse(text):
             # Prose after the syntax ("interface <interface>, or a name that creates one", the
             # pppoe block's access interface, #99) is the map's note, not words of the line.
             syntax = m.group(1).replace("\\|", "|").split(", ")[0]
+            # One placeholder of two shapes is one word: `<A.B.C.D | X:X::X:X>` (a tunnel's ends,
+            # #101) as `<A.B.C.D|X:X::X:X>`.
+            syntax = re.sub(r"<([^<>]*)>", lambda p: "<" + re.sub(r"\s*\|\s*", "|", p.group(1)) + ">", syntax)
             cur["statements"].append({"syntax": syntax, "class": m.group(2), "notes": m.group(4).strip()})
     # "..." in a path is the enclosing mode's path: the nearest earlier area whose
     # last path element is the mode the "Entered with" names before this one.

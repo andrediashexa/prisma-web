@@ -17,6 +17,7 @@ import argparse
 import http.cookiejar
 import ipaddress
 import json
+import re
 import os
 import sys
 import time
@@ -156,6 +157,10 @@ def tls_checks(admin, args):
         check(st == 409 and "0.155.9" in errmsg(b), "a PPPoE clear is refused before a box on which no API client may end a session", b)
         st, b = admin.get(f"/routers/{r['id']}/config/typed?areas=pppoe,aaa")
         check(st == 501, "a box before the BNG does not type pppoe and aaa (501: the page says which release does)", b)
+        st, b = admin.get(f"/routers/{r['id']}/tunnels")
+        check(st == 501, "a box before 0.156.10 has no ListTunnels (501: the page says which release does)", b)
+        st, b = admin.get(f"/routers/{r['id']}/config/typed?areas=tunnels")
+        check(st == 501, "a box before 0.156.10 does not type tunnels", b)
     finally:
         admin.delete(f"/routers/{r['id']}")
     read_only_checks(admin, args)
@@ -816,6 +821,74 @@ def bng_checks(admin, R, router_id):
           "a RADIUS server's failure is in the box's record, from the BNG (0.155.5)", b)
 
 
+WG_PEER = "cGVlciBrZXksIHRoaXJ0eS10d28gYnl0ZXMgb2YgayE="
+KEY_WORD = re.compile(r"[A-Za-z0-9+/]{43}=")
+
+
+def tunnel_checks(admin, R):
+    """Tunnels (Prisma 0.156.10 and 0.156.11, #101): ListTunnels, the area `tunnels`, a tunnel
+    written as lines at its block, a WireGuard key generated on the box and never read, the
+    commit check's refusals, `tcp-mss` as an interface field, and CGNAT's `rebalance`."""
+    st, live = admin.get(f"{R}/tunnels")
+    by = {t["name"]: t for t in (live or {}).get("tunnels", [])}
+    gre, wg = by.get("tun0") or {}, by.get("tun1") or {}
+    check(st == 200 and gre.get("mode") == "gre" and gre.get("encrypted") is False and gre.get("overhead_bytes") == 24 and gre.get("mtu") == 1476
+          and gre.get("tcp_mss") == 1436 and gre.get("state") == "up", "ListTunnels: a GRE tunnel, not encrypted, its overhead and MSS clamp", gre)
+    check(wg.get("encrypted") is True and wg.get("peer_state") == "established" and wg.get("peer_endpoint") == "198.51.100.20:51820"
+          and wg.get("handshake_age_seconds") == 37 and KEY_WORD.fullmatch(wg.get("public_key", "")) and wg.get("listen_port") == 51820,
+          "ListTunnels: a WireGuard tunnel's peer, handshake and public key", wg)
+    check(gre.get("cgnat_translates") is True, "a box with a CGNAT pool says a subscriber's traffic into a tunnel is translated", gre)
+    st, t = admin.get(f"{R}/config/typed?areas=tunnels,interfaces")
+    tc = {x["name"]: x for x in (t or {}).get("tunnels", [])}
+    ifs = {x["name"]: x for x in (t or {}).get("interfaces", [])}
+    check(st == 200 and tc.get("tun1", {}).get("private_key_set") is True and tc["tun1"].get("public_key") == wg.get("public_key")
+          and ifs.get("tun0", {}).get("kind") == "tunnel" and ifs["tun0"].get("tcp_mss") == 1436,
+          "the area tunnels reads a key only as set, its public key as the dataplane's; a tunnel is an interface of kind tunnel", (tc, ifs.get("tun0")))
+    st, running = admin.get(f"{R}/config/running")
+    keys = [l.strip() for l in running["text"].splitlines() if KEY_WORD.search(l)]
+    check("tunnel wireguard private-key <set, not shown>" in running["text"] and all(l.startswith("tunnel wireguard peer-public-key ") for l in keys),
+          "no private key in the running configuration: only the peer's public one", keys)
+    st, c = admin.post(f"{R}/config/candidates")
+    cid = c["candidate_id"]
+    C = f"{R}/config/candidates/{cid}"
+    try:
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun5"], "lines": [
+            "tunnel mode wireguard", "tunnel source 203.0.113.10", "tunnel wireguard listen-port 51825", "tunnel wireguard private-key generate",
+            f"tunnel wireguard peer-public-key {WG_PEER}", "ipv4 address 172.16.5.1/31"]})
+        check(st == 200, "a WireGuard tunnel is written as lines at its block, its key generated on the box", b)
+        st, shown = admin.get(C)
+        check(st == 200 and "interface tun5" in shown["text"] and " tunnel wireguard private-key <set, not shown>" in shown["text"]
+              and not [l for l in shown["text"].splitlines() if KEY_WORD.search(l) and "peer-public-key" not in l],
+              "the generated key is in the candidate, never in what the browser reads", shown.get("text"))
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun5"], "lines": ["tunnel wireguard private-key notakey"]})
+        check(st == 422 and "notakey" not in json.dumps(b), "a refusal never echoes the key it refuses", b)
+        st, b = admin.post(f"{R}/config/typed/{cid}/set", {"interface": {"name": "tun5", "tcp_mss": 1400}, "fields": ["tcp_mss"]})
+        check(st == 200 and b["lines"] == ["tcp-mss 1400"], "tcp-mss is an interface field (0.156.10)", b)
+        st, ct = admin.get(f"{R}/config/typed?areas=tunnels&candidate={cid}")
+        t5 = next((x for x in ct.get("tunnels", []) if x["name"] == "tun5"), {})
+        check(t5.get("private_key_set") and KEY_WORD.fullmatch(t5.get("public_key", "")) and t5.get("listen_port") == 51825,
+              "the candidate's new tunnel reads its key as set and its public key", t5)
+        st, chk = admin.post(f"{C}/check")
+        check(st == 200 and chk.get("passed"), "a complete WireGuard tunnel passes the check", chk)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun1"], "lines": ["no tunnel wireguard private-key <set, not shown>"]})
+        st2, ct = admin.get(f"{R}/config/typed?areas=tunnels&candidate={cid}")
+        t1 = next((x for x in ct.get("tunnels", []) if x["name"] == "tun1"), {})
+        check(st == 200 and t1.get("private_key_set") is False, "a key removed as read: the back end gives it its key, of that tunnel only", (b, t1))
+        st, chk = admin.post(f"{C}/check")
+        check(st == 200 and not chk.get("passed") and "error: interface tun1: a WireGuard tunnel needs tunnel wireguard private-key" in json.dumps(chk),
+              "the commit check refuses a WireGuard tunnel without a private key, in the box's words", chk)
+        st, b = admin.post(f"{R}/config/typed/{cid}/delete", {"area": "interfaces", "name": "tun0"})
+        st2, shown = admin.get(C)
+        check(st == 200 and b["lines"] == ["no interface tun0"] and "interface tun0" not in shown["text"], "a tunnel is removed whole", b)
+        st, b = admin.post(f"{C}/edit", {"path": ["nat", "cgnat"], "lines": ["rebalance enable"]})
+        st2, shown = admin.get(C)
+        check(st == 200 and "  rebalance enable" in shown["text"], "rebalance enable is a line of nat > cgnat (0.156.8)", b)
+    finally:
+        admin.delete(C)
+    st, live = admin.get(f"{R}/tunnels")
+    check([x["name"] for x in live["tunnels"]] == ["tun0", "tun1"], "nothing committed: the dataplane has the same tunnels", live)
+
+
 SEEDED_SECRETS = ["lab-secret", "radius-one", "radius-two", "coa-secret"]
 
 
@@ -1359,7 +1432,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.156.7"), "the main mock reports 0.156.7 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.156.11"), "the main mock reports 0.156.11 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -1635,6 +1708,13 @@ def lab(admin, args):
                                     f"{len(radius.get('servers', []))} RADIUS servers)")
         else:
             check(st == 501, f"no typed pppoe and aaa: a box before 0.155.7 ({st})", b)
+        # Tunnels (0.156.10, #101): read only; a private key is never read.
+        st, b = admin.get(f"{R}/tunnels")
+        if st == 200:
+            st2, t = admin.get(f"{R}/config/typed?areas=tunnels")
+            check(st2 == 200 and "private_key\"" not in json.dumps(t), f"the real Prisma's tunnels: {len(b.get('tunnels', []))} in the dataplane, no key read", t)
+        else:
+            check(st == 501, f"no tunnels: a box before 0.156.10 ({st})", b)
         # BFD (0.150.10, #66): the list and a short watch, reads only.
         st, b = admin.get(f"{R}/screens/bfd-sessions")
         if st == 501:
@@ -1856,6 +1936,7 @@ def main():
         bng_checks(admin, R, router_id)
         bng_config_checks(admin, R)
         secret_text_checks(admin, R)
+        tunnel_checks(admin, R)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)
         bfd_checks(admin, R)
