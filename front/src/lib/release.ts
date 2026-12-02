@@ -7,6 +7,12 @@ export function releaseAtLeast(release: string | undefined, min: [number, number
   return true
 }
 
+/** `rebalance enable|disable` under `nat > cgnat` (Prisma 0.156.8, #101). */
+export const REBALANCE_FROM: [number, number, number] = [0, 156, 8]
+
+/** `tcp-mss` on every interface, and tunnels (Prisma 0.156.10, #101). */
+export const TCP_MSS_FROM: [number, number, number] = [0, 156, 10]
+
 /** `show cgnat ha peer <file>` through GetHaStatus (Prisma 0.152.11, #95). */
 export const HA_PEER_PATH_FROM: [number, number, number] = [0, 152, 11]
 

@@ -1,0 +1,129 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+
+import {
+  formatAge,
+  isKey,
+  nextTunnelName,
+  shownLine,
+  tunnelChange,
+  tunnelErrors,
+  tunnelForm,
+  tunnelLines,
+  type TypedTunnel,
+} from "./tunnel-config.ts"
+
+const KEY = "aGVsbG8gd29ybGQsIHRoaXMgaXMgYSBrZXkgb2YgMzI="
+const PEER = "cGVlciBrZXksIHRoaXJ0eS10d28gYnl0ZXMgb2YgayE="
+
+const GRE: TypedTunnel = {
+  name: "tun0",
+  mode: "gre",
+  source: "203.0.113.10",
+  destination: "198.51.100.9",
+  underlay_vrf: 0,
+  encrypted: false,
+  listen_port: 0,
+  peer_public_key: "",
+  peer_port: 0,
+  allowed_prefixes: [],
+  keepalive: 0,
+  private_key_set: false,
+  preshared_key_set: false,
+  public_key: "",
+}
+const IFACE = {
+  name: "tun0",
+  kind: "tunnel",
+  description: "Branch office",
+  mtu: 1500,
+  shutdown: false,
+  ipv4: ["172.16.255.1/30"],
+  ipv6: [],
+  cgnat_role: "",
+  vrf: 0,
+  linux_name: "",
+  vlan_outer: 0,
+  vlan_inner: 0,
+  mac_address: "",
+  urpf: "",
+  router_advertisements: true,
+  tcp_mss: 1436,
+}
+const WG: TypedTunnel = { ...GRE, name: "tun1", mode: "wireguard", encrypted: true, destination: "", peer_public_key: PEER, private_key_set: true, public_key: KEY }
+
+test("a tunnel read and sent back unchanged is no line", () => {
+  const f = tunnelForm("tun0", GRE, IFACE)
+  assert.equal(f.mtu, "", "1500 is no statement")
+  assert.equal(f.tcpMss, "1436")
+  assert.deepEqual(tunnelErrors(f, [GRE], false), {})
+  assert.deepEqual(tunnelLines(f, f), [])
+})
+
+test("a new tunnel's lines start with its mode, its interface statements after", () => {
+  const f = { ...tunnelForm("tun2"), mode: "ipip" as const, source: "203.0.113.10", destination: "198.51.100.30", addresses: "172.16.0.1/30, 2001:db8:ff::1/127", tcpMss: "1400" }
+  assert.deepEqual(tunnelErrors(f, [GRE], true), {})
+  assert.deepEqual(tunnelLines(null, f), [
+    "tunnel mode ipip",
+    "tunnel source 203.0.113.10",
+    "tunnel destination 198.51.100.30",
+    "ipv4 address 172.16.0.1/30",
+    "ipv6 address 2001:db8:ff::1/127",
+    "tcp-mss 1400",
+  ])
+  assert.equal(nextTunnelName(["tun0", "tun1"]), "tun2")
+})
+
+test("the form refuses what the commit check would", () => {
+  const e = tunnelErrors(tunnelForm("tun2"), [GRE], true)
+  assert.ok(e.mode && e.source && e.destination, "a mode, a source and a destination")
+  const two = tunnelErrors({ ...tunnelForm("tun2"), mode: "gre", source: "203.0.113.10", destination: "2001:db8::1" }, [], true)
+  assert.match(two.destination, /one family/)
+  const same = tunnelErrors({ ...tunnelForm("tun2"), mode: "gre", source: "203.0.113.10", destination: "203.0.113.10" }, [], true)
+  assert.match(same.destination, /both ends/)
+  const twin = tunnelErrors({ ...tunnelForm("tun2"), mode: "gre", source: "203.0.113.10", destination: "198.51.100.9" }, [GRE], true)
+  assert.match(twin.destination, /tun0 already has these ends/)
+  assert.match(tunnelErrors(tunnelForm("tun0", GRE, IFACE), [GRE], true).name, /already exists/)
+  assert.equal(tunnelErrors({ ...tunnelForm("tun0", GRE, IFACE), tcpMss: "9001" }, [GRE], false).tcpMss, "536 to 9000")
+  assert.equal(tunnelErrors({ ...tunnelForm("tun0", GRE, IFACE), name: "tun1024" }, [], true).name, "tun0 to tun1023")
+})
+
+test("WireGuard: a key is generated or typed, never shown, and its rules are the box's", () => {
+  const f = { ...tunnelForm("tun3"), mode: "wireguard" as const, source: "203.0.113.10", peerKey: PEER, addresses: "172.16.0.8/24" }
+  const e = tunnelErrors(f, [WG], true)
+  assert.match(e.addresses, /\/30, \/31, \/126 or \/127/)
+  assert.match(e.listenPort, /51820 is tun1's/, "one port per tunnel")
+  assert.match(e.peerKey, /tun1 has this peer/)
+  assert.equal(e.destination, undefined, "the endpoint may be learned from the peer")
+  const ok = { ...f, addresses: "172.16.0.9/31", listenPort: "51821", peerKey: KEY, privateKey: "type" as const, privateText: KEY }
+  assert.deepEqual(tunnelErrors(ok, [WG], true), {})
+  assert.ok(tunnelErrors({ ...ok, underlayVrf: "5" }, [], true).underlayVrf)
+  assert.ok(tunnelErrors({ ...ok, privateText: "short" }, [], true).privateKey)
+  const c = tunnelChange(null, ok)
+  assert.ok(c.lines.includes(`tunnel wireguard private-key ${KEY}`), "the box is given the key")
+  assert.ok(c.shown.every((l) => !l.includes(KEY.slice(0, 20)) || l.startsWith("tunnel wireguard peer-public-key")), "the list never shows the private key")
+  assert.ok(c.shown.includes("tunnel wireguard private-key <set, not shown>"))
+  assert.equal(shownLine("tunnel wireguard private-key generate"), "tunnel wireguard private-key generate")
+  assert.equal(c.warning, undefined, "a new tunnel rebuilds nothing")
+  assert.ok(isKey(KEY) && !isKey("x"))
+})
+
+test("an edited WireGuard tunnel keeps its key unless told, and says the peer re-handshakes", () => {
+  const before = tunnelForm("tun1", WG, { ...IFACE, name: "tun1", ipv4: ["172.16.255.5/31"], tcp_mss: 0 })
+  assert.equal(before.privateKey, "keep")
+  const after = { ...before, keepalive: "25", preshared: "generate" as const }
+  const c = tunnelChange(before, after)
+  assert.deepEqual(c.lines, ["tunnel wireguard keepalive 25", "tunnel wireguard preshared-key generate"])
+  assert.match(c.warning ?? "", /re-handshakes/)
+  const held = { ...before, presharedHeld: true }
+  assert.deepEqual(tunnelLines(held, { ...held, preshared: "remove" }), ["no tunnel wireguard preshared-key <set, not shown>"], "sent as read: the back end gives it its key")
+  const gre = tunnelLines(before, { ...before, mode: "gre", destination: "198.51.100.20" })
+  assert.deepEqual(gre.slice(0, 2), ["tunnel mode gre", "tunnel destination 198.51.100.20"])
+  assert.ok(gre.includes("no tunnel wireguard private-key <set, not shown>") && gre.includes("no tunnel wireguard peer-public-key"), "out of WireGuard, its statements go")
+})
+
+test("an age of -1 is never", () => {
+  assert.equal(formatAge(-1), "never")
+  assert.equal(formatAge(37), "37 s ago")
+  assert.equal(formatAge(125), "2 min ago")
+})

@@ -16,6 +16,29 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.52.0 - Tunnels — 2026-12-01
+
+### Added
+- **Tunnels** on each router with Prisma 0.156.10 or newer (#101): GRE, IPIP and, from 0.156.11, WireGuard, each tunnel as configured and as the router's dataplane has it.
+  - GRE and IPIP say **NOT ENCRYPTED**, as the router's own screens do. Each tunnel shows its ends, tables, addresses, MTU, what it adds to every packet and its TCP MSS clamp.
+  - A WireGuard tunnel shows this router's public key (to hand to the peer), the peer's state and endpoint, the last handshake and packet, and the traffic each way.
+  - On a router with a CGNAT pool, the page warns that a subscriber's traffic into a tunnel is translated unless the pool bypasses the far side.
+  - Tunnels are added, edited and removed through the review. The form refuses what the router's commit check would: no mode, source or destination, ends of two families, one address as both ends, two tunnels with the same ends; for WireGuard, no private or peer key, an underlay table, an address that is not a /30, /31, /126 or /127, a port or a peer another tunnel has.
+  - A WireGuard private or preshared key is generated on the router or typed, and never shown again, not even in the list of staged changes. Editing a WireGuard tunnel says that the peer re-handshakes.
+- The interface form sets the **TCP MSS clamp** of any interface on a router with Prisma 0.156.10 (#101).
+- The CGNAT settings switch **block lending between workers** (`rebalance`, Prisma 0.156.8) (#101).
+
+### Changed
+- A refusal from the router never shows a secret it quotes (#101).
+- A line read with a secret blanked keeps its secret when its other words change: changing only the port of CGNAT's RADIUS identity source no longer needs its secret typed again (#101).
+
+### Fixed
+- Since 0.51.1, changing only the port of CGNAT's RADIUS identity source would have written `<set,` as its secret: the secret is now kept (#101).
+
+### Internal
+- The Prisma contract is v0.156.11 (#101). The structured editor's grammar reads a placeholder of two shapes written with spaces (`<A.B.C.D | X:X::X:X>`) as one word.
+- The mock simulates tunnels on both releases, WireGuard keys and the commit check's refusals, `tcp-mss` and `rebalance`; the main mock reports 0.156.11 (#101).
+
 ## 0.51.1 - Secrets kept off the screen — 2026-12-01
 
 ### Changed

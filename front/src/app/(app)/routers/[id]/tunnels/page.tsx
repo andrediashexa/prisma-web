@@ -1,0 +1,78 @@
+"use client"
+
+import { useParams } from "next/navigation"
+import useSWR from "swr"
+
+import { ChangeReview } from "@/components/config/change-review"
+import { StagedChanges } from "@/components/config/staged-changes"
+import { TunnelsSection } from "@/components/tunnels/tunnels"
+import { Card, CardContent } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useConfigChanges } from "@/hooks/use-config-changes"
+import { useRouterAccess, useRouterRole } from "@/hooks/use-routers"
+import { ApiError, errorMessage, fetcher } from "@/lib/api"
+import { boxAllows, type Grammar } from "@/lib/config-model"
+import type { TunnelState } from "@/lib/tunnel-config"
+import { useTypedConfig } from "@/lib/typed-config"
+import { roleAtLeast, routerApi } from "@/lib/types"
+
+/**
+ * Tunnels (Prisma 0.156.10, #626; WireGuard 0.156.11, #627; prisma-web #101): each `interface
+ * tun<n>` as configured and as the dataplane has it, staged and reviewed like every change.
+ */
+export default function TunnelsPage() {
+  const { id } = useParams<{ id: string }>()
+  const live = useSWR<{ tunnels: TunnelState[] }>(routerApi(id, "/tunnels"), fetcher, { refreshInterval: 10_000, shouldRetryOnError: false })
+  const typed = useTypedConfig(id, ["tunnels", "interfaces"])
+  const cc = useConfigChanges(id)
+  const myRole = useRouterRole(id)
+  const { access, readOnly } = useRouterAccess(id)
+  // The mode's roles come from the grammar (administrator today).
+  const { data: grammar } = useSWR<Grammar>(routerApi(id, "/config/grammar"), fetcher, { revalidateOnFocus: false })
+  const roles = grammar?.modes.find((m) => m.key === "interface (tunnel)")?.roles ?? ["administrator"]
+  const editable = roleAtLeast(myRole, "operator") && !readOnly && boxAllows(access, { roles })
+
+  const unimplemented = live.error instanceof ApiError && live.error.code === "router_unimplemented"
+  if (unimplemented || typed.typed === false) {
+    return (
+      <Card data-tunnels-error>
+        <CardContent className="text-muted-foreground text-sm">
+          This router has no tunnels through its API: it needs Prisma 0.156.10 (WireGuard 0.156.11).
+        </CardContent>
+      </Card>
+    )
+  }
+  const error = live.error ?? typed.error
+  if (error) {
+    return (
+      <Card data-tunnels-error>
+        <CardContent className="text-muted-foreground text-sm">{errorMessage(error)}</CardContent>
+      </Card>
+    )
+  }
+  const c = typed.config
+  return (
+    <>
+      <StagedChanges cc={cc} />
+      {c && live.data ? (
+        <TunnelsSection tunnels={c.tunnels ?? []} interfaces={c.interfaces} live={live.data.tunnels} editable={editable} onStage={cc.stage} />
+      ) : (
+        <Skeleton className="h-64 w-full rounded-xl" />
+      )}
+      <ChangeReview
+        routerId={id}
+        candidateId={cc.candidateId}
+        title="Apply tunnel changes"
+        defaultComment={cc.reviewed.map((x) => x.label).join("; ")}
+        onClose={cc.closeReview}
+        onStale={cc.reopen}
+        staged={cc.staged}
+        onCommitted={() => {
+          cc.committed()
+          void typed.mutate()
+          void live.mutate()
+        }}
+      />
+    </>
+  )
+}

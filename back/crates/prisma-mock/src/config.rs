@@ -416,6 +416,8 @@ impl Config {
     pub fn list_refusals(&self) -> Vec<(Vec<String>, String, String)> {
         // The BNG's blocks (0.155.7, #99): what a commit of `pppoe` or `aaa` refuses.
         let mut out = crate::bng_config::refusals(self);
+        // Tunnels (0.156.10, #101).
+        out.extend(crate::tunnels::refusals(self));
         // Management's VRF must be one of the box's (0.152.4, #82), as `commit check` says.
         if let (vrf, 0) = self.management_vrf() {
             if !vrf.is_empty() {
@@ -659,6 +661,14 @@ impl Config {
         if self.edit_list(line)? {
             return Ok(());
         }
+        // `no interface tun<n>`: the tunnel and everything in it (#101).
+        if let Some(name) = line.strip_prefix("no interface ").map(str::trim).filter(|n| crate::tunnels::is_tunnel(n)) {
+            if self.iface(name).is_none() {
+                return Err(refuse(format!("interface {name} does not exist"), &[], line));
+            }
+            self.interfaces.retain(|i| i.name != name);
+            return Ok(());
+        }
         // `no router ospf`: the block and everything under it.
         if let Some(rest) = line.strip_prefix("no ").map(str::trim) {
             if self.blocks.iter().any(|b| b.path[0] == rest) {
@@ -682,8 +692,9 @@ impl Config {
             self.check_member(name, &words, path, line)?;
         }
         if self.iface(name).is_none() {
-            // `interface bond<n>` creates the bundle, as on the box (#40); a port must exist.
-            if !is_bundle(name) {
+            // `interface bond<n>` creates the bundle, as on the box (#40), and from 0.156.10
+            // `interface tun<n>` a tunnel (#101); a port must exist.
+            if !is_bundle(name) && !(crate::tunnels::typed() && crate::tunnels::is_tunnel(name)) {
                 return Err(refuse(format!("interface {name} does not exist"), path, line));
             }
             self.interfaces.push(Iface {
@@ -697,6 +708,9 @@ impl Config {
             });
         }
         let i = self.interfaces.iter_mut().find(|i| i.name == name).expect("found or created above");
+        if words.first() == Some(&"tunnel") || words.starts_with(&["no", "tunnel"]) {
+            return crate::tunnels::edit_line(i, line).map(|_| None).map_err(|m| refuse(m, path, line));
+        }
         match words.as_slice() {
             ["description", ..] => i.description = Some(line["description".len()..].trim().to_string()),
             ["no", "description", ..] => i.description = None,
@@ -767,6 +781,30 @@ impl Config {
             check_static(path, line)?;
         }
         check_pool_line(path, line)?;
+        // `rebalance enable|disable` (0.156.8, #101): off is said by the line's absence.
+        if path.iter().eq(CGNAT_PATH.iter()) && line.split_whitespace().next() == Some("rebalance") {
+            let on = match line.split_whitespace().nth(1) {
+                Some("enable") if line.split_whitespace().count() == 2 => true,
+                Some("disable") if line.split_whitespace().count() == 2 => false,
+                _ => return Err(refuse(format!("invalid value: {line}"), path, line)),
+            };
+            if !crate::operational::release_at_least((0, 156, 8)) && !cfg!(test) {
+                return Err(refuse(format!("unknown command: {line}"), path, line));
+            }
+            let idx = match self.blocks.iter().position(|b| b.path == path) {
+                Some(i) => i,
+                None => {
+                    self.blocks.push(Block { path: path.to_vec(), lines: Vec::new() });
+                    self.blocks.len() - 1
+                }
+            };
+            let b = &mut self.blocks[idx];
+            b.lines.retain(|l| l != "rebalance enable");
+            if on {
+                b.lines.push("rebalance enable".into());
+            }
+            return Ok(());
+        }
         if let Some(rest) = line.strip_prefix("no ").map(str::trim) {
             // A mode under this one (`no pool P` under `nat > cgnat`, `no address-family ipv6
             // unicast` under `router bgp`): the block and everything in it.
@@ -871,6 +909,8 @@ const SINGLE: &[&[&str]] = &[
     &["lacp", "mode"],
     &["lacp", "rate"],
     &["load-balance"],
+    // On any interface from 0.156.10 (#101).
+    &["tcp-mss"],
 ];
 /// Statements kept as typed, several of each; the routing ones are not checked further.
 const MULTI: &[&[&str]] = &[
@@ -912,6 +952,7 @@ fn edit_extra(i: &mut Iface, path: &[String], line: &str) -> Result<(), Refusal>
             (["lacp", "mode"], [v]) => matches!(*v, "active" | "passive"),
             (["lacp", "rate"], [v]) => matches!(*v, "fast" | "slow"),
             (["load-balance"], [v]) => matches!(*v, "l2" | "l23" | "l34"),
+            (["tcp-mss"], [v]) => crate::tunnels::typed() && v.parse::<u32>().is_ok_and(|n| (536..=9000).contains(&n)),
             (["mac-address"], [v]) => {
                 v.split(':').count() == 6 && v.split(':').all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_hexdigit()))
             }
@@ -1174,6 +1215,16 @@ mod tests {
         assert!(c.render().contains("  interface wan0 inside\n"), "{}", c.render());
         c.edit(&p(&CGNAT_PATH), &p(&["no interface wan0"])).ok().unwrap();
         assert!(!c.render().contains("interface wan0 inside"));
+    }
+
+    #[test]
+    fn rebalance_is_on_by_its_line_and_off_by_its_absence() {
+        let mut c = Config::seed("x");
+        c.edit(&p(&CGNAT_PATH), &p(&["rebalance enable"])).ok().unwrap();
+        assert!(c.render().contains("  rebalance enable\n"));
+        c.edit(&p(&CGNAT_PATH), &p(&["rebalance disable"])).ok().unwrap();
+        assert!(!c.render().contains("rebalance"), "off is said by the line's absence");
+        assert!(c.edit(&p(&CGNAT_PATH), &p(&["rebalance maybe"])).is_err());
     }
 
     #[test]

@@ -187,13 +187,13 @@ prisma-web compares it with the release recorded below and follows every entry.
 
 | Fetched to | From prismarouting | sha256 (`prisma-contract.lock`) |
 |---|---|---|
-| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.156.7 | `9b298af151af06689e5e694c5b2e5b832d9b154241567f64fa5c1cf303e8ce32` |
-| `docs/prisma-api.md` | `docs/api.md` at v0.156.7 | `b64ebb1949046820bbaebc79fcf62948487fc8c738111e5118c4278dacd83983` |
-| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.156.7 | `a45bda5993a1e824b9d7862c7e8140a0c77f73d1730fa189e63660ddb5a745b3` |
+| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.156.11 | `5a61373f6b8ad967e6285ff53caee0b0d848856052fea189aaaef9ec4c37ffb5` |
+| `docs/prisma-api.md` | `docs/api.md` at v0.156.11 | `ca9316d0458325f20bd6a8b2ca625c92a225f84c2a31b60ef839e9c3a704fffb` |
+| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.156.11 | `92aba8ae6c185f60906606b514a7d63e87d9aa69ca581cea74fe859a2d4a89fb` |
 
-0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15).
+0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15); 0.156.8 to 0.156.11 (#101) all three (the proto at 0.156.10 and 0.156.11).
 
-Read up to 0.156.7 in `clients.md` and already handled:
+Read up to 0.156.11 in `clients.md` and already handled:
 - 0.149.3 made an unknown `speed_bps` 0; prisma-web still treats 4294967295000 as unknown for
   0.149.2 boxes (#25).
 - 0.149.4: after an upgrade the API can refuse connections for a while on older boxes; the monitor
@@ -789,6 +789,18 @@ Read up to 0.156.7 in `clients.md` and already handled:
   status shows the refusal as it comes.
 - 0.156.6 and 0.156.7 (contract unchanged): wording, and `LogStream.spill_cap_bytes` sized from the
   log volume; the log export card already shows the cap the box sends.
+- 0.156.8 (contract unchanged): `rebalance enable|disable` under `nat > cgnat`, read in
+  `cgnat_globals`' `other` and written as a line; the CGNAT settings switch it (#101).
+  `show cgnat blocks` gains a first line prisma-web does not parse.
+- 0.156.9 (contract unchanged): measurement labs and `docs/sdwan.md`; nothing to change.
+- 0.156.10 (additive) and 0.156.11 (additive): tunnels (#626, #627). Followed in #101: the
+  Tunnels page reads `ListTunnels` and the area `tunnels`, writes a tunnel as lines at `interface
+  tun<n>`, says NOT ENCRYPTED for GRE and IPIP, and keeps a WireGuard key write only (typed or
+  `generate`, never read). `InterfaceConfig.tcp_mss` is a field of the interface form; the
+  interface kind `tunnel` sends its edit to the Tunnels page. A loopback created by a commit now
+  comes up unless it says `shutdown`; prisma-web reads its state as the box reports it.
+  The coverage map writes a placeholder of two shapes with spaces (`<A.B.C.D | X:X::X:X>`);
+  `scripts/config-grammar.py` makes it one word for the structured editor.
 - On 0.151.5 (seen 2026-10-05 on 192.0.2.166, #92) GetSchema states the static route's
   `<next-hop>` as kind `address` with `source: next_hops`, though its help says "an address, an
   interface, blackhole, Null0 or reject" and the box's own configuration holds

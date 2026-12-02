@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useState } from "react"
 import useSWR from "swr"
@@ -41,6 +42,7 @@ import {
   shutdownChange,
   type InterfaceConfig,
 } from "@/lib/interface-config"
+import { releaseAtLeast, TCP_MSS_FROM } from "@/lib/release"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi, type RouterInterface } from "@/lib/types"
 
@@ -231,9 +233,18 @@ export default function InterfacesPage() {
                               )}
                             </Button>
                           )}
-                          <Button variant="ghost" size="icon" disabled={!ready} onClick={() => edit(i.name)} aria-label={`Edit ${i.name}`}>
-                            <PencilIcon />
-                          </Button>
+                          {/^tun\d+$/.test(i.name) ? (
+                            // A tunnel is edited with its tunnel statements (#101).
+                            <Button variant="ghost" size="icon" asChild aria-label={`Edit ${i.name}`} title="Edit on the Tunnels page">
+                              <Link href={`/routers/${id}/tunnels`}>
+                                <PencilIcon />
+                              </Link>
+                            </Button>
+                          ) : (
+                            <Button variant="ghost" size="icon" disabled={!ready} onClick={() => edit(i.name)} aria-label={`Edit ${i.name}`}>
+                              <PencilIcon />
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     )}
@@ -253,6 +264,7 @@ export default function InterfacesPage() {
         editing={editing}
         all={all}
         typedBox={writeTyped}
+        mss={releaseAtLeast(release, TCP_MSS_FROM)}
         onClose={() => setEditing(null)}
         onSave={(running, cur) => {
           cc.stage(interfaceChange(running, cur, writeTyped))

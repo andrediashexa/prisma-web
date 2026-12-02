@@ -54,6 +54,8 @@ type NavItem = { href: string; label: string; icon: React.ComponentType; role?: 
 const ROUTER_PAGES: { href: string; label: string; children?: readonly { href: string; label: string }[] }[] = [
   { href: "", label: "Dashboard" },
   { href: "/interfaces", label: "Interfaces" },
+  // GRE, IPIP and WireGuard (Prisma 0.156.10, #101).
+  { href: "/tunnels", label: "Tunnels" },
   { href: "/config", label: "Configuration" },
   { href: "/cgnat", label: "CGNAT" },
   // The BNG's PPPoE sessions (Prisma 0.155.7, #98).

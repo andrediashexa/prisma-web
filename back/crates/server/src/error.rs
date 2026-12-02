@@ -75,8 +75,26 @@ impl AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, code) = self.status_and_code();
+        // A refusal can echo the line it refuses, a secret in it (#101): masked as every text is,
+        // and a secret found in one of its lines is blanked wherever else it is quoted.
+        let secrets: Vec<String> = match &self {
+            Self::Prisma(s) => {
+                let d = prisma_proto::diagnostics(s).unwrap_or_default();
+                let all = [s.message().to_string(), d.output.clone()].into_iter().chain(d.items.iter().flat_map(|i| [i.line.clone(), i.message.clone()]));
+                all.flat_map(|t| crate::routes::config::secrets_in(&t)).collect()
+            }
+            _ => vec![],
+        };
+        let mask = |t: &str| secrets.iter().fold(crate::routes::config::mask_text(t), |t, x| t.replace(x.as_str(), crate::routes::config::MASKED));
         let diagnostics: Option<Diagnostics> = match &self {
-            Self::Prisma(s) => prisma_proto::diagnostics(s),
+            Self::Prisma(s) => prisma_proto::diagnostics(s).map(|mut d| {
+                d.output = mask(&d.output);
+                for i in &mut d.items {
+                    i.line = mask(&i.line);
+                    i.message = mask(&i.message);
+                }
+                d
+            }),
             _ => None,
         };
         let message = match &self {
@@ -92,7 +110,7 @@ impl IntoResponse for AppError {
                 if matches!(s.code(), Code::Unavailable | Code::Unknown | Code::Internal) {
                     tracing::warn!(code = ?s.code(), error = %s.message(), "failed to talk to Prisma");
                 }
-                crate::grpc::describe(s)
+                mask(&crate::grpc::describe(s))
             }
             other => other.to_string(),
         };
@@ -130,6 +148,20 @@ mod tests {
         assert_eq!(item["severity"], "error");
         assert_eq!(item["line"], "mtu 1000");
         assert_eq!(item["path"][0], "interface lan0");
+    }
+
+    #[tokio::test]
+    async fn a_refusal_never_echoes_a_secret() {
+        let key = "aGVsbG8gd29ybGQsIHRoaXMgaXMgYSBrZXkgb2YgMzI=";
+        let diag = Diagnostics {
+            items: vec![Diagnostic { line: format!("tunnel wireguard private-key {key}"), message: format!("bad key {key}"), ..Default::default() }],
+            output: format!("% tunnel wireguard private-key {key}: refused"),
+            ..Default::default()
+        };
+        let status = prisma_proto::with_diagnostics(tonic::Status::invalid_argument(format!("tunnel wireguard private-key {key}")), &diag);
+        let body = axum::body::to_bytes(AppError::from(status).into_response().into_body(), 64 * 1024).await.unwrap();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        assert!(text.contains("private-key <set, not shown>") && !text.contains(key), "{text}");
     }
 
     #[test]

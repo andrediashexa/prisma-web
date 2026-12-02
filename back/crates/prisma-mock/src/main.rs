@@ -22,6 +22,7 @@ mod state;
 mod system;
 mod telemetry;
 mod transceivers;
+mod tunnels;
 mod typed;
 
 use std::net::SocketAddr;

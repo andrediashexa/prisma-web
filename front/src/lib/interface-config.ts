@@ -32,6 +32,8 @@ export interface InterfaceConfig {
   bundle: boolean
   description: string
   mtu: string
+  /** `tcp-mss <536-9000>` (Prisma 0.156.10, #101): the MSS a TCP handshake crossing the interface is lowered to. */
+  tcpMss: string
   shutdown: boolean
   ipv4: string[]
   ipv6: string[]
@@ -59,6 +61,7 @@ export const emptyInterface = (name: string): InterfaceConfig => ({
   bundle: name.startsWith("bond"),
   description: "",
   mtu: "",
+  tcpMss: "",
   shutdown: false,
   ipv4: [],
   ipv6: [],
@@ -99,6 +102,9 @@ function read(c: InterfaceConfig, line: string): boolean {
       return true
     case "mtu":
       c.mtu = w[1] ?? ""
+      return w.length === 2
+    case "tcp-mss":
+      c.tcpMss = w[1] ?? ""
       return w.length === 2
     case "shutdown":
       c.shutdown = true
@@ -180,6 +186,7 @@ export function interfaceLines(old: InterfaceConfig, cur: InterfaceConfig): stri
   const d = cur.description.trim()
   if (d !== old.description) out.push(d ? `description ${d}` : "no description")
   if (cur.mtu !== old.mtu) out.push(cur.mtu ? `mtu ${cur.mtu}` : `no mtu ${old.mtu}`)
+  if (cur.tcpMss !== old.tcpMss) out.push(cur.tcpMss ? `tcp-mss ${cur.tcpMss}` : "no tcp-mss")
   if (cur.shutdown !== old.shutdown) out.push(cur.shutdown ? "shutdown" : "no shutdown")
   lists(out, old.ipv4, cur.ipv4, (a) => `ipv4 address ${a}`)
   lists(out, old.ipv6, cur.ipv6, (a) => `ipv6 address ${a}`)
@@ -228,12 +235,13 @@ export function readInterfacesTyped(typed: TypedInterface[], instances: Instance
 }
 
 /** Lines GetConfig types: they never show among an interface's others in the typed form. */
-const TYPED_LINE = /^(no )?(description|mtu|shutdown|ipv[46] address|vrf|cgnat|urpf|vlan|linux-name|mac-address|ipv6 nd suppress-ra|ipv6 nd nat64)\b/
+const TYPED_LINE = /^(no )?(description|mtu|tcp-mss|shutdown|ipv[46] address|vrf|cgnat|urpf|vlan|linux-name|mac-address|ipv6 nd suppress-ra|ipv6 nd nat64)\b/
 
 function typedFields(t: TypedInterface) {
   return {
     description: t.description,
     mtu: n2s(t.mtu),
+    tcpMss: n2s(t.tcp_mss),
     shutdown: t.shutdown,
     ipv4: [...t.ipv4],
     ipv6: [...t.ipv6],
@@ -256,6 +264,7 @@ export function typedInterfaceFields(a: InterfaceConfig, b: InterfaceConfig): st
   const out: string[] = []
   if (b.description.trim() !== a.description) out.push("description")
   if (b.mtu !== a.mtu) out.push("mtu")
+  if (b.tcpMss !== a.tcpMss) out.push("tcp_mss")
   if (b.shutdown !== a.shutdown) out.push("shutdown")
   if (!same(a.ipv4, b.ipv4)) out.push("ipv4")
   if (!same(a.ipv6, b.ipv6)) out.push("ipv6")
@@ -278,6 +287,7 @@ export function toTypedInterface(c: InterfaceConfig): Partial<TypedInterface> & 
     name: c.name,
     description: c.description.trim(),
     mtu: s2n(c.mtu),
+    tcp_mss: s2n(c.tcpMss),
     shutdown: c.shutdown,
     ipv4: c.ipv4,
     ipv6: c.ipv6,
@@ -386,6 +396,7 @@ const int = (v: string, min: number, max: number) => /^\d+$/.test(v) && Number(v
 export function fieldProblems(c: InterfaceConfig): Partial<Record<keyof InterfaceConfig, string>> {
   const out: Partial<Record<keyof InterfaceConfig, string>> = {}
   if (c.mtu && !int(c.mtu, MTU_MIN, MTU_MAX)) out.mtu = `a number from ${MTU_MIN} to ${MTU_MAX}`
+  if (c.tcpMss && !int(c.tcpMss, 536, 9000)) out.tcpMss = "a number from 536 to 9000"
   if (c.vrf && !int(c.vrf, 1, 4294967295)) out.vrf = "a VRF table id from 1 to 4294967295"
   if (c.vlan && !int(c.vlan, 1, 4094)) out.vlan = "a VLAN id from 1 to 4094"
   if (c.vlanInner && !int(c.vlanInner, 1, 4094)) out.vlanInner = "a VLAN id from 1 to 4094"

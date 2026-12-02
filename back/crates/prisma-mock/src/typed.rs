@@ -60,7 +60,9 @@ pub fn read(c: &Config, areas: &[String]) -> Result<TypedConfig, Usage> {
     const KNOWN: [&str; 13] = ["interfaces", "pools", "logging", "static", "bgp", "ospf", "ospf6", "isis", "interface_routing", "bfd", "nat64", "policy", "frr_lists"];
     // The BNG's blocks from 0.155.7 (#99); before it, an unknown area as on the box.
     let bng = crate::bng_config::typed();
-    if let Some(a) = areas.iter().find(|a| !KNOWN.contains(&a.as_str()) && !(bng && matches!(a.as_str(), "pppoe" | "aaa"))) {
+    // Tunnels from 0.156.10 (#101).
+    let tunnels = crate::tunnels::typed();
+    if let Some(a) = areas.iter().find(|a| !KNOWN.contains(&a.as_str()) && !(bng && matches!(a.as_str(), "pppoe" | "aaa")) && !(tunnels && *a == "tunnels")) {
         return usage(format!("unknown area {a}"));
     }
     let want = |a: &str| areas.is_empty() || areas.iter().any(|x| x == a);
@@ -98,6 +100,9 @@ pub fn read(c: &Config, areas: &[String]) -> Result<TypedConfig, Usage> {
     if want("bfd") {
         t.bfd_peers = bfd_peers(c);
         t.bfd_profiles = bfd_profiles(c);
+    }
+    if tunnels && want("tunnels") {
+        t.tunnels = crate::tunnels::read(c);
     }
     if bng && want("pppoe") {
         t.pppoe = Some(crate::bng_config::read_pppoe(c));
@@ -195,6 +200,8 @@ fn extra_value<'a>(i: &'a crate::config::Iface, key: &str) -> Option<&'a str> {
 fn interface(i: &crate::config::Iface) -> InterfaceConfig {
     let kind = if i.name == "lo" {
         "loopback"
+    } else if crate::tunnels::is_tunnel(&i.name) {
+        "tunnel"
     } else if is_bundle(&i.name) {
         "bundle"
     } else if i.name.contains('.') {
@@ -222,6 +229,8 @@ fn interface(i: &crate::config::Iface) -> InterfaceConfig {
         router_advertisements: !i.extra.iter().any(|l| l == "ipv6 nd suppress-ra"),
         // PREF64 (0.150.2, #61): the NAT64 prefixes the advertisements carry.
         pref64: i.extra.iter().filter_map(|l| l.strip_prefix("ipv6 nd nat64 ")).map(|p| p.trim().to_string()).collect(),
+        // 0.156.10 (#101): 0 is no statement.
+        tcp_mss: num(extra_value(i, "tcp-mss")),
         ..Default::default()
     }
 }
@@ -589,9 +598,9 @@ fn list(out: &mut Vec<String>, old: &[String], new: &[String], line: impl Fn(&st
     }
 }
 
-const IFACE_FIELDS: [&str; 14] = [
+const IFACE_FIELDS: [&str; 15] = [
     "description", "mtu", "shutdown", "ipv4", "ipv6", "cgnat_role", "vrf", "linux_name", "vlan", "mac_address", "urpf",
-    "router_advertisements", "name", "pref64",
+    "router_advertisements", "name", "pref64", "tcp_mss",
 ];
 
 pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Result<Plan, Usage> {
@@ -625,6 +634,9 @@ pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Resu
             "ipv6" => list(&mut out, &cur.ipv6, &i.ipv6, |a| format!("ipv6 address {a}")),
             "cgnat_role" => swap(&mut out, &cur.cgnat_role, &i.cgnat_role, |v| format!("cgnat {v}"), "no cgnat"),
             "vrf" if i.vrf != cur.vrf => out.push(if i.vrf == 0 { "no vrf".into() } else { format!("vrf {}", i.vrf) }),
+            "tcp_mss" if !crate::tunnels::typed() => return usage("unknown field tcp_mss"),
+            "tcp_mss" if i.tcp_mss != 0 && !(536..=9000).contains(&i.tcp_mss) => return usage(format!("% tcp-mss {}: 536 to 9000", i.tcp_mss)),
+            "tcp_mss" if i.tcp_mss != cur.tcp_mss => out.push(if i.tcp_mss == 0 { "no tcp-mss".into() } else { format!("tcp-mss {}", i.tcp_mss) }),
             "linux_name" => swap(&mut out, &cur.linux_name, i.linux_name.trim(), |v| format!("linux-name {v}"), "no linux-name"),
             "mac_address" => swap(&mut out, &cur.mac_address, i.mac_address.trim(), |v| format!("mac-address {v}"), "no mac-address"),
             "urpf" => swap(&mut out, &cur.urpf, &i.urpf, |v| format!("urpf {v}"), "no urpf"),
@@ -1094,6 +1106,8 @@ pub fn delete(c: &Config, r: &DeleteConfigRequest) -> Result<Plan, Usage> {
             plan.steps.push((vec![head], lines));
             Ok(plan)
         }
+        // A tunnel is removed whole (#101); a port is not removed through DeleteConfig on the mock.
+        "interfaces" if crate::tunnels::is_tunnel(&r.name) && c.iface(&r.name).is_some() => Ok(Plan::at(vec![], vec![format!("no interface {}", r.name)])),
         "interfaces" => usage("an interface is not removed through DeleteConfig on the mock"),
         "bfd" => delete_bfd(c, r),
         a => usage(format!("unknown area {a}")),

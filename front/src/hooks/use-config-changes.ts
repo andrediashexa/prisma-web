@@ -19,6 +19,8 @@ export interface ConfigChange {
   typed?: TypedEdit[]
   /** What the typed edits set, for the list (`mtu 9000`); a password is never in it. */
   summary?: string[]
+  /** The lines as the list shows them, when they differ from `lines`: a typed key blanked (#101). */
+  shown?: string[]
   /** What it does, for the list. */
   label: string
   /** Staging again with the same key replaces the change (a form edited twice). */

@@ -373,6 +373,24 @@ sequenceDiagram
   neighbour or a local user, rewriting a line in the editor) is given its secret again by `unmask`:
   the one line of the candidate's text that masks to it, refused (422) when none or several do.
   The mock's text holds its secrets as the box's does, and its Compare masks them.
+- **Tunnels (#101):** Prisma 0.156.10 makes a tunnel an interface (`interface tun<n>`, GRE or
+  IPIP) and 0.156.11 adds WireGuard. `GET /api/routers/{id}/tunnels` is `ListTunnels` (every
+  user; 501 before 0.156.10) and the typed area `tunnels` reads each tunnel's own statements. The
+  page `/routers/{id}/tunnels` (`components/tunnels/tunnels.tsx`, `lib/tunnel-config.ts`) shows
+  each tunnel as configured and as the dataplane has it - NOT ENCRYPTED for GRE and IPIP, as the
+  contract asks, the overhead, MTU and MSS clamp, a WireGuard peer's state, endpoint, handshake
+  and counters, and the warning that a box's CGNAT translates what enters a tunnel. A tunnel is
+  staged as one Edit of lines at `interface tun<n>` (its `tunnel` statements are written only as
+  lines; its interface statements go in the same block), keyed by its name, and removed with
+  DeleteConfig area `interfaces`. A WireGuard key is typed or generated on the box
+  (`generate`), never read; the staged list shows a typed one masked (`ConfigChange.shown`), a key
+  removed is sent masked and the back end gives it its key, and a change to a WireGuard tunnel
+  says the peer re-handshakes. `unmask` takes the secret the edited block holds after the same
+  words, so a line whose other words changed keeps its secret (CGNAT's `identity radius`), and a
+  refusal is masked too (`error.rs`), a secret found in its lines blanked wherever it is quoted.
+  `tcp-mss` is an interface field from 0.156.10 (the interface form shows it), and CGNAT's
+  `rebalance enable|disable` (0.156.8) a line of `nat > cgnat`. The mock's `tunnels.rs` simulates
+  both releases, the keys (a stand-in for Curve25519) and the commit check's refusals.
 - **Live CGNAT log (#49):** the back end's only streaming route, `routes/log_watch.rs`, relays
   `WatchLogging` as Server-Sent Events (axum's `Sse`, a keep-alive every 15 s); Caddy passes
   `text/event-stream` through as it comes. `front/src/components/cgnat/live-log.tsx` reads it with

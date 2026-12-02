@@ -520,6 +520,16 @@ mod tests {
     }
 
     #[test]
+    fn a_tunnels_lines_match_their_statements() {
+        // The coverage map's `<A.B.C.D | X:X::X:X>`, as the grammar generator writes it (#101).
+        assert!(element_matches("tunnel source <A.B.C.D|X:X::X:X>", "tunnel source 203.0.113.10"));
+        assert!(element_matches("tunnel destination <A.B.C.D|X:X::X:X>", "tunnel destination 2001:db8::9"));
+        assert!(element_matches("tunnel wireguard private-key <key> | generate", "tunnel wireguard private-key <set, not shown>"));
+        assert!(element_matches("tunnel wireguard private-key <key> | generate", "tunnel wireguard private-key generate"));
+        assert!(element_matches("tunnel wireguard allowed-prefix <A.B.C.D/M|X:X::X:X/M>", "tunnel wireguard allowed-prefix 10.20.0.0/16"));
+    }
+
+    #[test]
     fn syntax_with_ranges_optionals_and_choices() {
         let t = parse_syntax("neighbor <address> remote-as <1-4294967295>|internal|external");
         assert!(matches!(&t[1], Tok::Param { kind: Kind::Address, .. }));
