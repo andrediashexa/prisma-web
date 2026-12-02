@@ -193,7 +193,7 @@ fn cref(cid: &str) -> CandidateRef {
 
 pub async fn running(State(st): State<AppState>, _: CurrentUser, Path(id): Path<Uuid>) -> AppResult<Json<ConfigText>> {
     let r = st.routers.get(id).await?;
-    Ok(Json(r.config().get_running(crate::grpc::req_with(GetRunningRequest {}, crate::grpc::RUNNING_TIMEOUT)).await?.into_inner()))
+    Ok(Json(masked(r.config().get_running(crate::grpc::req_with(GetRunningRequest {}, crate::grpc::RUNNING_TIMEOUT)).await?.into_inner())))
 }
 
 pub async fn revisions(
@@ -282,7 +282,8 @@ pub async fn open(
     let r = st.routers.get(id).await?;
     require_can_change(&st, &r).await?;
     let from_revision = body.and_then(|Json(b)| b.from_revision);
-    let resp = r.config().open_candidate(req(OpenCandidateRequest { from_revision, ..Default::default() })).await?.into_inner();
+    let mut resp = r.config().open_candidate(req(OpenCandidateRequest { from_revision, ..Default::default() })).await?.into_inner();
+    resp.text = mask_text(&resp.text);
     st.candidates.0.lock().unwrap().insert(
         resp.candidate_id.clone(),
         Owner {
@@ -316,8 +317,21 @@ pub async fn edit(
         return Err(AppError::BadRequest("no lines to apply".into()));
     }
     let r = st.routers.get(id).await?;
+    let lines = if lines.iter().any(|l| l.contains(MASKED)) {
+        let text = r.config().show_candidate(req(cref(&cid))).await.map_err(gone(&st, &cid))?.into_inner().text;
+        lines
+            .into_iter()
+            .map(|l| match l.contains(MASKED) {
+                false => Ok(l),
+                true => unmask(&l, &text).ok_or_else(|| AppError::BadRequest(format!("`{}`: a secret that is not shown cannot be sent back: type it", l.trim()))),
+            })
+            .collect::<AppResult<Vec<_>>>()?
+    } else {
+        lines
+    };
     let msg = EditRequest { candidate_id: cid.clone(), path: body.path, lines, ..Default::default() };
-    let resp = r.config().edit(crate::grpc::req_with(msg, crate::grpc::COMMIT_TIMEOUT)).await.map_err(gone(&st, &cid))?.into_inner();
+    let mut resp = r.config().edit(crate::grpc::req_with(msg, crate::grpc::COMMIT_TIMEOUT)).await.map_err(gone(&st, &cid))?.into_inner();
+    resp.output = mask_text(&resp.output);
     st.candidates.set_expiry(&cid, ts(resp.expires_at));
     Ok(Json(resp))
 }
@@ -329,7 +343,7 @@ pub async fn show_candidate(
 ) -> AppResult<Json<ConfigText>> {
     st.candidates.check(id, &cid, &user)?;
     let r = st.routers.get(id).await?;
-    Ok(Json(r.config().show_candidate(req(cref(&cid))).await.map_err(gone(&st, &cid))?.into_inner()))
+    Ok(Json(masked(r.config().show_candidate(req(cref(&cid))).await.map_err(gone(&st, &cid))?.into_inner())))
 }
 
 pub async fn compare(
@@ -339,7 +353,9 @@ pub async fn compare(
 ) -> AppResult<Json<CompareResponse>> {
     st.candidates.check(id, &cid, &user)?;
     let r = st.routers.get(id).await?;
-    Ok(Json(r.config().compare(req(cref(&cid))).await.map_err(gone(&st, &cid))?.into_inner()))
+    let mut resp = r.config().compare(req(cref(&cid))).await.map_err(gone(&st, &cid))?.into_inner();
+    resp.diff = mask_text(&resp.diff);
+    Ok(Json(resp))
 }
 
 pub async fn check(
@@ -417,7 +433,7 @@ pub async fn commit(
     let r = st.routers.get(id).await?;
 
     // The diff goes to the log: it records what this change changed.
-    let diff = r.config().compare(req(cref(&cid))).await.map_err(gone(&st, &cid))?.into_inner().diff;
+    let diff = mask_text(&r.config().compare(req(cref(&cid))).await.map_err(gone(&st, &cid))?.into_inner().diff);
     if adds_syslog_disable(&diff) {
         let release = r.ops().get_version(req(GetVersionRequest {})).await?.into_inner().release;
         // The box says whether a syslog collector is configured (Prisma 0.149.20); else read the text.
@@ -492,6 +508,8 @@ pub async fn commit(
                     }),
                 );
             }
+            let mut resp = resp;
+            resp.output = mask_text(&resp.output);
             Ok(Json(resp))
         }
         Err(status) => {
@@ -823,7 +841,7 @@ pub async fn tree(
         None => r.config().get_running(crate::grpc::req_with(GetRunningRequest {}, crate::grpc::RUNNING_TIMEOUT)).await?.into_inner(),
     };
     let (_, modes) = modes_for(&r).await;
-    let nodes = crate::config_model::tree(&text.text);
+    let nodes = crate::config_model::tree(&mask_text(&text.text));
     let mut instances = crate::config_model::instances(&nodes, &modes);
     let owned_req = GetConfigRequest { candidate_id: cid.unwrap_or_default(), areas: vec!["logging".into()], ..Default::default() };
     if let Ok(c) = r.config().get_config(crate::grpc::req_with(owned_req, crate::grpc::RUNNING_TIMEOUT)).await {
@@ -994,16 +1012,89 @@ impl SetBody {
     }
 }
 
-/// `password <secret>` or `secret <secret>` in a line (a BGP neighbour's, a PPPoE local user's, a
-/// RADIUS server's or client's, #99), masked as the box masks it. The box never echoes one
-/// (0.149.22, 0.155.7); this keeps an older or misbehaving answer from reaching the browser.
+/// The words a secret follows in a line: a BGP neighbour's and an account's `password`, a PPPoE
+/// local user's `password`, a RADIUS server's, client's or identity source's `secret` (#99), a
+/// WireGuard tunnel's `private-key` and `preshared-key` (Prisma 0.156.11), OSPF's and IS-IS's
+/// keys (#100).
+const SECRET_WORDS: [&str; 7] = ["password", "secret", "private-key", "preshared-key", "authentication-key", "area-password", "domain-password"];
+/// How the box writes a secret it does not show.
+const MASKED: &str = "<set, not shown>";
+
+/// Whether the k-th word of a line is a secret. Besides the word after one of [`SECRET_WORDS`]:
+/// IS-IS's `password [clear|md5] <password>`, OSPF's `message-digest-key <n> md5 <key>`, and SNMP's
+/// `snmp community <word>` and `snmp trap-host <address> community <string>` (a BGP community is
+/// not a secret). `generate` (`tunnel wireguard private-key generate`) is a word, not a secret.
+fn is_secret(w: &[&str], k: usize) -> bool {
+    let at = |i: usize| k.checked_sub(i).map(|i| w[i]);
+    let snmp = w.iter().find(|x| **x != "no") == Some(&"snmp");
+    !w[k].starts_with('<')
+        && match at(1) {
+            Some("clear" | "md5") if at(2).is_some_and(|x| SECRET_WORDS.contains(&x)) => true,
+            Some("md5") => at(3) == Some("message-digest-key"),
+            Some("community") => snmp,
+            Some(x) => SECRET_WORDS.contains(&x) && !matches!(w[k], "generate" | "clear" | "md5"),
+            None => false,
+        }
+}
+
+/// The secrets in a line masked as the box masks them, the spacing kept. The box never echoes one
+/// in a typed read or a reply (0.149.22, 0.155.7), but `GetRunning` and `ShowCandidate` carry them
+/// all, and a client must not show that text raw (Prisma's clients.md, #100).
 fn mask_password(line: &str) -> String {
-    let w: Vec<&str> = line.split_whitespace().collect();
-    let secret = |i: usize| i > 0 && matches!(w[i - 1], "password" | "secret") && !w[i].starts_with('<');
-    if !(0..w.len()).any(secret) {
-        return line.to_string();
+    // Each word with where it starts, so the spacing is kept (a diff's `+  `).
+    let mut words: Vec<(usize, &str)> = Vec::new();
+    let mut start = None;
+    for (i, c) in line.char_indices().chain(std::iter::once((line.len(), ' '))) {
+        match (c.is_whitespace(), start) {
+            (true, Some(s)) => {
+                words.push((s, &line[s..i]));
+                start = None;
+            }
+            (false, None) => start = Some(i),
+            _ => {}
+        }
     }
-    (0..w.len()).map(|i| if secret(i) { "<set, not shown>" } else { w[i] }).collect::<Vec<_>>().join(" ")
+    // A diff's `+`/`-` is not a word of the statement.
+    let skip = usize::from(matches!(words.first(), Some((_, "+" | "-"))));
+    let w: Vec<&str> = words[skip..].iter().map(|(_, w)| *w).collect();
+    let mut out = String::new();
+    let mut at = 0;
+    for k in 0..w.len() {
+        if is_secret(&w, k) {
+            let (s, x) = words[k + skip];
+            out.push_str(&line[at..s]);
+            out.push_str(MASKED);
+            at = s + x.len();
+        }
+    }
+    out.push_str(&line[at..]);
+    out
+}
+
+/// A configuration's text with its secrets masked (#100).
+pub(crate) fn mask_text(text: &str) -> String {
+    text.lines().map(mask_password).collect::<Vec<_>>().join("\n") + if text.ends_with('\n') { "\n" } else { "" }
+}
+
+fn masked(mut t: ConfigText) -> ConfigText {
+    t.text = mask_text(&t.text);
+    t
+}
+
+/// A line the browser sends back as it read it, its secret masked (removing a BGP neighbour, a
+/// local user, a WireGuard key), given its secret again from the candidate's own text (#100): the
+/// one line there that masks to it. None when no line or more than one does.
+fn unmask(line: &str, candidate: &str) -> Option<String> {
+    let (no, body) = match line.trim().strip_prefix("no ") {
+        Some(rest) => ("no ", rest),
+        None => ("", line.trim()),
+    };
+    let body = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    let found: std::collections::BTreeSet<&str> = candidate.lines().map(str::trim).filter(|l| mask_password(l).split_whitespace().collect::<Vec<_>>().join(" ") == body).collect();
+    match found.len() {
+        1 => found.into_iter().next().map(|l| format!("{no}{l}")),
+        _ => None,
+    }
 }
 
 fn scrub(lines: &mut [String]) {
@@ -1185,12 +1276,46 @@ mod typed_tests {
         assert_eq!(mask_password("local-user lab password pw"), "local-user lab password <set, not shown>");
         assert_eq!(mask_password("server 192.0.2.10 secret s1 auth-port 1645 priority 1"), "server 192.0.2.10 secret <set, not shown> auth-port 1645 priority 1");
         assert_eq!(mask_password("dynamic-authorization client 192.0.2.20 secret s2"), "dynamic-authorization client 192.0.2.20 secret <set, not shown>");
+        assert_eq!(mask_password("tunnel wireguard private-key aGVsbG8="), "tunnel wireguard private-key <set, not shown>");
+        assert_eq!(mask_password("tunnel wireguard preshared-key aGVsbG8="), "tunnel wireguard preshared-key <set, not shown>");
+        assert_eq!(mask_password("tunnel wireguard private-key generate"), "tunnel wireguard private-key generate", "generate is a word, not a key");
+        assert_eq!(mask_password("tunnel wireguard peer-public-key aGVsbG8="), "tunnel wireguard peer-public-key aGVsbG8=", "a public key is not a secret");
+        for (line, kept) in [
+            ("isis password md5 k1", "isis password md5 "),
+            ("area-password clear k1", "area-password clear "),
+            ("domain-password k1", "domain-password "),
+            ("ip ospf authentication-key k1", "ip ospf authentication-key "),
+            ("ip ospf message-digest-key 1 md5 k1", "ip ospf message-digest-key 1 md5 "),
+            ("snmp community k1", "snmp community "),
+            ("no snmp community k1", "no snmp community "),
+            ("snmp trap-host 192.0.2.9 community k1 inform", "snmp trap-host 192.0.2.9 community "),
+            ("identity radius secret k1 port 1812", "identity radius secret "),
+            ("password $6$k1", "password "),
+        ] {
+            let m = mask_password(line);
+            assert!(m.starts_with(&format!("{kept}{MASKED}")) && !m.contains("k1"), "{line} -> {m}");
+        }
+        for line in ["match community CUST", "set community 64496:1 additive", "ssh password-authentication no", "ip ospf authentication message-digest", "no password"] {
+            assert_eq!(mask_password(line), line, "not a secret");
+        }
+        let text = "interface tun0\n tunnel wireguard private-key k1\nrouter bgp 64496\n neighbor 192.0.2.1 password hunter2\n";
+        assert_eq!(mask_text(text), "interface tun0\n tunnel wireguard private-key <set, not shown>\nrouter bgp 64496\n neighbor 192.0.2.1 password <set, not shown>\n");
+        assert_eq!(mask_text("+  local-user lab password pw\n-  x"), "+  local-user lab password <set, not shown>\n-  x", "a diff keeps its spacing");
         let r = scrub_reply(SetConfigResponse {
             lines: vec!["neighbor 192.0.2.1 password hunter2".into()],
             output: "staged: neighbor 192.0.2.1 password hunter2".into(),
             ..Default::default()
         });
         assert!(!format!("{r:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn a_masked_line_sent_back_gets_its_secret_again() {
+        let text = "router bgp 64496\n neighbor 192.0.2.1 password hunter2\n neighbor 192.0.2.2 password a\n neighbor 192.0.2.2  password b\npppoe\n local-user lab password pw\n";
+        assert_eq!(unmask("no neighbor 192.0.2.1 password <set, not shown>", text).as_deref(), Some("no neighbor 192.0.2.1 password hunter2"));
+        assert_eq!(unmask("local-user lab password <set, not shown>", text).as_deref(), Some("local-user lab password pw"), "a line rewritten as read keeps its secret");
+        assert_eq!(unmask("no neighbor 192.0.2.2 password <set, not shown>", text), None, "two lines mask alike: which one is not guessed");
+        assert_eq!(unmask("no neighbor 192.0.2.9 password <set, not shown>", text), None);
     }
 
     #[test]

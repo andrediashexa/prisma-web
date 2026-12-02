@@ -16,6 +16,15 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.51.1 - Secrets kept off the screen — 2026-12-01
+
+### Changed
+- The configuration's text no longer shows the router's secrets (#100). The text the router returns carries every secret it holds - BGP, OSPF and IS-IS keys, SNMP communities, RADIUS secrets, account hashes and, from Prisma 0.156.11, a WireGuard tunnel's private and preshared keys - and Prisma's client guide says not to show it as it comes. Each one now reads `<set, not shown>` in the running configuration, a candidate, the structured editor, the diff, the change log and the console.
+- A line read with a secret blanked can still be removed or rewritten as it reads (a BGP neighbor, a PPPoE local user): prisma-web gives it its secret again from the candidate. When it cannot tell which line was meant, the edit is refused and asks for the secret to be typed (#100).
+
+### Internal
+- The mock's configuration text holds its secrets as the router's does, and its diff masks them; e2e checks that no text the back end returns carries one (#100).
+
 ## 0.51.0 - BNG configuration — 2026-12-01
 
 ### Added

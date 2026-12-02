@@ -272,7 +272,10 @@ pub async fn show(
         entry = entry.failed();
     }
     audit::record(&st.db, entry).await;
-    Ok(Json(res?.into_inner()))
+    // `show running-config` on a box that does not mask its secrets (#100).
+    let mut resp = res?.into_inner();
+    resp.text = crate::routes::config::mask_text(&resp.text);
+    Ok(Json(resp))
 }
 
 #[derive(Deserialize)]

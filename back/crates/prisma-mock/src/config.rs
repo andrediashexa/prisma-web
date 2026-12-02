@@ -603,6 +603,11 @@ impl Config {
         out.join("\n") + "\n"
     }
 
+    /// The text as `Compare` and `Show` print it: every secret `<set, not shown>` (#100).
+    pub fn masked(&self) -> String {
+        masked(&self.render())
+    }
+
     /// Next segments under `prefix`, in the order they appear.
     fn children(&self, prefix: &[String]) -> Vec<String> {
         let mut seen: Vec<String> = Vec::new();
@@ -618,8 +623,9 @@ impl Config {
         let indent = " ".repeat(depth);
         out.push(format!("{indent}{}", path.last().expect("non-empty path")));
         if let Some(b) = self.blocks.iter().find(|b| b.path == path) {
-            // A BGP password is masked as the box masks it (#46).
-            out.extend(b.lines.iter().map(|l| format!("{indent} {}", crate::typed::mask(l))));
+            // The text the box holds: its secrets in clear, as GetRunning and ShowCandidate
+            // carry them (Prisma's clients.md); Compare and Show mask them (`masked`).
+            out.extend(b.lines.iter().map(|l| format!("{indent} {l}")));
         }
         for child in self.children(path) {
             let mut p = path.to_vec();
@@ -1266,4 +1272,17 @@ fn check_pool_line(path: &[String], line: &str) -> Result<(), Refusal> {
         Some(m) => Err(refuse(m.to_string(), path, line)),
         None => Ok(()),
     }
+}
+
+/// A text's secrets masked, line by line, as the box's screens print them (#100).
+pub fn masked(text: &str) -> String {
+    text.lines()
+        .map(|l| {
+            // The indentation, and a diff's `+`/`-`.
+            let body = l.trim_start_matches([' ', '+', '-']);
+            format!("{}{}", &l[..l.len() - body.len()], crate::typed::mask(body))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + if text.ends_with('\n') { "\n" } else { "" }
 }

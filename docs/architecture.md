@@ -358,9 +358,21 @@ sequenceDiagram
   sent only when typed and a summary says only that one was set. A `pppoe` change carries the
   warning that its commit makes every session redial. From 0.156.5 the box's commit check
   refuses at SetConfig (409, in its words) what a commit of the blocks would; the review shows it.
-  The mock's `bng_config.rs` reads and writes the blocks as lines, masks the secrets in its
-  running configuration and says the refusals (no gateway, no access interface, an address pool
+  The mock's `bng_config.rs` reads and writes the blocks as lines, masks the secrets on its
+  screens and says the refusals (no gateway, no access interface, an address pool
   no CGNAT pool covers, a Disconnect/CoA listener not on the box).
+- **Secrets in the configuration's text (#100):** `GetRunning`, `ShowCandidate` and
+  `OpenCandidate` return the text the box holds, with every secret in clear (Prisma's clients.md:
+  do not show it raw). `routes/config.rs` masks each text it gives the browser - running, a
+  candidate as opened and shown, the tree, the diff (and the change log's), edit and commit
+  output - and `routes/ops.rs` the console's: `mask_text` writes `<set, not shown>` for the word
+  after `password`, `secret`, `private-key`, `preshared-key`, `authentication-key`,
+  `area-password` or `domain-password` (after `clear`/`md5` when given), OSPF's
+  `message-digest-key <n> md5 <key>` and SNMP's community, the spacing kept; `generate`, a public
+  key and a BGP community are not secrets. A line the browser sends back as it read it (removing a
+  neighbour or a local user, rewriting a line in the editor) is given its secret again by `unmask`:
+  the one line of the candidate's text that masks to it, refused (422) when none or several do.
+  The mock's text holds its secrets as the box's does, and its Compare masks them.
 - **Live CGNAT log (#49):** the back end's only streaming route, `routes/log_watch.rs`, relays
   `WatchLogging` as Server-Sent Events (axum's `Sse`, a keep-alive every 15 s); Caddy passes
   `text/event-stream` through as it comes. `front/src/components/cgnat/live-log.tsx` reads it with
