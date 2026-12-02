@@ -1,4 +1,5 @@
-//! Tunnels (Prisma 0.156.10, #626; WireGuard 0.156.11, #627; prisma-web #101): `interface tun<n>`
+//! Tunnels (Prisma 0.156.10, #626; WireGuard 0.156.11, #627; prisma-web #101; IPsec 0.156.12,
+//! #628, prisma-web #102): `interface tun<n>`
 //! with its `tunnel` statements, read as fields (GetConfig area `tunnels`), written as lines
 //! through Edit, listed as the dataplane has them (`ListTunnels`) and refused by the commit check
 //! as the box words it.
@@ -6,8 +7,13 @@
 //! As on the box: a WireGuard private or preshared key is never read, only whether one is set;
 //! `generate` makes one on the box and its public key is read. The rest of a tunnel - addresses,
 //! vrf, mtu, tcp-mss, shutdown - is its interface's.
+//!
+//! IPsec's preshared key is as write-only; a certificate and its private key are never in the
+//! configuration but in a store (`ListIpsecPki`, `ImportIpsecPki`, `DeleteIpsecPki`), which a
+//! tunnel names.
 
 use std::net::IpAddr;
+use std::sync::Mutex;
 
 use prisma_proto::v1::*;
 use rand::RngCore;
@@ -23,6 +29,11 @@ pub fn typed() -> bool {
 /// `tunnel mode wireguard` from 0.156.11.
 pub fn wireguard() -> bool {
     cfg!(test) || crate::operational::release_at_least((0, 156, 11))
+}
+
+/// `tunnel mode ipsec`, `tunnel protection ipsec` and the certificate store from 0.156.12.
+pub fn ipsec() -> bool {
+    cfg!(test) || crate::operational::release_at_least((0, 156, 12))
 }
 
 /// tun0 to tun1023.
@@ -58,6 +69,19 @@ pub fn seed(c: &mut Config) {
             "ipv4 address 172.16.255.5/31".into(),
         ];
         edit(c, "tun1", &wg.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    if ipsec() {
+        let ipsec = [
+            "tunnel mode ipsec",
+            "tunnel source 203.0.113.10",
+            "tunnel destination 198.51.100.30",
+            "tunnel ipsec preshared-key Zk3x9pQ2-vB7sT4mN8wR1yC6dF0hJ5aL",
+            "tunnel ipsec remote-id branch2.example",
+            "description Branch 2, IPsec",
+            "ipv4 address 172.16.255.9/30",
+            "mtu 1400",
+        ];
+        edit(c, "tun2", &ipsec);
     }
 }
 
@@ -113,7 +137,7 @@ fn generated() -> String {
 // --- Editing -----------------------------------------------------------------
 
 /// The statements with one value each: a new line replaces the old one.
-const SINGLE: [&[&str]; 10] = [
+const SINGLE: [&[&str]; 20] = [
     &["mode"],
     &["source"],
     &["destination"],
@@ -124,6 +148,25 @@ const SINGLE: [&[&str]; 10] = [
     &["wireguard", "peer-port"],
     &["wireguard", "keepalive"],
     &["wireguard", "preshared-key"],
+    &["protection"],
+    &["ipsec", "preshared-key"],
+    &["ipsec", "certificate"],
+    &["ipsec", "ca"],
+    &["ipsec", "local-id"],
+    &["ipsec", "remote-id"],
+    &["ipsec", "ike-version"],
+    &["ipsec", "ike-lifetime"],
+    &["ipsec", "sa-lifetime"],
+    &["ipsec", "dpd"],
+];
+
+/// The statements that repeat: each line is one more.
+const MULTI: [&[&str]; 5] = [
+    &["wireguard", "allowed-prefix"],
+    &["ipsec", "ike-proposal"],
+    &["ipsec", "esp-proposal"],
+    &["ipsec", "local-selector"],
+    &["ipsec", "remote-selector"],
 ];
 
 /// One `tunnel ...` line of `interface tun<n>`, kept in the interface's lines. Err is the VTY's
@@ -139,26 +182,31 @@ pub fn edit_line(i: &mut Iface, line: &str) -> Result<(), String> {
         return Err(unknown());
     }
     let rest = &w[1..];
-    let multi = rest.starts_with(&["wireguard", "allowed-prefix"]);
-    let head: &[&str] = match SINGLE.iter().find(|h| rest.starts_with(h)) {
-        Some(h) => h,
-        None if multi => &["wireguard", "allowed-prefix"],
-        None => return Err(unknown()),
+    let multi = MULTI.iter().find(|h| rest.starts_with(h));
+    let head: &[&str] = match (SINGLE.iter().find(|h| rest.starts_with(h)), multi) {
+        (Some(h), _) | (None, Some(h)) => h,
+        (None, None) => return Err(unknown()),
     };
-    if head[0] == "wireguard" && !wireguard() {
+    let multi = multi.is_some();
+    if head[0] == "wireguard" && !wireguard() || matches!(head[0], "ipsec" | "protection") && !ipsec() {
         return Err(unknown());
     }
     let value = &rest[head.len()..];
     let port = |v: &str| v.parse::<u32>().is_ok_and(|n| (1..=65535).contains(&n));
     if !(no && value.is_empty()) {
         let ok = match (head, value) {
-            (["mode"], [m]) => matches!(*m, "gre" | "ipip") || (*m == "wireguard" && wireguard()),
+            (["mode"], [m]) => matches!(*m, "gre" | "ipip") || (*m == "wireguard" && wireguard()) || (*m == "ipsec" && ipsec()),
             (["source"] | ["destination"], [a]) => a.parse::<IpAddr>().is_ok(),
             (["underlay", "vrf"], [v]) => v.parse::<u32>().is_ok(),
             (["wireguard", "listen-port" | "peer-port" | "keepalive"], [v]) => port(v),
             (["wireguard", "private-key" | "preshared-key"], [k]) => *k == "generate" || is_key(k),
             (["wireguard", "peer-public-key"], [k]) => is_key(k),
             (["wireguard", "allowed-prefix"], [p]) => crate::config::valid_cidr(p, p.contains(':')),
+            (["protection"], [v]) => *v == "ipsec",
+            (["ipsec", word], [v]) => match ipsec_value(word, v) {
+                Some(why) => return Err(why),
+                None => true,
+            },
             _ => false,
         };
         if !ok {
@@ -170,7 +218,7 @@ pub fn edit_line(i: &mut Iface, line: &str) -> Result<(), String> {
         let before = i.extra.len();
         // A key is removed whatever it is (`no tunnel wireguard private-key <key>`): the line is
         // read with it blanked.
-        let any = value.is_empty() || head[0] == "wireguard" && head[1].ends_with("-key");
+        let any = value.is_empty() || matches!(head[0], "wireguard" | "ipsec") && head[1].ends_with("-key");
         i.extra.retain(|l| !(key(l) && (any || *l == body)));
         if i.extra.len() == before {
             return Err(format!("{body} is not configured on {}", i.name));
@@ -193,6 +241,107 @@ pub fn edit_line(i: &mut Iface, line: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Why the box takes no `tunnel ipsec <word> <v>`, in its words (src/prismash/ipsec.py), or None.
+/// A weak proposal and `ike-version 1` are taken: the commit check refuses them, saying why.
+fn ipsec_value(word: &str, v: &str) -> Option<String> {
+    let number = |lo: u32, hi: u32| match v.parse::<u32>() {
+        Ok(n) if (lo..=hi).contains(&n) => None,
+        _ => Some(format!("expected: tunnel ipsec {word} <{lo}-{hi}>")),
+    };
+    match word {
+        "ike-version" => number(1, 2),
+        "ike-lifetime" => number(60, 86400),
+        "sa-lifetime" => number(20, 86400),
+        "dpd" => number(0, 3600),
+        "preshared-key" if v == "generate" => Some("'tunnel ipsec preshared-key generate' is typed at the prompt; a file carries the key".into()),
+        "preshared-key" => psk_error(v),
+        "certificate" | "ca" => (!is_store_name(v)).then(|| format!("expected: tunnel ipsec {word} <name>, a name from 'show ipsec pki'")),
+        "local-id" | "remote-id" => {
+            let ok = (1..=128).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"@._:=,*/-".contains(&b));
+            (!ok).then(|| "an identity is an address, a name or user@name, of letters, digits and @ . _ : = , * / -".into())
+        }
+        "local-selector" | "remote-selector" => (!crate::config::valid_cidr(v, v.contains(':'))).then(|| format!("expected: tunnel ipsec {word} <prefix>")),
+        _ => proposal_tokens_error(v),
+    }
+}
+
+/// A preshared key: 16 to 128 printable characters, no space, quote or backslash, not 0x or 0s.
+pub fn psk_error(v: &str) -> Option<String> {
+    if !(16..=128).contains(&v.len()) {
+        return Some("a preshared key is 16 to 128 characters".into());
+    }
+    if v.bytes().any(|b| !(33..=126).contains(&b) || b == b'"' || b == b'\\') {
+        return Some("a preshared key is printable ASCII with no space, quote or backslash".into());
+    }
+    if v.starts_with("0x") || v.starts_with("0s") {
+        return Some("a preshared key may not start with 0x or 0s, which strongSwan reads as hex or base64".into());
+    }
+    None
+}
+
+fn is_store_name(v: &str) -> bool {
+    let b = v.as_bytes();
+    (1..=63).contains(&b.len()) && b[0].is_ascii_alphanumeric() && b.iter().all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(c))
+}
+
+const ENCRYPTION: [&str; 8] = ["aes128", "aes192", "aes256", "aes128gcm16", "aes192gcm16", "aes256gcm16", "aes128gcm128", "aes256gcm128"];
+const INTEGRITY: [&str; 3] = ["sha256", "sha384", "sha512"];
+const PRF: [&str; 3] = ["prfsha256", "prfsha384", "prfsha512"];
+const DH: [&str; 15] = ["modp2048", "modp3072", "modp4096", "modp6144", "modp8192", "ecp256", "ecp384", "ecp521", "ecp256bp", "ecp384bp", "ecp512bp", "curve25519", "x25519", "curve448", "x448"];
+const ESN: [&str; 2] = ["esn", "noesn"];
+/// Known and refused at the commit check, with the reason it is said with.
+const WEAK: [(&str, &str); 18] = [
+    ("des", "DES is a 56-bit key: broken (RFC 8221: MUST NOT)"),
+    ("3des", "3DES is a 64-bit block cipher (RFC 8221: SHOULD NOT; refused here)"),
+    ("cast128", "CAST is a 64-bit block cipher"),
+    ("blowfish", "Blowfish is a 64-bit block cipher"),
+    ("null", "NULL encryption carries the traffic in clear"),
+    ("md5", "MD5 is broken (RFC 8221: MUST NOT)"),
+    ("sha1", "SHA-1 is refused: docs/sdwan.md 4 allows SHA-2 only"),
+    ("sha", "SHA-1 is refused: docs/sdwan.md 4 allows SHA-2 only"),
+    ("prfsha1", "SHA-1 is refused: docs/sdwan.md 4 allows SHA-2 only"),
+    ("prfmd5", "MD5 is broken (RFC 8247: MUST NOT)"),
+    ("aesxcbc", "AES-XCBC is not SHA-2, which is what is allowed"),
+    ("modp768", "DH group 1 is 768 bits (RFC 8247: MUST NOT)"),
+    ("modp1024", "DH group 2 is 1024 bits (RFC 8247: SHOULD NOT; refused here)"),
+    ("modp1536", "DH group 5 is 1536 bits (RFC 8247: SHOULD NOT; refused here)"),
+    ("modp1024s160", "DH group 22 is 1024 bits (RFC 8247: SHOULD NOT)"),
+    ("modp2048s224", "DH group 23 has a 224-bit subgroup (RFC 8247: SHOULD NOT)"),
+    ("modp2048s256", "DH group 24 has a 256-bit subgroup (RFC 8247: SHOULD NOT)"),
+    ("chacha20poly1305", "ChaCha20-Poly1305 is not offered for IPsec here: AES-GCM or AES-CBC with SHA-2 only"),
+];
+
+fn proposal_tokens_error(v: &str) -> Option<String> {
+    let token = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    if !v.split('-').all(token) {
+        return Some("a proposal is algorithms joined by '-', e.g. aes256gcm16-prfsha384-ecp384".into());
+    }
+    let known = |t: &str| [&ENCRYPTION[..], &INTEGRITY, &PRF, &DH, &ESN].iter().any(|l| l.contains(&t)) || WEAK.iter().any(|(w, _)| *w == t);
+    v.split('-').find(|t| !known(t)).map(|t| format!("'{t}' is not an algorithm this box knows"))
+}
+
+/// Why a proposal is refused for `kind` ("ike" or "esp") at the commit check, or None.
+fn proposal_error(v: &str, kind: &str) -> Option<String> {
+    let toks: Vec<&str> = v.split('-').collect();
+    if let Some((t, _)) = toks.iter().find_map(|t| WEAK.iter().find(|(w, _)| w == t)) {
+        return Some(format!("{t} is refused in an {kind}-proposal"));
+    }
+    let enc: Vec<&&str> = toks.iter().filter(|t| ENCRYPTION.contains(t)).collect();
+    if enc.is_empty() {
+        return Some(format!("an {kind}-proposal has no cipher"));
+    }
+    if enc.iter().any(|t| !t.contains("gcm")) && !toks.iter().any(|t| INTEGRITY.contains(t)) {
+        return Some(format!("an {kind}-proposal has AES-CBC and no integrity"));
+    }
+    if kind == "ike" && !toks.iter().any(|t| DH.contains(t)) {
+        return Some("an ike-proposal has no DH group".into());
+    }
+    if kind == "ike" && toks.iter().any(|t| ESN.contains(t)) {
+        return Some("an ike-proposal says esn".into());
+    }
+    None
+}
+
 // --- Reading -----------------------------------------------------------------
 
 fn value<'a>(i: &'a Iface, head: &str) -> Option<&'a str> {
@@ -207,9 +356,24 @@ fn num(v: Option<&str>) -> u32 {
 pub fn config(i: &Iface) -> TunnelConfig {
     let mode = value(i, "mode").unwrap_or_default().to_string();
     let private = value(i, "wireguard private-key");
+    let protection = value(i, "protection").unwrap_or_default().to_string();
+    let all = |head: &str| i.extra.iter().filter_map(|l| l.strip_prefix("tunnel ").and_then(|r| r.strip_prefix(head)).and_then(|r| r.strip_prefix(' '))).map(str::to_string).collect::<Vec<_>>();
     TunnelConfig {
         name: i.name.clone(),
-        encrypted: mode == "wireguard",
+        encrypted: mode == "wireguard" || mode == "ipsec" || (mode == "gre" && protection == "ipsec"),
+        ike_preshared_key_set: value(i, "ipsec preshared-key").is_some(),
+        ike_certificate: value(i, "ipsec certificate").unwrap_or_default().into(),
+        ike_ca: value(i, "ipsec ca").unwrap_or_default().into(),
+        ike_local_id: value(i, "ipsec local-id").unwrap_or_default().into(),
+        ike_remote_id: value(i, "ipsec remote-id").unwrap_or_default().into(),
+        ike_proposals: all("ipsec ike-proposal"),
+        esp_proposals: all("ipsec esp-proposal"),
+        ike_lifetime: num(value(i, "ipsec ike-lifetime")),
+        sa_lifetime: num(value(i, "ipsec sa-lifetime")),
+        dpd: value(i, "ipsec dpd").and_then(|v| v.parse().ok()).unwrap_or(-1),
+        ike_local_selectors: all("ipsec local-selector"),
+        ike_remote_selectors: all("ipsec remote-selector"),
+        protection,
         mode,
         source: value(i, "source").unwrap_or_default().into(),
         destination: value(i, "destination").unwrap_or_default().into(),
@@ -230,9 +394,14 @@ pub fn read(c: &Config) -> Vec<TunnelConfig> {
     c.interfaces.iter().filter(|i| is_tunnel(&i.name)).map(config).collect()
 }
 
-/// What a tunnel adds to every packet on the underlay.
-fn overhead(mode: &str, v6: bool) -> u32 {
+/// What a tunnel adds to every packet on the underlay: GRE's own and ESP's in transport mode
+/// when IPsec protects it.
+fn overhead(mode: &str, protected: bool, v6: bool) -> u32 {
     match (mode, v6) {
+        ("gre", false) if protected => 64,
+        ("gre", true) if protected => 84,
+        ("ipsec", false) => 65,
+        ("ipsec", true) => 85,
         ("gre", false) => 24,
         ("gre", true) => 44,
         ("ipip", false) => 20,
@@ -250,7 +419,9 @@ pub fn list(c: &Config, name: &str, uptime: u64) -> Vec<Tunnel> {
         .map(|i| {
             let t = config(i);
             let v6 = t.source.contains(':');
-            let over = overhead(&t.mode, v6);
+            let protected = is_protected(&t);
+            let over = overhead(&t.mode, protected, v6);
+            let ike = protected.then(|| ike_state(&t, i.shutdown, uptime)).unwrap_or_default();
             let wg = t.mode == "wireguard";
             let reached = wg && !t.destination.is_empty() && !i.shutdown;
             let port = if t.peer_port == 0 { WG_PORT } else { t.peer_port };
@@ -296,10 +467,47 @@ pub fn list(c: &Config, name: &str, uptime: u64) -> Vec<Tunnel> {
                 destination: t.destination,
                 underlay_vrf: t.underlay_vrf,
                 encrypted: t.encrypted,
-                ..Default::default()
+                ..ike
             }
         })
         .collect()
+}
+
+pub fn is_protected(t: &TunnelConfig) -> bool {
+    t.mode == "ipsec" || t.mode == "gre" && t.protection == "ipsec"
+}
+
+/// What the IKE daemon has of a protected tunnel: one IKE SA and its CHILD SA once a peer is
+/// there - the one at `destination`; a hub's tunnel (no destination) waits for its branch.
+fn ike_state(t: &TunnelConfig, shutdown: bool, uptime: u64) -> Tunnel {
+    // The seeded tunnel's key was mistyped at the branch once, before the daemon agreed.
+    let failure = (t.name == "tun2").then(|| ("AUTHENTICATION_FAILED: the peer's AUTH payload did not verify (198.51.100.30)".to_string(), "2026-12-01 10:00:00".to_string()));
+    let (last_failure, last_failure_at) = failure.unwrap_or_default();
+    let mut out = Tunnel { last_failure, last_failure_at, ike_established_seconds: -1, ..Default::default() };
+    if t.destination.is_empty() || shutdown {
+        return out;
+    }
+    let age = uptime.min(14_000) as i64;
+    let bytes = uptime * 900;
+    out.ike_state = "ESTABLISHED".into();
+    out.ike_peer = if t.destination.contains(':') { format!("[{}]:500", t.destination) } else { format!("{}:500", t.destination) };
+    out.ike_established_seconds = age;
+    out.ike_suite = "AES_GCM_16-256/PRF_HMAC_SHA2_384/ECP_384".into();
+    let n = t.name.trim_start_matches("tun").parse::<u32>().unwrap_or(0);
+    let child_age = (uptime % 3_000) as i64;
+    out.child_sas = vec![IpsecChildSa {
+        spi_in: format!("c{:07x}", 0x6db95d + n),
+        spi_out: format!("c{:07x}", 0xdec115 + n),
+        state: "INSTALLED".into(),
+        age_seconds: child_age,
+        rekey_in_seconds: 3_300 - child_age,
+        suite: "AES_GCM_16-256".into(),
+        bytes_in: bytes,
+        bytes_out: bytes * 9 / 10,
+        packets_in: bytes / 700,
+        packets_out: bytes / 760,
+    }];
+    out
 }
 
 // --- The commit check --------------------------------------------------------
@@ -321,7 +529,8 @@ fn refusals_of(c: &Config, i: &Iface) -> Vec<(String, String)> {
     if t.source.is_empty() {
         say("tunnel source", "a tunnel needs tunnel source".into());
     }
-    if t.destination.is_empty() && !wg {
+    // An IPsec tunnel with no destination accepts any peer that authenticates: a hub's.
+    if t.destination.is_empty() && !wg && t.mode != "ipsec" {
         say("tunnel destination", "a tunnel needs tunnel destination".into());
     }
     if !t.source.is_empty() && !t.destination.is_empty() {
@@ -349,11 +558,23 @@ fn refusals_of(c: &Config, i: &Iface) -> Vec<(String, String)> {
             }
         }
     }
-    // Another tunnel before this one with the same ends, or WireGuard's port or peer key.
+    if !t.protection.is_empty() && t.mode != "gre" {
+        say("tunnel protection ipsec", "tunnel protection ipsec is a GRE tunnel's".into());
+    }
+    if is_protected(&t) {
+        if let Some((line, m)) = ipsec_error(i, &t) {
+            say(&line, m);
+        }
+    }
+    // Another tunnel before this one with the same ends, or WireGuard's port or peer key, or an
+    // IPsec one the IKE daemon could not tell apart.
     for o in c.interfaces.iter().take_while(|o| o.name != *n).filter(|o| is_tunnel(&o.name)) {
         let u = config(o);
-        if u.mode == t.mode && !wg && !t.mode.is_empty() && (u.source.as_str(), u.destination.as_str(), u.underlay_vrf) == (t.source.as_str(), t.destination.as_str(), t.underlay_vrf) {
+        if u.mode == t.mode && matches!(t.mode.as_str(), "gre" | "ipip") && (u.source.as_str(), u.destination.as_str(), u.underlay_vrf) == (t.source.as_str(), t.destination.as_str(), t.underlay_vrf) {
             say("tunnel destination", "a tunnel already made".into());
+        }
+        if is_protected(&t) && is_protected(&u) && (u.source.as_str(), u.destination.as_str(), u.ike_remote_id.as_str()) == (t.source.as_str(), t.destination.as_str(), t.ike_remote_id.as_str()) {
+            say("tunnel ipsec remote-id", format!("an IPsec tunnel already made: {} has the same source, destination and remote-id", o.name));
         }
         if wg && u.mode == "wireguard" {
             let port = |p: u32| if p == 0 { WG_PORT } else { p };
@@ -366,6 +587,151 @@ fn refusals_of(c: &Config, i: &Iface) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// Why the commit check refuses an IPsec-protected tunnel, as (line, verdict), or None: in the
+/// box's order (src/prismash/ipsec.py `ipsec_error`).
+fn ipsec_error(i: &Iface, t: &TunnelConfig) -> Option<(String, String)> {
+    if value(i, "ipsec ike-version") == Some("1") {
+        return Some(("tunnel ipsec ike-version 1".into(), "IKEv1 is refused".into()));
+    }
+    for (list, kind) in [(&t.ike_proposals, "ike"), (&t.esp_proposals, "esp")] {
+        if let Some((p, why)) = list.iter().find_map(|p| proposal_error(p, kind).map(|w| (p, w))) {
+            return Some((format!("tunnel ipsec {kind}-proposal {p}"), why));
+        }
+    }
+    let (psk, cert) = (t.ike_preshared_key_set, !t.ike_certificate.is_empty());
+    if !psk && !cert {
+        return Some(("tunnel mode ipsec".into(), "no tunnel ipsec preshared-key or certificate".into()));
+    }
+    if psk && cert {
+        return Some(("tunnel ipsec certificate".into(), "both a preshared key and a certificate".into()));
+    }
+    if cert && t.ike_ca.is_empty() {
+        return Some(("tunnel ipsec certificate".into(), "a certificate and no tunnel ipsec ca".into()));
+    }
+    for (name, kind) in [(&t.ike_certificate, "certificate"), (&t.ike_ca, "ca")] {
+        if !name.is_empty() && !pki_list().iter().any(|p| p.name == *name && p.kind == kind) {
+            return Some((format!("tunnel ipsec {kind} {name}"), format!("a certificate this box does not hold: {name}; import it with 'ipsec pki import {kind} {name}'")));
+        }
+    }
+    if t.mode == "gre" && t.destination.is_empty() {
+        return Some(("tunnel protection ipsec".into(), "GRE over IPsec has no destination".into()));
+    }
+    if t.mode == "gre" && (!t.ike_local_selectors.is_empty() || !t.ike_remote_selectors.is_empty()) {
+        return Some(("tunnel protection ipsec".into(), "selectors on GRE over IPsec".into()));
+    }
+    if t.underlay_vrf != 0 {
+        return Some((format!("tunnel underlay vrf {}", t.underlay_vrf), "tunnel underlay vrf on an IPsec tunnel".into()));
+    }
+    None
+}
+
+// --- The certificate store ---------------------------------------------------
+
+/// What `show ipsec pki` holds: outside the configuration, so a commit or a rollback leaves it.
+static PKI: Mutex<Option<Vec<IpsecPkiItem>>> = Mutex::new(None);
+
+fn seeded_pki() -> Vec<IpsecPkiItem> {
+    vec![
+        IpsecPkiItem {
+            name: "hub".into(),
+            kind: "certificate".into(),
+            subject: "CN=hub.example".into(),
+            issuer: "CN=Lab CA".into(),
+            not_after: "Dec  3 17:26:10 2027 GMT".into(),
+            sha256_fingerprint: "1A:12:E7:A2:68:58:FE:16:63:C7:F7:D0:0B:0E:21:E4:90:D9:F5:EB:FD:BD:96:1F:EB:79:DD:1E:1F:6E:28:95".into(),
+            key_held: true,
+        },
+        IpsecPkiItem {
+            name: "lab-ca".into(),
+            kind: "ca".into(),
+            subject: "CN=Lab CA".into(),
+            issuer: "CN=Lab CA".into(),
+            not_after: "Dec  3 17:26:10 2027 GMT".into(),
+            sha256_fingerprint: "DA:68:C2:50:42:0C:1C:88:63:F0:05:3E:A7:31:23:83:C5:44:3C:CB:2B:25:1A:F9:09:54:6F:93:58:9C:80:F7".into(),
+            key_held: false,
+        },
+    ]
+}
+
+pub fn pki_list() -> Vec<IpsecPkiItem> {
+    PKI.lock().unwrap().get_or_insert_with(seeded_pki).clone()
+}
+
+/// `ipsec pki import certificate|ca <name>`: the item, or the VTY's reason. The private key is
+/// checked for and dropped: the mock keeps nothing of it.
+pub fn pki_import(kind: &str, name: &str, pem: &str) -> Result<IpsecPkiItem, String> {
+    if kind != "certificate" && kind != "ca" {
+        return Err("expected: ipsec pki import certificate|ca <name>".into());
+    }
+    if !is_store_name(name) {
+        return Err("a name is letters, digits, '_', '.' and '-', up to 63, starting with a letter or a digit".into());
+    }
+    let blocks: Vec<&str> = pem.lines().filter_map(|l| l.trim().strip_prefix("-----BEGIN ").and_then(|r| r.strip_suffix("-----"))).collect();
+    let certs = blocks.iter().filter(|b| **b == "CERTIFICATE").count();
+    let keys = blocks.iter().filter(|b| b.ends_with("PRIVATE KEY")).count();
+    if blocks.iter().any(|b| *b == "ENCRYPTED PRIVATE KEY") || pem.contains("Proc-Type: 4,ENCRYPTED") {
+        return Err("the private key is encrypted: import it without its passphrase (openssl pkey -in key.pem)".into());
+    }
+    match (kind, certs, keys) {
+        ("ca", 1, 0) | ("certificate", 1, 1) => {}
+        ("ca", _, _) => return Err("a CA is one CERTIFICATE block and no key".into()),
+        _ => return Err("a certificate is one CERTIFICATE block and its PRIVATE KEY".into()),
+    }
+    let der = pem_der(pem, "CERTIFICATE").ok_or("the CERTIFICATE block is not base64")?;
+    let (_, x) = x509_parser::parse_x509_certificate(&der).map_err(|_| "the CERTIFICATE block is not an X.509 certificate".to_string())?;
+    use sha2::Digest;
+    let fp = sha2::Sha256::digest(&der).iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":");
+    let item = IpsecPkiItem {
+        name: name.into(),
+        kind: kind.into(),
+        subject: x.subject().to_string(),
+        issuer: x.issuer().to_string(),
+        not_after: chrono::DateTime::from_timestamp(x.validity().not_after.timestamp(), 0).map(|d| d.format("%b %e %H:%M:%S %Y GMT").to_string()).unwrap_or_default(),
+        sha256_fingerprint: fp,
+        key_held: kind == "certificate",
+    };
+    let mut store = PKI.lock().unwrap();
+    let store = store.get_or_insert_with(seeded_pki);
+    store.retain(|p| p.name != name);
+    store.push(item.clone());
+    store.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(item)
+}
+
+fn pem_der(pem: &str, label: &str) -> Option<Vec<u8>> {
+    let begin = format!("-----BEGIN {label}-----");
+    let end = format!("-----END {label}-----");
+    let body: String = pem.split(&begin).nth(1)?.split(&end).next()?.split_whitespace().collect();
+    unbase64(&body)
+}
+
+fn unbase64(s: &str) -> Option<Vec<u8>> {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = vec![];
+    let (mut acc, mut bits) = (0u32, 0);
+    for c in s.bytes().take_while(|c| *c != b'=') {
+        acc = (acc << 6) | A.iter().position(|a| *a == c)? as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+/// `ipsec pki delete <name>`: refused while a running tunnel names it.
+pub fn pki_delete(c: &Config, name: &str) -> Result<IpsecPkiItem, (bool, String)> {
+    if let Some(t) = read(c).into_iter().find(|t| t.ike_certificate == name || t.ike_ca == name) {
+        return Err((false, format!("{name} is in use: {} names it", t.name)));
+    }
+    let mut store = PKI.lock().unwrap();
+    let store = store.get_or_insert_with(seeded_pki);
+    let at = store.iter().position(|p| p.name == name).ok_or((true, format!("no certificate {name} in the store")))?;
+    Ok(store.remove(at))
 }
 
 /// Every tunnel's refusals, as `Config::list_refusals` gives them: (path, line, message).
@@ -443,5 +809,80 @@ mod tests {
         ] {
             assert!(said.iter().any(|s| s == m), "{m} in {said:?}");
         }
+    }
+
+    #[test]
+    fn an_ipsec_tunnel_negotiates_and_its_key_is_never_read() {
+        let mut c = Config::seed("x");
+        let psk = "a-long-enough-key-for-ike-2026";
+        c.edit(&p(&["interface tun8"]), &p(&["tunnel mode ipsec", "tunnel source 203.0.113.10", "tunnel destination 198.51.100.40", &format!("tunnel ipsec preshared-key {psk}"), "tunnel ipsec dpd 0", "ipv4 address 172.16.8.1/30"])).ok().unwrap();
+        let t = read(&c).into_iter().find(|t| t.name == "tun8").unwrap();
+        assert!(t.encrypted && t.ike_preshared_key_set && t.dpd == 0 && t.ike_lifetime == 0);
+        assert!(!format!("{t:?}").contains(psk), "the typed read never has the key");
+        assert!(c.render().contains(psk), "the text the box holds does");
+        assert!(!crate::config::masked(&c.render()).contains(psk), "Compare blanks it");
+        let l = list(&c, "tun8", 100);
+        assert_eq!((l[0].ike_state.as_str(), l[0].ike_peer.as_str(), l[0].child_sas.len(), l[0].overhead_bytes), ("ESTABLISHED", "198.51.100.40:500", 1, 65));
+        // A hub's tunnel: no destination, any peer that authenticates; it waits.
+        c.edit(&p(&["interface tun9"]), &p(&["tunnel mode ipsec", "tunnel source 203.0.113.11", "tunnel ipsec certificate hub", "tunnel ipsec ca lab-ca", "ipv4 address 172.16.9.1/30"])).ok().unwrap();
+        assert!(refusals(&c).is_empty(), "{:?}", refusals(&c));
+        let l = list(&c, "tun9", 100);
+        assert_eq!((l[0].ike_state.as_str(), l[0].ike_established_seconds), ("", -1));
+        // GRE over IPsec.
+        c.edit(&p(&["interface tun10"]), &p(&["tunnel mode gre", "tunnel source 203.0.113.10", "tunnel destination 198.51.100.40", "tunnel protection ipsec", &format!("tunnel ipsec preshared-key {psk}"), "tunnel ipsec remote-id gre-peer"])).ok().unwrap();
+        assert!(read(&c).iter().any(|t| t.name == "tun10" && t.encrypted && t.protection == "ipsec"));
+        for bad in ["tunnel ipsec preshared-key short", "tunnel ipsec preshared-key 0x0123456789abcdef01", "tunnel ipsec preshared-key generate", "tunnel ipsec dpd 3601", "tunnel ipsec ike-proposal aes256-rot13", "tunnel ipsec local-id a b"] {
+            assert!(c.edit(&p(&["interface tun8"]), &p(&[bad])).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_commit_check_refuses_an_ipsec_tunnel_as_the_box_does() {
+        let mut c = Config::seed("x");
+        let psk = "a-long-enough-key-for-ike-2026";
+        let base = |dst: &str| vec!["tunnel mode ipsec".to_string(), "tunnel source 203.0.113.10".into(), format!("tunnel destination {dst}")];
+        let mut t = |name: &str, dst: &str, more: &[&str]| {
+            let mut l = base(dst);
+            l.extend(more.iter().map(|s| s.to_string()));
+            c.edit(&p(&[&format!("interface {name}")]), &l).ok().unwrap();
+        };
+        t("tun11", "198.51.100.1", &[]);
+        t("tun12", "198.51.100.2", &[&format!("tunnel ipsec preshared-key {psk}"), "tunnel ipsec certificate hub", "tunnel ipsec ca lab-ca"]);
+        t("tun13", "198.51.100.3", &["tunnel ipsec certificate hub"]);
+        t("tun14", "198.51.100.4", &["tunnel ipsec certificate branch", "tunnel ipsec ca lab-ca"]);
+        t("tun15", "198.51.100.5", &[&format!("tunnel ipsec preshared-key {psk}"), "tunnel ipsec ike-proposal 3des-sha1-modp1024"]);
+        t("tun16", "198.51.100.6", &[&format!("tunnel ipsec preshared-key {psk}"), "tunnel ipsec ike-proposal aes256gcm16-prfsha384"]);
+        t("tun17", "198.51.100.7", &[&format!("tunnel ipsec preshared-key {psk}"), "tunnel ipsec ike-version 1"]);
+        t("tun18", "198.51.100.18", &[&format!("tunnel ipsec preshared-key {psk}"), "tunnel underlay vrf 5"]);
+        t("tun19", "198.51.100.8", &[&format!("tunnel ipsec preshared-key {psk}")]);
+        t("tun20", "198.51.100.8", &[&format!("tunnel ipsec preshared-key {psk}")]);
+        let said: Vec<String> = refusals(&c).into_iter().map(|r| r.2).collect();
+        for m in [
+            "error: interface tun11: no tunnel ipsec preshared-key or certificate",
+            "error: interface tun12: both a preshared key and a certificate",
+            "error: interface tun13: a certificate and no tunnel ipsec ca",
+            "error: interface tun14: a certificate this box does not hold: branch; import it with 'ipsec pki import certificate branch'",
+            "error: interface tun15: 3des is refused in an ike-proposal",
+            "error: interface tun16: an ike-proposal has no DH group",
+            "error: interface tun17: IKEv1 is refused",
+            "error: interface tun18: tunnel underlay vrf on an IPsec tunnel",
+            "error: interface tun20: an IPsec tunnel already made: tun19 has the same source, destination and remote-id",
+        ] {
+            assert!(said.iter().any(|s| s == m), "{m} in {said:?}");
+        }
+        assert!(!said.iter().any(|s| s.starts_with("error: interface tun19:")), "{said:?}");
+    }
+
+    #[test]
+    fn the_store_holds_certificates_and_never_a_key() {
+        assert!(pki_list().iter().any(|p| p.name == "hub" && p.key_held));
+        assert!(pki_import("ca", "x", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n").unwrap_err().contains("no key"));
+        assert!(pki_import("certificate", "x", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n").unwrap_err().contains("PRIVATE KEY"));
+        assert!(pki_import("certificate", "x", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----\n").unwrap_err().contains("encrypted"));
+        assert!(pki_import("ca", "x", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n").unwrap_err().contains("not an X.509"));
+        let mut c = Config::seed("x");
+        c.edit(&p(&["interface tun21"]), &p(&["tunnel mode ipsec", "tunnel source 203.0.113.10", "tunnel ipsec certificate hub", "tunnel ipsec ca lab-ca"])).ok().unwrap();
+        assert_eq!(pki_delete(&c, "hub").unwrap_err(), (false, "hub is in use: tun21 names it".to_string()));
+        assert!(pki_delete(&c, "nothing").unwrap_err().0);
     }
 }

@@ -5,25 +5,31 @@ import useSWR from "swr"
 
 import { ChangeReview } from "@/components/config/change-review"
 import { StagedChanges } from "@/components/config/staged-changes"
+import { PkiSection } from "@/components/tunnels/pki"
 import { TunnelsSection } from "@/components/tunnels/tunnels"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useConfigChanges } from "@/hooks/use-config-changes"
-import { useRouterAccess, useRouterRole } from "@/hooks/use-routers"
+import { useFleetStatus, useRouterAccess, useRouterRole } from "@/hooks/use-routers"
 import { ApiError, errorMessage, fetcher } from "@/lib/api"
 import { boxAllows, type Grammar } from "@/lib/config-model"
-import type { TunnelState } from "@/lib/tunnel-config"
+import { IPSEC_FROM, releaseAtLeast } from "@/lib/release"
+import type { PkiItem, TunnelState } from "@/lib/tunnel-config"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi } from "@/lib/types"
 
 /**
  * Tunnels (Prisma 0.156.10, #626; WireGuard 0.156.11, #627; prisma-web #101): each `interface
- * tun<n>` as configured and as the dataplane has it, staged and reviewed like every change.
+ * tun<n>` as configured and as the dataplane has it, staged and reviewed like every change; IPsec
+ * and its certificate store from 0.156.12 (#628, prisma-web #102).
  */
 export default function TunnelsPage() {
   const { id } = useParams<{ id: string }>()
   const live = useSWR<{ tunnels: TunnelState[] }>(routerApi(id, "/tunnels"), fetcher, { refreshInterval: 10_000, shouldRetryOnError: false })
   const typed = useTypedConfig(id, ["tunnels", "interfaces"])
+  const release = useFleetStatus().data?.find((r) => r.id === id)?.version?.release
+  const ipsec = releaseAtLeast(release, IPSEC_FROM)
+  const pki = useSWR<{ items: PkiItem[] }>(ipsec ? routerApi(id, "/ipsec/pki") : null, fetcher, { shouldRetryOnError: false })
   const cc = useConfigChanges(id)
   const myRole = useRouterRole(id)
   const { access, readOnly } = useRouterAccess(id)
@@ -55,10 +61,19 @@ export default function TunnelsPage() {
     <>
       <StagedChanges cc={cc} />
       {c && live.data ? (
-        <TunnelsSection tunnels={c.tunnels ?? []} interfaces={c.interfaces} live={live.data.tunnels} editable={editable} onStage={cc.stage} />
+        <TunnelsSection
+          tunnels={c.tunnels ?? []}
+          interfaces={c.interfaces}
+          live={live.data.tunnels}
+          editable={editable}
+          onStage={cc.stage}
+          ipsec={ipsec}
+          store={pki.data?.items}
+        />
       ) : (
         <Skeleton className="h-64 w-full rounded-xl" />
       )}
+      {ipsec && pki.data && <PkiSection routerId={id} items={pki.data.items ?? []} editable={editable} onChanged={() => void pki.mutate()} />}
       <ChangeReview
         routerId={id}
         candidateId={cc.candidateId}

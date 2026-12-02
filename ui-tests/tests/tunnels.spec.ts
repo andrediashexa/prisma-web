@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test"
 
 import { linesRouterId, routerId } from "./helpers"
 
-// Tunnels (Prisma 0.156.10 and 0.156.11, #101) on the main mock, which reports 0.156.11 and
-// seeds a GRE tunnel (tun0) and a WireGuard one (tun1).
+// Tunnels (Prisma 0.156.10 and 0.156.11, #101) on the main mock, which reports 0.156.12 and
+// seeds a GRE tunnel (tun0), a WireGuard one (tun1) and an IPsec one (tun2, #102).
 
 const KEY = "aGVsbG8gd29ybGQsIHRoaXMgaXMgYSBrZXkgb2YgMzI="
 const PEER = "cGVlciBrZXksIHRoaXJ0eS10d28gYnl0ZXMgb2YgayE="
@@ -28,7 +28,7 @@ test("a new WireGuard tunnel is refused as the box would, then staged with its k
   await page.goto(`/routers/${routerId()}/tunnels`)
   await page.locator("[data-add-tunnel]").click()
   const dialog = page.locator("[data-tunnel-dialog]")
-  await expect(dialog.getByLabel("Name")).toHaveValue("tun2")
+  await expect(dialog.getByLabel("Name")).toHaveValue("tun3")
   await dialog.getByRole("combobox", { name: "Mode" }).click()
   await page.getByRole("option", { name: /WireGuard/ }).click()
   await dialog.getByLabel("Source").fill("203.0.113.10")

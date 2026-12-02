@@ -16,6 +16,22 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.53.0 - IPsec — 2026-12-02
+
+### Added
+- **IPsec tunnels** on each router with Prisma 0.156.12 or newer (#102): IKEv2 as a tunnel mode, and GRE protected by IPsec.
+  - A tunnel authenticates with a preshared key or with a certificate and a CA from the router's store. With no destination it accepts any peer that authenticates (a hub waiting for its branches), and the page says so.
+  - The preshared key is typed, or generated in the form and shown there once so it can be given to the peer. After that nobody sees it again: not in the list of staged changes, the review or the change log.
+  - The form takes the local and remote identities, the IKE and ESP proposals in order of preference, the lifetimes, dead peer detection and, for a policy-based peer, the traffic selectors.
+  - It refuses what the router's commit check would: no key and no certificate, or both; a certificate without a CA, or one the store does not hold; an underlay table; GRE over IPsec without a destination or with selectors; DES, 3DES, MD5, SHA-1, weak DH groups and other suites the router refuses, saying why; two IPsec tunnels with the same source, destination and remote identity; a key that is not 16 to 128 printable characters.
+  - Each IPsec tunnel shows its IKE SA (state, the peer as IKE sees it and whether it is behind NAT, age, suite), each CHILD SA (SPIs, state, age, time to rekey, suite, traffic each way) and the last negotiation that failed. When the router cannot read its IKE daemon, the page says so instead of showing the tunnel down.
+  - Editing an IPsec tunnel says that its IKE SA is negotiated again.
+- **IPsec certificates** (#102): the router's store, listed with subject, issuer, expiry, fingerprint and whether its private key is held. An operator imports a certificate with its key, or a CA, by pasting the PEM or reading a file, and removes an entry no tunnel uses. A private key is never shown, stored by prisma-web or written to the audit log, which records each import and removal with its fingerprint.
+
+### Internal
+- The Prisma contract is v0.156.16 (#102); 0.156.13 to 0.156.16 follow in the next releases.
+- The mock simulates IPsec tunnels, their SAs, the certificate store and the commit check's refusals, and its Compare masks the tunnels' keys as the router does; the main mock reports 0.156.12 (#102).
+
 ## 0.52.0 - Tunnels — 2026-12-01
 
 ### Added

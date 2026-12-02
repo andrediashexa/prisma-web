@@ -3,7 +3,12 @@ import { test } from "node:test"
 
 import {
   formatAge,
+  formatSpan,
+  generatePsk,
   isKey,
+  pkiImportError,
+  proposalError,
+  pskError,
   nextTunnelName,
   shownLine,
   tunnelChange,
@@ -126,4 +131,97 @@ test("an age of -1 is never", () => {
   assert.equal(formatAge(-1), "never")
   assert.equal(formatAge(37), "37 s ago")
   assert.equal(formatAge(125), "2 min ago")
+})
+
+const PSK = "Zk3x9pQ2-vB7sT4mN8wR1yC6dF0hJ5aL"
+const IPSEC: TypedTunnel = {
+  ...GRE,
+  name: "tun2",
+  mode: "ipsec",
+  encrypted: true,
+  destination: "198.51.100.30",
+  ike_preshared_key_set: true,
+  ike_certificate: "",
+  ike_ca: "",
+  ike_local_id: "",
+  ike_remote_id: "branch2.example",
+  ike_proposals: [],
+  esp_proposals: [],
+  ike_lifetime: 0,
+  sa_lifetime: 0,
+  dpd: -1,
+  protection: "",
+  ike_local_selectors: [],
+  ike_remote_selectors: [],
+}
+const STORE = [
+  { name: "hub", kind: "certificate" },
+  { name: "lab-ca", kind: "ca" },
+]
+
+test("an IPsec tunnel: a hub needs no destination, and a key typed or made here goes to the box but never on the list", () => {
+  const f = { ...tunnelForm("tun3"), mode: "ipsec" as const, source: "203.0.113.10", addresses: "172.16.3.1/30", psk: "generate" as const, pskText: generatePsk() }
+  assert.equal(f.pskText.length, 32)
+  assert.equal(pskError(f.pskText), null)
+  assert.deepEqual(tunnelErrors(f, [IPSEC], true, STORE), {}, "no destination: any peer that authenticates")
+  const c = tunnelChange(null, f)
+  assert.deepEqual(c.lines.slice(0, 3), ["tunnel mode ipsec", "tunnel source 203.0.113.10", `tunnel ipsec preshared-key ${f.pskText}`])
+  assert.ok(c.shown.includes("tunnel ipsec preshared-key <set, not shown>"))
+  assert.ok(!c.shown.join("\n").includes(f.pskText), "the list never shows the key")
+  assert.equal(c.warning, undefined)
+})
+
+test("the form refuses what the box's commit check refuses of IPsec", () => {
+  const base = { ...tunnelForm("tun3"), mode: "ipsec" as const, source: "203.0.113.10", destination: "198.51.100.31" }
+  assert.match(tunnelErrors(base, [], true, STORE).psk, /type a key or generate one/)
+  assert.match(tunnelErrors({ ...base, pskText: "short" }, [], true, STORE).psk, /16 to 128/)
+  assert.match(tunnelErrors({ ...base, pskText: "0x0123456789abcdef01" }, [], true, STORE).psk, /0x or 0s/)
+  assert.match(tunnelErrors({ ...base, pskText: "has a space in it, 1234" }, [], true, STORE).psk, /no space/)
+  const cert = { ...base, auth: "certificate" as const, certificate: "branch" }
+  const e = tunnelErrors(cert, [], true, STORE)
+  assert.match(e.certificate, /holds no certificate branch/)
+  assert.match(e.ca, /CA the peer's certificate/)
+  assert.deepEqual(tunnelErrors({ ...cert, certificate: "hub", ca: "lab-ca" }, [], true, STORE), {})
+  const ok = { ...base, pskText: PSK }
+  assert.match(tunnelErrors({ ...ok, underlayVrf: "5" }, [], true).underlayVrf, /IPsec does not take/)
+  assert.match(tunnelErrors({ ...ok, ikeProposals: "3des-sha1-modp1024" }, [], true).ikeProposals, /3DES is a 64-bit block cipher/)
+  assert.match(tunnelErrors({ ...ok, ikeProposals: "aes256gcm16-prfsha384" }, [], true).ikeProposals, /needs a DH group/)
+  assert.match(tunnelErrors({ ...ok, espProposals: "aes256" }, [], true).espProposals, /AES-CBC needs sha256/)
+  assert.equal(tunnelErrors({ ...ok, espProposals: "aes256gcm16 aes256-sha256" }, [], true).espProposals, undefined)
+  assert.equal(tunnelErrors({ ...ok, dpd: "3601" }, [], true).dpd, "0 to 3600")
+  assert.match(tunnelErrors({ ...ok, destination: "198.51.100.30", remoteId: "branch2.example" }, [IPSEC], true).remoteId, /tun2 has the same source, destination and remote id/)
+  const gre = { ...tunnelForm("tun4"), mode: "gre" as const, protection: true, source: "203.0.113.10", pskText: PSK }
+  assert.match(tunnelErrors(gre, [], true).destination, /GRE over IPsec needs a destination/)
+  assert.match(tunnelErrors({ ...gre, destination: "198.51.100.32", localSelectors: "10.1.0.0/24" }, [], true).localSelectors, /no selectors/)
+  assert.equal(proposalError("aes256gcm16-prfsha384-ecp384", "ike"), null)
+})
+
+test("an edited IPsec tunnel: its key kept unless told, a certificate replacing it, its proposals in order, and the IKE SA renegotiated", () => {
+  const before = tunnelForm("tun2", IPSEC, { ...IFACE, name: "tun2", ipv4: ["172.16.255.9/30"], tcp_mss: 0 })
+  assert.equal(before.psk, "keep")
+  assert.equal(before.dpd, "", "-1 is the default")
+  assert.deepEqual(tunnelLines(before, before), [])
+  const c = tunnelChange(before, { ...before, ikeProposals: "aes256gcm16-prfsha256-ecp256 aes256-sha256-modp2048" })
+  assert.deepEqual(c.lines, ["tunnel ipsec ike-proposal aes256gcm16-prfsha256-ecp256", "tunnel ipsec ike-proposal aes256-sha256-modp2048"])
+  assert.match(c.warning ?? "", /negotiates it again/)
+  const swapped = tunnelLines({ ...before, ikeProposals: "a b" }, { ...before, ikeProposals: "b a" })
+  assert.deepEqual(swapped, ["no tunnel ipsec ike-proposal a", "no tunnel ipsec ike-proposal b", "tunnel ipsec ike-proposal b", "tunnel ipsec ike-proposal a"], "a preference: sent again whole")
+  const cert = tunnelLines(before, { ...before, auth: "certificate", certificate: "hub", ca: "lab-ca" })
+  assert.deepEqual(cert, ["no tunnel ipsec preshared-key <set, not shown>", "tunnel ipsec certificate hub", "tunnel ipsec ca lab-ca"], "sent as read: the back end gives it its key")
+  const gre = tunnelLines(before, { ...before, mode: "gre" })
+  assert.deepEqual(gre, ["tunnel mode gre", "no tunnel ipsec preshared-key <set, not shown>", "no tunnel ipsec remote-id"], "out of IPsec, its statements go")
+  const protectedGre = tunnelLines(before, { ...before, mode: "gre", protection: true })
+  assert.deepEqual(protectedGre, ["tunnel mode gre", "tunnel protection ipsec"], "GRE over IPsec keeps them")
+  assert.equal(formatSpan(14100), "3 h 55 min")
+})
+
+test("an import is checked for what the box would refuse of its PEM", () => {
+  const cert = "-----BEGIN CERTIFICATE-----\nAA\n-----END CERTIFICATE-----\n"
+  const key = "-----BEGIN PRIVATE KEY-----\nAA\n-----END PRIVATE KEY-----\n"
+  assert.equal(pkiImportError("ca", "lab-ca", cert), null)
+  assert.match(pkiImportError("ca", "lab-ca", cert + key) ?? "", /no key/)
+  assert.equal(pkiImportError("certificate", "hub", cert + key), null)
+  assert.match(pkiImportError("certificate", "hub", cert) ?? "", /PRIVATE KEY/)
+  assert.match(pkiImportError("certificate", "hub", cert + "-----BEGIN ENCRYPTED PRIVATE KEY-----\n") ?? "", /encrypted/)
+  assert.match(pkiImportError("ca", "-x", cert) ?? "", /a name/)
 })

@@ -14,7 +14,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { ConfigChange } from "@/hooks/use-config-changes"
 import { formatBytes, formatNumber } from "@/lib/format"
 import {
+  DEFAULT_ESP,
+  DEFAULT_IKE,
   formatAge,
+  formatSpan,
+  generatePsk,
+  isProtected,
   MODE_LABEL,
   MODES,
   nextTunnelName,
@@ -25,6 +30,7 @@ import {
   WG_PORT,
   type KeyAction,
   type Mode,
+  type PkiItem,
   type TunnelForm,
   type TunnelState,
   type TypedTunnel,
@@ -66,9 +72,9 @@ function PeerState({ state }: { state: string }) {
   )
 }
 
-function copy(text: string) {
+function copy(text: string, what = "Public key") {
   void navigator.clipboard?.writeText(text).then(
-    () => toast.success("Public key copied"),
+    () => toast.success(`${what} copied`),
     () => toast.error("Could not copy: select the key and copy it"),
   )
 }
@@ -90,12 +96,16 @@ function TunnelCard({
   onRemove: () => void
 }) {
   const wg = t.mode === "wireguard"
+  const ipsec = isProtected({ mode: t.mode, protection: t.protection === "ipsec" })
   return (
     <Card data-tunnel={t.name}>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           <span className="font-mono">{t.name}</span>
-          <Badge variant="outline">{MODE_LABEL[t.mode] ?? (t.mode || "no mode")}</Badge>
+          <Badge variant="outline">
+            {MODE_LABEL[t.mode] ?? (t.mode || "no mode")}
+            {t.mode === "gre" && t.protection === "ipsec" ? " over IPsec" : ""}
+          </Badge>
           <Encryption encrypted={t.encrypted} />
           {live ? (
             <Badge variant={live.state === "up" ? "default" : "secondary"} data-tunnel-state={live.state}>
@@ -123,7 +133,7 @@ function TunnelCard({
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
           <Item label="Source → destination">
             <span className="font-mono">
-              {t.source || "—"} → {t.destination || (wg ? "learned from the peer" : "—")}
+              {t.source || "—"} → {t.destination || (wg ? "learned from the peer" : t.mode === "ipsec" ? "any peer that authenticates" : "—")}
             </span>
           </Item>
           <Item label="Underlay table">{t.underlay_vrf ? `vrf ${t.underlay_vrf}` : "default"}</Item>
@@ -185,8 +195,129 @@ function TunnelCard({
             </dl>
           </section>
         )}
+        {ipsec && <IpsecDetails t={t} live={live} />}
       </CardContent>
     </Card>
+  )
+}
+
+function IkeState({ state }: { state: string }) {
+  const variant = state === "ESTABLISHED" ? "default" : state ? "secondary" : "outline"
+  return (
+    <Badge variant={variant} data-ike-state={state || "none"}>
+      {state || "no IKE SA"}
+    </Badge>
+  )
+}
+
+/** An IPsec tunnel: how it authenticates and what it offers, and what IKE has agreed now. */
+function IpsecDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
+  const list = (v: string[] | undefined, dflt: string[]) => (v?.length ? v.join(", ") : `default: ${dflt.join(", ")}`)
+  const children = live?.child_sas ?? []
+  return (
+    <section className="space-y-3 rounded-md border p-3" data-ipsec>
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Item label="Authentication">
+          {t.ike_certificate ? (
+            <span>
+              certificate <span className="font-mono">{t.ike_certificate}</span>, CA <span className="font-mono">{t.ike_ca || "—"}</span>
+            </span>
+          ) : t.ike_preshared_key_set ? (
+            "preshared key, set"
+          ) : (
+            "none set"
+          )}
+        </Item>
+        <Item label="Local / remote id">
+          <span className="font-mono text-xs">
+            {t.ike_local_id || "the source address"} / {t.ike_remote_id || "any"}
+          </span>
+        </Item>
+        <Item label="Lifetimes / DPD">
+          IKE {t.ike_lifetime || 14400} s, CHILD {t.sa_lifetime || 3600} s, dpd {t.dpd === 0 ? "off" : `${t.dpd && t.dpd > 0 ? t.dpd : 10} s`}
+        </Item>
+        <Item label="Selectors">
+          {t.ike_local_selectors?.length || t.ike_remote_selectors?.length
+            ? `${t.ike_local_selectors?.join(", ") || "any"} ⇄ ${t.ike_remote_selectors?.join(", ") || "any"}`
+            : "everything: the routing decides"}
+        </Item>
+        <Item label="IKE proposals">
+          <span className="font-mono text-xs break-all">{list(t.ike_proposals, DEFAULT_IKE.slice(0, 1).concat(`${DEFAULT_IKE.length - 1} more`))}</span>
+        </Item>
+        <Item label="ESP proposals">
+          <span className="font-mono text-xs break-all">{list(t.esp_proposals, DEFAULT_ESP)}</span>
+        </Item>
+      </dl>
+      {live &&
+        (live.ike_unreadable ? (
+          <p className="text-muted-foreground text-sm" data-ike-unreadable>
+            The IKE daemon could not be read: {live.ike_unreadable}
+          </p>
+        ) : (
+          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Item label="IKE SA">
+              <span className="flex flex-wrap items-center gap-2">
+                <IkeState state={live.ike_state ?? ""} />
+                {(live.ike_established_seconds ?? -1) >= 0 && <span className="text-xs">{formatSpan(live.ike_established_seconds ?? -1)} old</span>}
+              </span>
+            </Item>
+            <Item label="Peer now">
+              <span className="font-mono text-xs" data-ike-peer>
+                {live.ike_peer || (t.destination ? "—" : "waiting for a peer")}
+              </span>
+              {live.ike_peer_behind_nat && (
+                <Badge variant="secondary" className="ml-2" data-behind-nat>
+                  behind NAT
+                </Badge>
+              )}
+            </Item>
+            <Item label="IKE suite">
+              <span className="font-mono text-xs break-all">{live.ike_suite || "—"}</span>
+            </Item>
+            <Item label="Last failure">
+              <span className="text-xs" data-last-failure>
+                {live.last_failure ? `${live.last_failure_at}: ${live.last_failure}` : "none recorded"}
+              </span>
+            </Item>
+          </dl>
+        ))}
+      {children.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="text-muted-foreground text-left">
+              <tr>
+                <th className="pr-3 font-normal">CHILD SA (in / out)</th>
+                <th className="pr-3 font-normal">State</th>
+                <th className="pr-3 font-normal">Age / rekey in</th>
+                <th className="pr-3 font-normal">Suite</th>
+                <th className="pr-3 font-normal">In</th>
+                <th className="font-normal">Out</th>
+              </tr>
+            </thead>
+            <tbody>
+              {children.map((c) => (
+                <tr key={c.spi_in} data-child-sa={c.spi_in}>
+                  <td className="pr-3 font-mono">
+                    {c.spi_in} / {c.spi_out}
+                  </td>
+                  <td className="pr-3">{c.state}</td>
+                  <td className="pr-3">
+                    {formatSpan(c.age_seconds)} / {formatSpan(c.rekey_in_seconds)}
+                  </td>
+                  <td className="pr-3 font-mono">{c.suite}</td>
+                  <td className="pr-3">
+                    {formatBytes(c.bytes_in)} · {formatNumber(c.packets_in)} packets
+                  </td>
+                  <td>
+                    {formatBytes(c.bytes_out)} · {formatNumber(c.packets_out)} packets
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -200,12 +331,18 @@ export function TunnelsSection({
   live,
   editable,
   onStage,
+  ipsec = false,
+  store,
 }: {
   tunnels: TypedTunnel[]
   interfaces: TypedInterface[]
   live: TunnelState[]
   editable: boolean
   onStage: Stage
+  /** The box has IPsec (0.156.12). */
+  ipsec?: boolean
+  /** The box's certificate store, when it has one. */
+  store?: PkiItem[]
 }) {
   const [editing, setEditing] = useState<{ name: string; isNew: boolean } | null>(null)
   const iface = (n: string) => interfaces.find((i) => i.name === n)
@@ -220,7 +357,7 @@ export function TunnelsSection({
       summary: [`no interface ${t.name}`],
       label: `remove ${t.name}`,
       key: `tunnel ${t.name}`,
-      warning: t.mode === "wireguard" ? "The peer loses the tunnel; its key goes with it." : undefined,
+      warning: t.mode === "wireguard" ? "The peer loses the tunnel; its key goes with it." : t.encrypted ? "The peer loses the tunnel and its IKE SA." : undefined,
     })
   }
   return (
@@ -239,7 +376,9 @@ export function TunnelsSection({
       <Card>
         <CardHeader>
           <CardTitle>Tunnels</CardTitle>
-          <CardDescription>GRE and IPIP carry their traffic in clear; WireGuard encrypts it. Each tunnel is an interface, tun0 to tun1023.</CardDescription>
+          <CardDescription>
+            GRE and IPIP carry their traffic in clear; WireGuard{ipsec ? " and IPsec encrypt" : " encrypts"} it. Each tunnel is an interface, tun0 to tun1023.
+          </CardDescription>
           {editable && (
             <CardAction>
               <Button variant="outline" size="sm" onClick={() => setEditing({ name: nextTunnelName(names), isNew: true })} data-add-tunnel>
@@ -273,6 +412,8 @@ export function TunnelsSection({
         others={tunnels}
         onClose={() => setEditing(null)}
         onStage={onStage}
+        ipsec={ipsec}
+        store={store}
       />
     </>
   )
@@ -332,6 +473,8 @@ function TunnelDialog({
   others,
   onClose,
   onStage,
+  ipsec,
+  store,
 }: {
   open: boolean
   isNew: boolean
@@ -340,6 +483,8 @@ function TunnelDialog({
   others: TypedTunnel[]
   onClose: () => void
   onStage: Stage
+  ipsec: boolean
+  store?: PkiItem[]
 }) {
   const [f, setF] = useState<TunnelForm>(before ?? tunnelForm(name))
   const [shown, setShown] = useState(false)
@@ -347,8 +492,10 @@ function TunnelDialog({
     setShown(open)
     if (open) setF(before ?? { ...tunnelForm(name), mode: "gre" })
   }
-  const e = tunnelErrors(f, others, isNew)
+  const e = tunnelErrors(f, others, isNew, store)
   const wg = f.mode === "wireguard"
+  const protectedNow = isProtected(f)
+  const modes = MODES.filter((m) => m !== "ipsec" || ipsec || f.mode === "ipsec")
   const set = (patch: Partial<TunnelForm>) => setF({ ...f, ...patch })
   const text = (k: keyof TunnelForm, label: string, placeholder?: string, hint?: string) => (
     <TextField label={label} value={String(f[k])} onChange={(v) => set({ [k]: v })} error={e[k] ?? null} placeholder={placeholder} hint={hint} />
@@ -371,18 +518,23 @@ function TunnelDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {MODES.map((m) => (
+                {modes.map((m) => (
                   <SelectItem key={m} value={m}>
                     {MODE_LABEL[m]}
-                    {m === "wireguard" ? ": encrypted" : ": not encrypted"}
+                    {m === "wireguard" || m === "ipsec" ? ": encrypted" : ": not encrypted"}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
           {text("source", "Source", "203.0.113.10", "an address this box holds in the underlay table")}
-          {text("destination", wg ? "Peer endpoint" : "Destination", "198.51.100.9", wg ? "empty: learned from the peer's handshake (a peer behind NAT)" : undefined)}
-          {!wg && text("underlayVrf", "Underlay table (vrf id)", "default", "where the outer packets are routed")}
+          {text(
+            "destination",
+            wg ? "Peer endpoint" : "Destination",
+            "198.51.100.9",
+            wg ? "empty: learned from the peer's handshake (a peer behind NAT)" : f.mode === "ipsec" ? "empty: any peer that authenticates (a hub)" : undefined,
+          )}
+          {!wg && !protectedNow && text("underlayVrf", "Underlay table (vrf id)", "default", "where the outer packets are routed")}
           {text("description", "Description")}
           {text("addresses", "Addresses", wg ? "172.16.0.1/31" : "172.16.0.1/30", wg ? "a /30, /31, /126 or /127" : undefined)}
           {text("vrf", "Overlay table (vrf id)", "default")}
@@ -419,6 +571,10 @@ function TunnelDialog({
             <p className="text-muted-foreground text-xs">A key is never shown: the router keeps it. Give the peer this router&apos;s public key, shown once the key is set.</p>
           </section>
         )}
+        {f.mode === "gre" && (ipsec || f.protection) && (
+          <SwitchField label="Protect with IPsec (GRE over IPsec)" checked={f.protection} onChange={(protection) => set({ protection })} />
+        )}
+        {protectedNow && <IpsecFields f={f} e={e} set={set} store={store} />}
         <SwitchField label="Shut down" checked={f.shutdown} onChange={(shutdown) => set({ shutdown })} />
         <DialogFooter className="items-center">
           {problem && (
@@ -441,5 +597,106 @@ function TunnelDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The preshared key: kept, made here and shown once so the peer can be given it, or typed. */
+function PskField({ f, error, set }: { f: TunnelForm; error?: string; set: (p: Partial<TunnelForm>) => void }) {
+  const actions: [KeyAction, string][] = [...(f.pskHeld ? [["keep", "keep the one set"] as [KeyAction, string]] : []), ["generate", "generate here"], ["type", "type one"]]
+  return (
+    <div className="grid gap-1 sm:col-span-2" data-psk>
+      <Label className="text-xs">Preshared key</Label>
+      <Select value={f.psk} onValueChange={(v) => set({ psk: v as KeyAction, pskText: v === "generate" ? generatePsk() : "" })}>
+        <SelectTrigger className="h-8 w-full" aria-label="Preshared key">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {actions.map(([v, l]) => (
+            <SelectItem key={v} value={v}>
+              {l}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {f.psk === "generate" && f.pskText && (
+        <div className="bg-muted flex items-center gap-2 rounded-md p-2">
+          <span className="font-mono text-xs break-all" data-generated-psk>
+            {f.pskText}
+          </span>
+          <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label="Copy the preshared key" onClick={() => copy(f.pskText, "Preshared key")}>
+            <CopyIcon />
+          </Button>
+        </div>
+      )}
+      {f.psk === "generate" && <span className="text-muted-foreground text-xs">The peer needs this same key. It is shown only here: once staged, nobody sees it again.</span>}
+      {f.psk === "type" && (
+        <TextField label="Preshared key, typed" type="password" value={f.pskText} onChange={(pskText) => set({ pskText })} error={error ?? null} hint="16 to 128 characters; never shown again" />
+      )}
+      {f.psk !== "type" && error && <span className="text-destructive text-xs">{error}</span>}
+    </div>
+  )
+}
+
+function StoreSelect({ label, value, items, error, onChange }: { label: string; value: string; items: PkiItem[]; error?: string; onChange: (v: string) => void }) {
+  return (
+    <div className="grid gap-1">
+      <Label className="text-xs">{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="h-8 w-full" aria-label={label}>
+          <SelectValue placeholder={items.length ? "choose" : "none in the store: import one"} />
+        </SelectTrigger>
+        <SelectContent>
+          {[...items.map((i) => i.name), ...(value && !items.some((i) => i.name === value) ? [value] : [])].map((n) => (
+            <SelectItem key={n} value={n}>
+              {n}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {error && <span className="text-destructive text-xs">{error}</span>}
+    </div>
+  )
+}
+
+/** IPsec's statements: authentication, identities, what is offered, and the selectors. */
+function IpsecFields({ f, e, set, store }: { f: TunnelForm; e: Record<string, string>; set: (p: Partial<TunnelForm>) => void; store?: PkiItem[] }) {
+  const text = (k: keyof TunnelForm, label: string, placeholder?: string, hint?: string) => (
+    <TextField label={label} value={String(f[k])} onChange={(v) => set({ [k]: v })} error={e[k] ?? null} placeholder={placeholder} hint={hint} />
+  )
+  return (
+    <section className="space-y-3 rounded-md border p-3" data-ipsec-fields>
+      <h3 className="text-sm font-medium">IPsec (IKEv2)</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid gap-1 sm:col-span-2">
+          <Label className="text-xs">Authentication</Label>
+          <Select value={f.auth} onValueChange={(v) => set({ auth: v as TunnelForm["auth"] })}>
+            <SelectTrigger className="h-8 w-full" aria-label="Authentication">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="psk">a preshared key</SelectItem>
+              <SelectItem value="certificate">a certificate from the store</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {f.auth === "psk" ? (
+          <PskField f={f} error={e.psk} set={set} />
+        ) : (
+          <>
+            <StoreSelect label="Certificate" value={f.certificate} items={(store ?? []).filter((i) => i.kind === "certificate")} error={e.certificate} onChange={(certificate) => set({ certificate })} />
+            <StoreSelect label="CA" value={f.ca} items={(store ?? []).filter((i) => i.kind === "ca")} error={e.ca} onChange={(ca) => set({ ca })} />
+          </>
+        )}
+        {text("localId", "Local id", "the source address", "what this end presents")}
+        {text("remoteId", "Remote id", "any", "what the peer must present; a hub's tunnels each need their own")}
+        {text("ikeProposals", "IKE proposals", "default: AES-256-GCM first", "in order of preference, e.g. aes256gcm16-prfsha384-ecp384")}
+        {text("espProposals", "ESP proposals", "default: aes256gcm16, aes256-sha256", "a DH group in one turns on PFS")}
+        {text("ikeLifetime", "IKE lifetime (s)", "14400", "60 to 86400")}
+        {text("saLifetime", "CHILD SA lifetime (s)", "3600", "20 to 86400")}
+        {text("dpd", "Dead peer detection (s)", "10", "0 turns it off")}
+        {f.mode === "ipsec" && text("localSelectors", "Local selectors", "everything", "only for a policy-based peer")}
+        {f.mode === "ipsec" && text("remoteSelectors", "Remote selectors", "everything", "only for a policy-based peer")}
+      </div>
+    </section>
   )
 }

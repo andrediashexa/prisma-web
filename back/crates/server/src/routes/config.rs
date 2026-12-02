@@ -1387,6 +1387,19 @@ mod typed_tests {
     }
 
     #[test]
+    fn an_ipsec_preshared_key_is_masked_and_restored_but_a_generated_one_is_no_key() {
+        let psk = "Zk3x9pQ2-vB7sT4mN8wR1yC6dF0hJ5aL";
+        let text = format!("interface tun2\n tunnel mode ipsec\n tunnel ipsec preshared-key {psk}\n tunnel ipsec remote-id branch2.example\n exit\n");
+        let shown = mask_text(&text);
+        assert!(!shown.contains(psk) && shown.contains("tunnel ipsec preshared-key <set, not shown>"), "{shown}");
+        assert!(shown.contains("tunnel ipsec remote-id branch2.example"), "an identity is no secret");
+        assert_eq!(mask_text("tunnel ipsec preshared-key generate"), "tunnel ipsec preshared-key generate");
+        let at = vec!["interface tun2".to_string()];
+        assert_eq!(unmask("no tunnel ipsec preshared-key <set, not shown>", &text, &at), Some(format!("no tunnel ipsec preshared-key {psk}")));
+        assert_eq!(secrets_in(&text), [psk]);
+    }
+
+    #[test]
     fn a_tunnel_is_read_in_its_area_and_its_mss_is_an_interface_field() {
         assert_eq!(typed_areas("tunnels,interfaces").unwrap(), ["tunnels", "interfaces"]);
         let r = serde_json::from_value::<SetBody>(json!({ "interface": { "name": "tun0", "tcp_mss": 1436 }, "fields": ["tcp_mss"] })).unwrap().into_request("c1").unwrap();

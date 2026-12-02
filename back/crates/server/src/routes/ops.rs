@@ -39,6 +39,77 @@ passthrough!(vrrp, list_vrrp, ListVrrpRequest {}, ListVrrpResponse);
 passthrough!(bundles, list_bundles, ListBundlesRequest {}, ListBundlesResponse);
 // `show tunnel` typed (0.156.10, #101): every account may read it; an older box answers 501.
 passthrough!(tunnels, list_tunnels, ListTunnelsRequest::default(), ListTunnelsResponse);
+// The IPsec certificate store (0.156.12, #102): every account reads it, never a key in it.
+passthrough!(ipsec_pki, list_ipsec_pki, ListIpsecPkiRequest::default(), ListIpsecPkiResponse);
+
+#[derive(Deserialize)]
+pub struct PkiImportBody {
+    kind: String,
+    name: String,
+    pem: String,
+}
+
+/// The longest PEM taken: a certificate chain and its key are a few kilobytes.
+const PEM_MAX: usize = 32 * 1024;
+
+/// A refusal of an import with nothing of the PEM in it: the box words its reason, but a key
+/// quoted back would reach the browser and the audit log.
+fn without_pem(s: tonic::Status, pem: &str) -> tonic::Status {
+    let lines: Vec<&str> = pem.lines().map(str::trim).filter(|l| l.len() >= 16 && !l.starts_with("-----")).collect();
+    let message = lines.iter().fold(s.message().to_string(), |m, l| m.replace(l, "<not shown>"));
+    tonic::Status::new(s.code(), message)
+}
+
+/// `ipsec pki import certificate|ca <name>`: an operator's here, the box's administrator's there.
+/// The PEM goes to the box and nowhere else: not to the log, not back.
+pub async fn import_pki(
+    State(st): State<AppState>,
+    user: CurrentUser,
+    meta: ClientMeta,
+    Path(id): Path<Uuid>,
+    Json(b): Json<PkiImportBody>,
+) -> AppResult<Json<IpsecPkiResponse>> {
+    user.require(Role::Operator)?;
+    let (kind, name) = (b.kind.trim(), b.name.trim());
+    if !matches!(kind, "certificate" | "ca") {
+        return Err(AppError::BadRequest("kind is certificate or ca".into()));
+    }
+    if name.is_empty() || b.pem.trim().is_empty() {
+        return Err(AppError::BadRequest("a name and a PEM are required".into()));
+    }
+    if b.pem.len() > PEM_MAX {
+        return Err(AppError::BadRequest("the PEM is longer than 32 KiB".into()));
+    }
+    let r = st.routers.get(id).await?;
+    let msg = ImportIpsecPkiRequest { kind: kind.into(), name: name.into(), pem: b.pem.clone(), ..Default::default() };
+    let res = r.ops().import_ipsec_pki(req(msg)).await.map_err(|s| without_pem(s, &b.pem));
+    let fingerprint = res.as_ref().ok().and_then(|r| r.get_ref().item.as_ref()).map(|i| i.sha256_fingerprint.clone()).unwrap_or_default();
+    let mut entry = Entry::by(&user, &meta, "router.ipsec_pki.import").target(&r.name).router(id).details(json!({ "kind": kind, "name": name, "sha256": fingerprint }));
+    if res.is_err() {
+        entry = entry.failed();
+    }
+    audit::record(&st.db, entry).await;
+    Ok(Json(res?.into_inner()))
+}
+
+/// `ipsec pki delete <name>`: the box refuses one a running tunnel names.
+pub async fn delete_pki(
+    State(st): State<AppState>,
+    user: CurrentUser,
+    meta: ClientMeta,
+    Path((id, name)): Path<(Uuid, String)>,
+) -> AppResult<Json<IpsecPkiResponse>> {
+    user.require(Role::Operator)?;
+    let r = st.routers.get(id).await?;
+    let res = r.ops().delete_ipsec_pki(req(DeleteIpsecPkiRequest { name: name.clone(), ..Default::default() })).await;
+    let mut entry = Entry::by(&user, &meta, "router.ipsec_pki.delete").target(&r.name).router(id).details(json!({ "name": name }));
+    if res.is_err() {
+        entry = entry.failed();
+    }
+    audit::record(&st.db, entry).await;
+    Ok(Json(res?.into_inner()))
+}
+
 /// Prisma interfaces. 0.148.4 also lists linux_cp's internal `tap*` ones
 /// (fixed in 0.148.5, according to the Prisma team); they are hidden here.
 pub async fn interfaces(
@@ -331,6 +402,13 @@ mod tests {
 
     fn body(target: &str, name: &str, bgp: &str) -> ClearBody {
         ClearBody { target: target.into(), name: name.into(), bgp: bgp.into() }
+    }
+
+    #[test]
+    fn a_refused_import_never_quotes_the_pem() {
+        let pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQDf\n-----END PRIVATE KEY-----\n";
+        let s = without_pem(tonic::Status::invalid_argument("not a key: MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"), pem);
+        assert_eq!((s.code(), s.message()), (tonic::Code::InvalidArgument, "not a key: <not shown>"));
     }
 
     #[test]

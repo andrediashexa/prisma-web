@@ -18,6 +18,8 @@ import http.cookiejar
 import ipaddress
 import json
 import re
+import subprocess
+import tempfile
 import os
 import sys
 import time
@@ -161,6 +163,8 @@ def tls_checks(admin, args):
         check(st == 501, "a box before 0.156.10 has no ListTunnels (501: the page says which release does)", b)
         st, b = admin.get(f"/routers/{r['id']}/config/typed?areas=tunnels")
         check(st == 501, "a box before 0.156.10 does not type tunnels", b)
+        st, b = admin.get(f"/routers/{r['id']}/ipsec/pki")
+        check(st == 501, "a box before 0.156.12 has no certificate store (501)", b)
     finally:
         admin.delete(f"/routers/{r['id']}")
     read_only_checks(admin, args)
@@ -886,7 +890,105 @@ def tunnel_checks(admin, R):
     finally:
         admin.delete(C)
     st, live = admin.get(f"{R}/tunnels")
-    check([x["name"] for x in live["tunnels"]] == ["tun0", "tun1"], "nothing committed: the dataplane has the same tunnels", live)
+    check([x["name"] for x in live["tunnels"]] == ["tun0", "tun1", "tun2"], "nothing committed: the dataplane has the same tunnels", live)
+
+
+SEEDED_PSK = "Zk3x9pQ2-vB7sT4mN8wR1yC6dF0hJ5aL"
+
+
+def openssl_pems():
+    """A CA and a certificate it signed, with the certificate's key: made here, thrown away."""
+    with tempfile.TemporaryDirectory() as d:
+        run = lambda *a: subprocess.run(["openssl", *a], cwd=d, check=True, capture_output=True)
+        run("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "30", "-subj", "/CN=e2e CA")
+        run("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", "hub.key", "-out", "hub.csr", "-subj", "/CN=hub.e2e.example")
+        run("x509", "-req", "-in", "hub.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "hub.pem", "-days", "30")
+        read = lambda f: open(os.path.join(d, f)).read()
+        return read("ca.pem"), read("hub.pem"), read("hub.key")
+
+
+def ipsec_checks(admin, R, router_id):
+    """IPsec (Prisma 0.156.12, #102): an IPsec tunnel's IKE and CHILD SAs, its preshared key never
+    read and never shown, the commit check's refusals, and the certificate store: read by every
+    account, changed by an operator, recorded without the PEM."""
+    st, live = admin.get(f"{R}/tunnels")
+    t2 = next((t for t in (live or {}).get("tunnels", []) if t["name"] == "tun2"), {})
+    sa = (t2.get("child_sas") or [{}])[0]
+    check(st == 200 and t2.get("mode") == "ipsec" and t2.get("encrypted") is True and t2.get("ike_state") == "ESTABLISHED"
+          and t2.get("ike_peer") == "198.51.100.30:500" and sa.get("state") == "INSTALLED" and sa.get("bytes_in", 0) > 0
+          and "AUTHENTICATION_FAILED" in t2.get("last_failure", ""), "ListTunnels: an IPsec tunnel's IKE SA, CHILD SA and last failure", t2)
+    st, t = admin.get(f"{R}/config/typed?areas=tunnels")
+    tc = next((x for x in (t or {}).get("tunnels", []) if x["name"] == "tun2"), {})
+    check(st == 200 and tc.get("ike_preshared_key_set") is True and tc.get("ike_remote_id") == "branch2.example" and tc.get("dpd") == -1
+          and SEEDED_PSK not in json.dumps(t), "the area tunnels reads the preshared key only as set", tc)
+    st, running = admin.get(f"{R}/config/running")
+    check(st == 200 and "tunnel ipsec preshared-key <set, not shown>" in running["text"] and SEEDED_PSK not in running["text"],
+          "the running configuration's preshared key is masked", [l for l in running["text"].splitlines() if "ipsec" in l])
+    st, c = admin.post(f"{R}/config/candidates")
+    cid = c["candidate_id"]
+    C = f"{R}/config/candidates/{cid}"
+    psk = "e2e-preshared-" + uuid.uuid4().hex[:12]
+    try:
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun6"], "lines": [
+            "tunnel mode ipsec", "tunnel source 203.0.113.10", f"tunnel ipsec preshared-key {psk}", "tunnel ipsec remote-id branch6.example",
+            "tunnel ipsec ike-proposal aes256gcm16-prfsha384-ecp384", "ipv4 address 172.16.6.1/30"]})
+        check(st == 200 and psk not in json.dumps(b), "a hub's IPsec tunnel (no destination) is written as lines; the answer never has the key", b)
+        st, d = admin.get(f"{C}/compare")
+        check(st == 200 and "+  tunnel ipsec preshared-key <set, not shown>" in d["diff"] and psk not in d["diff"], "the diff masks the key", d.get("diff"))
+        st, chk = admin.post(f"{C}/check")
+        check(st == 200 and chk.get("passed"), "a hub's tunnel with a key passes the check", chk)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun6"], "lines": ["tunnel ipsec preshared-key short-key"]})
+        check(st == 422 and "short-key" not in json.dumps(b) and "16 to 128" in json.dumps(b), "a short key is refused in the box's words, never echoed", b)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun6"], "lines": ["no tunnel ipsec preshared-key <set, not shown>", "tunnel ipsec certificate branch", "tunnel ipsec ike-proposal 3des-sha1-modp1024"]})
+        st2, chk = admin.post(f"{C}/check")
+        check(st == 200 and not chk.get("passed") and "3des is refused in an ike-proposal" in json.dumps(chk),
+              "the key removed as read; a weak proposal is refused first, saying which, as the box orders it", (b, chk))
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun6"], "lines": ["no tunnel ipsec ike-proposal 3des-sha1-modp1024"]})
+        st2, chk = admin.post(f"{C}/check")
+        check(not chk.get("passed") and "a certificate and no tunnel ipsec ca" in json.dumps(chk), "a certificate without a CA is refused", chk)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun6"], "lines": ["tunnel ipsec ca lab-ca"]})
+        st2, chk = admin.post(f"{C}/check")
+        check(not chk.get("passed") and "a certificate this box does not hold: branch" in json.dumps(chk), "a certificate the store does not hold is refused", chk)
+    finally:
+        admin.delete(C)
+
+    st, pki = admin.get(f"{R}/ipsec/pki")
+    names = {p["name"]: p for p in (pki or {}).get("items", [])}
+    check(st == 200 and names.get("hub", {}).get("key_held") is True and names.get("lab-ca", {}).get("kind") == "ca", "ListIpsecPki: the store, never a key", pki)
+    try:
+        ca, cert, key = openssl_pems()
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"  (skip) the store's import: no openssl here ({e})")
+        return
+    name = "e2e-" + uuid.uuid4().hex[:6]
+    st, b = admin.post(f"{R}/ipsec/pki", {"kind": "certificate", "name": name, "pem": cert})
+    check(st == 422 and "PRIVATE KEY" in errmsg(b), "a certificate without its key is refused in the box's words", b)
+    st, b = admin.post(f"{R}/ipsec/pki", {"kind": "certificate", "name": name, "pem": cert + key})
+    item = (b or {}).get("item") or {}
+    key_body = [l for l in key.splitlines() if l and not l.startswith("-----")]
+    check(st == 200 and item.get("subject") == "CN=hub.e2e.example" and item.get("issuer") == "CN=e2e CA" and item.get("key_held") is True
+          and len(item.get("sha256_fingerprint", "").split(":")) == 32 and not any(l in json.dumps(b) for l in key_body),
+          "a certificate and its key are imported: the answer says what it is, nothing of the key", b)
+    st, b = admin.post(f"{R}/ipsec/pki", {"kind": "ca", "name": name + "-ca", "pem": ca})
+    check(st == 200 and b["item"]["kind"] == "ca", "a CA is imported", b)
+    st, b = admin.post(f"{R}/ipsec/pki", {"kind": "ca", "name": "x", "pem": "x" * 40000})
+    check(st == 422, "a PEM longer than 32 KiB is refused before the box", b)
+    st, aud = admin.get(f"/audit?router_id={router_id}&action=router.ipsec_pki.&limit=10")
+    check(st == 200 and any(e["details"].get("name") == name and e["details"].get("sha256") == item.get("sha256_fingerprint") for e in aud["items"])
+          and any(not e["success"] for e in aud["items"]) and not any(l in json.dumps(aud) for l in key_body),
+          "each import is in the audit log with its fingerprint, refused ones too, never the PEM", aud["items"][:2])
+    st, c = admin.post(f"{R}/config/candidates")
+    C = f"{R}/config/candidates/{c['candidate_id']}"
+    try:
+        admin.post(f"{C}/edit", {"path": ["interface tun7"], "lines": ["tunnel mode ipsec", "tunnel source 203.0.113.12", f"tunnel ipsec certificate {name}", f"tunnel ipsec ca {name}-ca"]})
+        st, chk = admin.post(f"{C}/check")
+        check(st == 200 and chk.get("passed"), "a tunnel naming the imported certificate and CA passes the check", chk)
+    finally:
+        admin.delete(C)
+    st, b = admin.delete(f"{R}/ipsec/pki/{name}")
+    st2, b2 = admin.delete(f"{R}/ipsec/pki/{name}-ca")
+    st3, b3 = admin.delete(f"{R}/ipsec/pki/{name}")
+    check(st == 200 and st2 == 200 and st3 == 404, "an entry is deleted; one not there is 404", (b, b2, b3))
 
 
 SEEDED_SECRETS = ["lab-secret", "radius-one", "radius-two", "coa-secret"]
@@ -1432,7 +1534,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.156.11"), "the main mock reports 0.156.11 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.156.12"), "the main mock reports 0.156.12 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -1937,6 +2039,7 @@ def main():
         bng_config_checks(admin, R)
         secret_text_checks(admin, R)
         tunnel_checks(admin, R)
+        ipsec_checks(admin, R, router_id)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)
         bfd_checks(admin, R)

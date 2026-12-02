@@ -391,6 +391,20 @@ sequenceDiagram
   `tcp-mss` is an interface field from 0.156.10 (the interface form shows it), and CGNAT's
   `rebalance enable|disable` (0.156.8) a line of `nat > cgnat`. The mock's `tunnels.rs` simulates
   both releases, the keys (a stand-in for Curve25519) and the commit check's refusals.
+- **IPsec (#102):** Prisma 0.156.12 adds `tunnel mode ipsec` and GRE over IPsec (`tunnel
+  protection ipsec`). The tunnel form (`IpsecFields` in `components/tunnels/tunnels.tsx`, rules in
+  `lib/tunnel-config.ts`) writes the `tunnel ipsec` statements as lines at `interface tun<n>`;
+  a list of proposals is a preference, so a change sends it again whole in its new order. The
+  preshared key is typed, or made in the browser (`generatePsk`, 32 letters and digits from
+  `crypto.getRandomValues`) and shown only in the open form, since the peer needs the same one
+  and the box shows a key it generates only at its prompt; once staged it is masked like every key. A
+  certificate and a CA are chosen from the store. The tunnel card adds the IKE SA, the CHILD SAs
+  with their counters and the last failure. The store is `routes/ops.rs` `ipsec_pki`,
+  `import_pki` and `delete_pki`, shown by `components/tunnels/pki.tsx`: an import needs an
+  operator here (an administrator on the box), the PEM is never stored or logged, a refusal is
+  stripped of any line of it (`without_pem`), and the audit log records the kind, the name and
+  the fingerprint. The mock simulates the IPsec statements, the box's refusals (weak proposals
+  with the box's reasons, the twins, the store), the SAs and the store (x509-parser, sha256).
 - **Live CGNAT log (#49):** the back end's only streaming route, `routes/log_watch.rs`, relays
   `WatchLogging` as Server-Sent Events (axum's `Sse`, a keep-alive every 15 s); Caddy passes
   `text/event-stream` through as it comes. `front/src/components/cgnat/live-log.tsx` reads it with
