@@ -20,7 +20,10 @@ import { isIpv4, isIpv6 } from "./config-model.ts"
 export interface TypedTunnel {
   name: string
   mode: string
+  /** With source_interface, what the source resolved to at the last commit (read only). */
   source: string
+  /** `tunnel source <interface>` (Prisma 0.156.14, #104): the interface whose address the source follows. */
+  source_interface?: string
   destination: string
   underlay_vrf: number
   encrypted: boolean
@@ -79,7 +82,9 @@ export interface PkiItem {
 export interface TunnelState {
   name: string
   mode: string
+  /** In 0.0.0.0/8 (or 100::/64) while the interface it follows has no address: see isPlaceholder. */
   source: string
+  source_interface?: string
   destination: string
   underlay_vrf: number
   encrypted: boolean
@@ -138,6 +143,8 @@ export interface TunnelForm {
   name: string
   mode: Mode
   source: string
+  /** The interface the source follows (#104); when set, `source` is not sent. */
+  sourceInterface: string
   destination: string
   underlayVrf: string
   description: string
@@ -189,7 +196,9 @@ export function tunnelForm(name: string, t?: TypedTunnel, i?: TypedInterface): T
   return {
     name,
     mode: (t?.mode ?? "") as Mode,
-    source: t?.source ?? "",
+    // A followed source reads as what it resolved to: the interface is the statement.
+    source: t?.source_interface ? "" : (t?.source ?? ""),
+    sourceInterface: t?.source_interface ?? "",
     destination: t?.destination ?? "",
     underlayVrf: n2s(t?.underlay_vrf ?? 0),
     description: i?.description ?? "",
@@ -340,6 +349,7 @@ export interface OtherTunnel {
   name: string
   mode: string
   source: string
+  source_interface?: string
   destination: string
   underlay_vrf: number
   listen_port: number
@@ -348,24 +358,58 @@ export interface OtherTunnel {
   ike_remote_id?: string
 }
 
+/** An interface a tunnel's source may follow (#104): whether it has an address, typed or leased. */
+export interface SourceCandidate {
+  name: string
+  addressed: boolean
+}
+
+/** What the `tunnel source` statement says: the interface followed, or the address. */
+export const sourceOf = (f: Pick<TunnelForm, "source" | "sourceInterface">) => f.sourceInterface.trim() || f.source.trim()
+const otherSource = (o: OtherTunnel) => o.source_interface || o.source
+
+/** The box's placeholder source while the interface a tunnel follows has no address (#104). */
+export const isPlaceholder = (a: string) => /^0\.0\.0\.\d+$/.test(a) || /^100::(\d+)?$/.test(a)
+
+/** The interfaces a source may follow: not a tunnel nor the loopback, with an address or DHCP. */
+export function sourceCandidates(interfaces: TypedInterface[]): SourceCandidate[] {
+  return interfaces
+    .filter((i) => i.name !== "lo" && !isTunnelName(i.name) && !i.name.startsWith("pppoe_session"))
+    .map((i) => ({ name: i.name, addressed: i.ipv4.length > 0 || i.ipv6.length > 0 || !!i.ipv4_dhcp }))
+}
+
 /**
  * Why the box would refuse the tunnel, by field, or {} (the commit check's rules, clients.md
- * 0.156.10 and 0.156.11). `others`: the box's other tunnels; `isNew`: the name must be free.
+ * 0.156.10 and 0.156.11). `others`: the box's other tunnels; `isNew`: the name must be free;
+ * `candidates`: the interfaces a source may follow (0.156.14, #104).
  */
-export function tunnelErrors(f: TunnelForm, others: OtherTunnel[], isNew: boolean, store?: { name: string; kind: string }[]): Record<string, string> {
+export function tunnelErrors(
+  f: TunnelForm,
+  others: OtherTunnel[],
+  isNew: boolean,
+  store?: { name: string; kind: string }[],
+  candidates?: SourceCandidate[],
+): Record<string, string> {
   const e: Record<string, string> = {}
   const wg = f.mode === "wireguard"
   const ipsec = isProtected(f)
+  const follows = f.sourceInterface.trim()
   if (!isTunnelName(f.name)) e.name = "tun0 to tun1023"
   else if (isNew && others.some((o) => o.name === f.name)) e.name = `${f.name} already exists`
   if (!f.mode) e.mode = "a tunnel needs a mode"
-  if (!f.source.trim()) e.source = "a tunnel needs a source"
+  if (follows) {
+    const c = candidates?.find((x) => x.name === follows)
+    if (!c) e.sourceInterface = `no interface ${follows} to follow`
+    else if (!c.addressed) e.sourceInterface = `${follows} has no address to follow: give it one or DHCP`
+  } else if (!f.source.trim()) e.source = "a tunnel needs a source"
   else if (!family(f.source.trim())) e.source = "an IPv4 or IPv6 address"
   if (!f.destination.trim()) {
     if (f.mode === "gre" && f.protection) e.destination = "GRE over IPsec needs a destination: its header carries both ends"
     else if (!wg && f.mode !== "ipsec") e.destination = "a tunnel needs a destination"
   } else if (!family(f.destination.trim())) e.destination = "an IPv4 or IPv6 address"
-  else if (!e.source && family(f.source.trim()) !== family(f.destination.trim())) e.destination = "the source and the destination are of one family"
+  else if (follows) {
+    // The family is the address the interface has when the box commits.
+  } else if (!e.source && family(f.source.trim()) !== family(f.destination.trim())) e.destination = "the source and the destination are of one family"
   else if (f.source.trim() === f.destination.trim()) e.destination = "one address cannot be both ends"
   if (f.underlayVrf.trim()) {
     if (wg) e.underlayVrf = "WireGuard does not take an underlay VRF"
@@ -386,12 +430,12 @@ export function tunnelErrors(f: TunnelForm, others: OtherTunnel[], isNew: boolea
   r("vrf", f.vrf, 1, 4294967295)
   r("mtu", f.mtu, 1280, 9216)
   r("tcpMss", f.tcpMss, 536, 9000)
-  if (!e.name && !e.source && !e.destination && (f.mode === "gre" || f.mode === "ipip")) {
+  if (!e.name && !e.source && !e.sourceInterface && !e.destination && (f.mode === "gre" || f.mode === "ipip")) {
     const twin = others.find(
       (o) =>
         o.name !== f.name &&
         o.mode === f.mode &&
-        o.source === f.source.trim() &&
+        otherSource(o) === sourceOf(f) &&
         o.destination === f.destination.trim() &&
         String(o.underlay_vrf || "") === f.underlayVrf.trim(),
     )
@@ -459,12 +503,12 @@ function ipsecErrors(
     if (bad) e[k] = `${bad}: a prefix with its length`
     else if (f.mode === "gre" && words(f[k]).length) e[k] = "GRE over IPsec protects the GRE between the two ends: no selectors"
   }
-  if (!e.source && !e.remoteId) {
+  if (!e.source && !e.sourceInterface && !e.remoteId) {
     const twin = others.find(
       (o) =>
         o.name !== f.name &&
         (o.mode === "ipsec" || (o.mode === "gre" && o.protection === "ipsec")) &&
-        o.source === f.source.trim() &&
+        otherSource(o) === sourceOf(f) &&
         o.destination === f.destination.trim() &&
         (o.ike_remote_id ?? "") === f.remoteId.trim(),
     )
@@ -493,7 +537,7 @@ export function tunnelLines(old: TunnelForm | null, cur: TunnelForm): string[] {
   const out: string[] = []
   const t = (v: string) => v.trim()
   if (cur.mode !== o.mode) out.push(`tunnel mode ${cur.mode}`)
-  swap(out, o.source, t(cur.source), (v) => `tunnel source ${v}`, "no tunnel source")
+  swap(out, sourceOf(o), sourceOf(cur), (v) => `tunnel source ${v}`, "no tunnel source")
   swap(out, o.destination, t(cur.destination), (v) => `tunnel destination ${v}`, "no tunnel destination")
   swap(out, o.underlayVrf, t(cur.underlayVrf), (v) => `tunnel underlay vrf ${v}`, "no tunnel underlay vrf")
   const wg = cur.mode === "wireguard"

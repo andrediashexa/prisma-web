@@ -14,6 +14,7 @@ import { ManagementCard } from "@/components/management-card"
 import { TransceiversCard } from "@/components/transceivers-card"
 import { ChangeReview } from "@/components/config/change-review"
 import { StagedChanges } from "@/components/config/staged-changes"
+import { DhcpLeaseInfo } from "@/components/dhcp-lease"
 import { InterfaceForm, type InterfaceEditing } from "@/components/interface-form"
 import { InterfaceIcon } from "@/components/interface-icon"
 import { LinkBadge } from "@/components/link-badge"
@@ -42,7 +43,7 @@ import {
   shutdownChange,
   type InterfaceConfig,
 } from "@/lib/interface-config"
-import { releaseAtLeast, TCP_MSS_FROM } from "@/lib/release"
+import { DHCP_FROM, releaseAtLeast, TCP_MSS_FROM } from "@/lib/release"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi, type RouterInterface } from "@/lib/types"
 
@@ -175,12 +176,14 @@ export default function InterfacesPage() {
                           {/* On a phone the addresses column is hidden: they go under the name (#80). */}
                           <div className="mt-1 sm:hidden">
                             <AddressList addresses={i.addresses} />
+                            {i.dhcp && <DhcpLeaseInfo name={i.name} lease={i.dhcp} />}
                           </div>
                         </div>
                       </div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       <AddressList addresses={i.addresses} />
+                      {i.dhcp && <DhcpLeaseInfo name={i.name} lease={i.dhcp} />}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-right font-mono tabular-nums">{i.mtu}</TableCell>
                     <TableCell className="hidden sm:table-cell text-right tabular-nums">
@@ -265,6 +268,7 @@ export default function InterfacesPage() {
         all={all}
         typedBox={writeTyped}
         mss={releaseAtLeast(release, TCP_MSS_FROM)}
+        dhcp={releaseAtLeast(release, DHCP_FROM)}
         onClose={() => setEditing(null)}
         onSave={(running, cur) => {
           cc.stage(interfaceChange(running, cur, writeTyped))

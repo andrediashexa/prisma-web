@@ -601,6 +601,12 @@ impl ConfigService for ConfigSvc {
         if req.area == "bgp" {
             // A peer-group a member still names is refused, as its `no neighbor` is (0.149.23).
             let path = [if req.vrf.is_empty() { format!("router bgp {}", req.asn) } else { format!("router bgp {} vrf {}", req.asn, req.vrf) }];
+            // And one a listen range names (0.156.13, #629).
+            let lines = cand.config.blocks.iter().find(|b| b.path == path).map(|b| b.lines.clone()).unwrap_or_default();
+            if let Err(message) = crate::wan::check_bgp_line(&lines, &format!("no neighbor {}", req.name)) {
+                let d = diag(Severity::Error, message.clone(), &path, &format!("no neighbor {}", req.name));
+                return Err(refused(tonic::Code::InvalidArgument, message, vec![d], Reason::Grammar));
+            }
             let members = cand.config.peer_group_members(&path, &req.name);
             if !members.is_empty() {
                 let message = format!("peer-group {} is still used by {}: take them out of it first", req.name, members.join(", "));

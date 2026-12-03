@@ -16,6 +16,12 @@ export const TCP_MSS_FROM: [number, number, number] = [0, 156, 10]
 /** IPsec tunnels and the certificate store (Prisma 0.156.12, #102). */
 export const IPSEC_FROM: [number, number, number] = [0, 156, 12]
 
+/** `bgp listen range` and `bgp listen limit` (Prisma 0.156.13, #104). */
+export const LISTEN_FROM: [number, number, number] = [0, 156, 13]
+
+/** A WAN by DHCP and `tunnel source <interface>` (Prisma 0.156.14, #104). */
+export const DHCP_FROM: [number, number, number] = [0, 156, 14]
+
 /** `show cgnat ha peer <file>` through GetHaStatus (Prisma 0.152.11, #95). */
 export const HA_PEER_PATH_FROM: [number, number, number] = [0, 152, 11]
 

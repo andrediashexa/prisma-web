@@ -16,6 +16,21 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.54.0 - Branch WAN — 2026-12-03
+
+### Added
+- **A WAN by DHCP** on each router with Prisma 0.156.14 or newer (#104). The interface form turns on "IPv4 by DHCP" on a port, a VLAN or a bundle, with the distance of the default route the lease gives (254 when unset, so any route configured wins). It refuses DHCP beside a typed IPv4 address, and a distance without DHCP.
+- **Each lease on the Interfaces page** (#104): leased or still asking, the router, the resolvers, the time left, the distance, whether its default route is the one in use, and the tunnels that follow it.
+- **A tunnel that follows an interface's address** (#104): the tunnel's source is an address or an interface, a leased address included. The tunnel card says which interface it follows and the address it has now, or that the tunnel waits for one. For GRE and IPIP the form says that the far end is not told when the address changes.
+- **BGP listen ranges** on each router with Prisma 0.156.13 or newer (#104): a hub accepts its branches' sessions from a range, each joining a peer-group. The BGP page lists, adds and removes ranges and sets the limit on the sessions they accept. It refuses a group that is not declared or has no remote AS, a prefix with host bits, and two ranges that overlap. A peer-group a range names cannot be removed until the range is.
+- **Sessions a range accepted** (#104) are marked dynamic and said to come from a listen range, no longer listed as sessions the configuration does not have.
+
+### Fixed
+- A router on Prisma 0.156.10 to 0.156.14 serving PPPoE subscribers listed an `interface pppoe_session<n>` per session as configuration. Those blocks are no longer shown, compared or offered for editing (#104).
+
+### Internal
+- The mock simulates leases, tunnels following an interface, listen ranges with the sessions they accept, the commit check's refusals and the PPPoE session interfaces of 0.156.10 to 0.156.14; the main mock reports 0.156.14 and seeds wan1 by DHCP (#104).
+
 ## 0.53.0 - IPsec — 2026-12-02
 
 ### Added

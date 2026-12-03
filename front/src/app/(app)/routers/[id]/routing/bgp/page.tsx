@@ -6,6 +6,7 @@ import { ClearAction } from "@/components/clear-action"
 import { BgpPanel } from "@/components/routing/bgp-config"
 import { useRouting } from "@/components/routing/routing-context"
 import { fetcher } from "@/lib/api"
+import { LISTEN_FROM, releaseAtLeast } from "@/lib/release"
 import { routerApi, type BgpNeighbor } from "@/lib/types"
 
 export default function BgpPage() {
@@ -19,6 +20,7 @@ export default function BgpPage() {
         editable={editable}
         stage={stage}
         release={release}
+        listen={releaseAtLeast(release, LISTEN_FROM)}
         clearOf={
           clears
             ? (peer) => (

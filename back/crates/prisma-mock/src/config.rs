@@ -117,6 +117,7 @@ fn single_key(line: &str) -> Option<String> {
         // `neighbor <peer> remote-as`, a static route's prefix and next hop).
         [k @ ("distance" | "maximum-paths" | "table-map" | "table-policy" | "export"), ..] => Some((*k).into()),
         [a @ ("bgp" | "ospf" | "ospf6"), "router-id", ..] => Some(format!("{a} router-id")),
+        ["bgp", "listen", "limit", ..] => Some("bgp listen limit".into()),
         // A remote syslog destination of the box's record, by its address (0.152.2, #79).
         ["host", a, ..] => Some(format!("host {a}")),
         ["auto-cost", "reference-bandwidth", ..] => Some("auto-cost".into()),
@@ -241,6 +242,12 @@ impl Config {
         };
         if let Some(lan) = c.interfaces.iter_mut().find(|i| i.name == "lan0") {
             lan.extra = strs(&["ipv6 ospf6 area 0"]);
+        }
+        // A second uplink by DHCP from 0.156.14 (#631), its route behind the static default.
+        if crate::wan::dhcp() && !cfg!(test) {
+            let mut wan1 = iface("wan1", "Second uplink, DHCP", 1500, &[], &[]);
+            wan1.extra = strs(&["ipv4 address dhcp", "dhcp default-route distance 200"]);
+            c.interfaces.insert(1, wan1);
         }
         c
     }
@@ -418,6 +425,8 @@ impl Config {
         let mut out = crate::bng_config::refusals(self);
         // Tunnels (0.156.10, #101).
         out.extend(crate::tunnels::refusals(self));
+        // A branch's WAN (0.156.14, #631) and BGP's listen ranges (0.156.13, #629).
+        out.extend(crate::wan::refusals(self));
         // Management's VRF must be one of the box's (0.152.4, #82), as `commit check` says.
         if let (vrf, 0) = self.management_vrf() {
             if !vrf.is_empty() {
@@ -593,6 +602,10 @@ impl Config {
             out.push(format!(" mtu {}", i.mtu));
             out.push(" exit".into());
         }
+        // 0.156.10 to 0.156.14: each PPPoE session's interface, with the plugin's clamp (#634).
+        for (name, mss) in crate::wan::leaked_sessions(self) {
+            out.extend([format!("interface {name}"), format!(" tcp-mss {mss}"), " exit".into()]);
+        }
         if !self.lists.is_empty() {
             out.extend(self.lists.iter().cloned());
             out.push("!".into());
@@ -740,6 +753,19 @@ impl Config {
                     return Err(refuse(format!("{stmt} is not configured on {name}"), path, line));
                 }
             }
+            // A WAN by DHCP (0.156.14, #631), and a PPPoE client the commit check refuses.
+            [no @ .., "ipv4", "address", how @ ("dhcp" | "pppoe")] if (no.is_empty() || *no == ["no"]) && crate::wan::dhcp() => {
+                let stmt = format!("ipv4 address {how}");
+                if no.is_empty() {
+                    if !i.extra.contains(&stmt) {
+                        i.extra.push(stmt);
+                    }
+                } else if i.extra.contains(&stmt) {
+                    i.extra.retain(|l| *l != stmt);
+                } else {
+                    return Err(refuse(format!("{stmt} is not configured on {name}"), path, line));
+                }
+            }
             [no @ .., fam @ ("ipv4" | "ipv6"), "address", cidr] if no.is_empty() || *no == ["no"] => {
                 let v6 = *fam == "ipv6";
                 if !valid_cidr(cidr, v6) {
@@ -781,6 +807,11 @@ impl Config {
             check_static(path, line)?;
         }
         check_pool_line(path, line)?;
+        // Listen ranges (0.156.13, #629), and a group a range names kept.
+        if path.len() == 1 && path[0].starts_with("router bgp ") {
+            let lines = self.blocks.iter().find(|b| b.path == path).map(|b| b.lines.clone()).unwrap_or_default();
+            crate::wan::check_bgp_line(&lines, line).map_err(|m| refuse(m, path, line))?;
+        }
         // `rebalance enable|disable` (0.156.8, #101): off is said by the line's absence.
         if path.iter().eq(CGNAT_PATH.iter()) && line.split_whitespace().next() == Some("rebalance") {
             let on = match line.split_whitespace().nth(1) {
@@ -911,6 +942,8 @@ const SINGLE: &[&[&str]] = &[
     &["load-balance"],
     // On any interface from 0.156.10 (#101).
     &["tcp-mss"],
+    // A lease's default route (0.156.14, #631).
+    &["dhcp", "default-route", "distance"],
 ];
 /// Statements kept as typed, several of each; the routing ones are not checked further.
 const MULTI: &[&[&str]] = &[
@@ -953,6 +986,7 @@ fn edit_extra(i: &mut Iface, path: &[String], line: &str) -> Result<(), Refusal>
             (["lacp", "rate"], [v]) => matches!(*v, "fast" | "slow"),
             (["load-balance"], [v]) => matches!(*v, "l2" | "l23" | "l34"),
             (["tcp-mss"], [v]) => crate::tunnels::typed() && v.parse::<u32>().is_ok_and(|n| (536..=9000).contains(&n)),
+            (["dhcp", "default-route", "distance"], [v]) => crate::wan::dhcp() && v.parse::<u32>().is_ok_and(|n| (1..=255).contains(&n)),
             (["mac-address"], [v]) => {
                 v.split(':').count() == 6 && v.split(':').all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_hexdigit()))
             }

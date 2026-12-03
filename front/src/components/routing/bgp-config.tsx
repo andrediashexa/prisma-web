@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { invalid } from "@/lib/config-model"
 import { formatNumber, formatUptime } from "@/lib/format"
 import {
@@ -26,6 +28,13 @@ import {
   bgpRedistributeEdits,
   invalidDirected,
   invalidInt,
+  listenLimitEdits,
+  listenLimitError,
+  listenRangeEdits,
+  listenRangeError,
+  listenRangeRemoveEdits,
+  peerGroups,
+  rangeNaming,
   neighborEdits,
   neighborEditsTyped,
   neighborRemoveEdits,
@@ -44,6 +53,7 @@ import {
   type BgpNeighborConfig,
 } from "@/lib/routing-config"
 import type { BgpNeighbor } from "@/lib/types"
+import { LISTEN_LIMIT_DEFAULT } from "@/lib/wan"
 
 type Stage = (...e: StagedEdit[]) => void
 
@@ -61,6 +71,7 @@ export function BgpPanel({
   stage,
   release,
   clearOf,
+  listen = false,
 }: {
   bgp: BgpConfig | null | undefined
   live?: BgpNeighbor[]
@@ -70,6 +81,8 @@ export function BgpPanel({
   release?: string
   /** A session's clear (Prisma 0.149.25, #48), where the box has it. */
   clearOf?: (peer: string) => React.ReactNode
+  /** The box has `bgp listen range` and `bgp listen limit` (Prisma 0.156.13, #104). */
+  listen?: boolean
 }) {
   const [editing, setEditing] = useState<{ neighbor?: BgpNeighborConfig } | null>(null)
   const [global, setGlobal] = useState(false)
@@ -196,6 +209,9 @@ export function BgpPanel({
                             variant="ghost"
                             className="size-7"
                             aria-label={`Remove ${n.address}`}
+                            // A peer-group a listen range names stays while the range does (#104).
+                            disabled={!!rangeNaming(bgp, n.address)}
+                            title={rangeNaming(bgp, n.address) ? `The listen range ${rangeNaming(bgp, n.address)?.prefix} names it: remove the range first` : undefined}
                             onClick={() => stage(...(bgp.typed ? neighborRemoveEditsTyped(bgp, n) : neighborRemoveEdits(bgp, n, release)))}
                           >
                             <Trash2Icon />
@@ -208,14 +224,23 @@ export function BgpPanel({
                 )
               })}
               {others.map((n) => (
-                <TableRow key={`${n.vrf}-${n.peer}`}>
+                <TableRow key={`${n.vrf}-${n.peer}`} data-live-neighbor={n.peer} data-dynamic={n.dynamic || undefined}>
                   <TableCell className="pl-6">
                     <div className="font-mono text-sm">{n.peer}</div>
+                    {/* Under the address, so a phone keeps the state in sight. */}
+                    {n.dynamic && (
+                      <Badge variant="outline" className="text-[10px]">
+                        dynamic
+                      </Badge>
+                    )}
                     {n.description && <div className="text-muted-foreground text-xs">{n.description}</div>}
                   </TableCell>
                   <TableCell className="font-mono">{n.remote_as}</TableCell>
                   <TableCell className="hidden sm:table-cell" />
-                  <TableCell className="hidden sm:table-cell text-muted-foreground text-xs">VRF {n.vrf}</TableCell>
+                  <TableCell className="hidden sm:table-cell text-muted-foreground text-xs">
+                    {/* A session a listen range accepted is configured by its range, not missing (#104). */}
+                    {n.dynamic ? "accepted by a listen range" : `VRF ${n.vrf}`}
+                  </TableCell>
                   <TableCell>
                     <BgpStateBadge state={n.state} />
                   </TableCell>
@@ -227,6 +252,12 @@ export function BgpPanel({
             </TableBody>
           </Table>
         </div>
+      )}
+
+      {bgp && (listen || !!bgp.listenRanges?.length || !!bgp.listenLimit) && (
+        <CardContent className="pb-6">
+          <ListenRanges bgp={bgp} live={live} editable={editable} stage={stage} />
+        </CardContent>
       )}
 
       {bgp && (
@@ -285,6 +316,96 @@ export function BgpPanel({
         />
       )}
     </Card>
+  )
+}
+
+/**
+ * A hub's listen ranges (Prisma 0.156.13, #104): a session from any address of a range is
+ * accepted as a member of its peer-group, up to the limit; each line staged at `router bgp`.
+ */
+function ListenRanges({ bgp, live, editable, stage }: { bgp: BgpConfig; live?: BgpNeighbor[]; editable: boolean; stage: Stage }) {
+  const [prefix, setPrefix] = useState("")
+  const [group, setGroup] = useState("")
+  const [limit, setLimit] = useState<string | null>(null)
+  const groups = peerGroups(bgp)
+  const ranges = bgp.listenRanges ?? []
+  const accepted = (live ?? []).filter((n) => n.dynamic).length
+  const why = prefix.trim() ? listenRangeError(bgp, prefix, group) : null
+  const shownLimit = limit ?? bgp.listenLimit ?? ""
+  const limitWhy = listenLimitError(shownLimit)
+  return (
+    <section className="space-y-3 rounded-md border p-3" data-listen>
+      <div>
+        <h3 className="text-sm font-medium">Listen ranges</h3>
+        <p className="text-muted-foreground text-xs">
+          A session from any address of a range is accepted as a member of its peer-group, which gives it its AS, BFD and policy. {accepted} accepted of{" "}
+          {bgp.listenLimit || `${LISTEN_LIMIT_DEFAULT} (the default)`}.
+        </p>
+      </div>
+      {ranges.length === 0 && <p className="text-muted-foreground text-sm">No listen range: every neighbor is configured by its address.</p>}
+      {ranges.map((r) => (
+        <div key={r.prefix} className="flex items-center gap-2 rounded-md border px-2 py-1 text-sm" data-listen-range={r.prefix}>
+          <span className="font-mono">{r.prefix}</span>
+          <span className="text-muted-foreground">→ peer-group</span>
+          <span className="font-mono">{r.group}</span>
+          {editable && (
+            <Button size="icon" variant="ghost" className="ml-auto size-6" aria-label={`Remove the listen range ${r.prefix}`} onClick={() => stage(...listenRangeRemoveEdits(bgp, r))}>
+              <Trash2Icon />
+            </Button>
+          )}
+        </div>
+      ))}
+      {editable && (
+        <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[1fr_12rem_auto]" data-listen-add>
+          <TextField label="Range" value={prefix} onChange={setPrefix} placeholder="10.255.0.0/16" error={why} />
+          <div className="grid gap-1">
+            <Label className="text-xs">Peer-group</Label>
+            <Select value={group} onValueChange={setGroup}>
+              <SelectTrigger className="h-8 w-full font-mono" aria-label="Peer-group">
+                <SelectValue placeholder={groups.length ? "a peer-group" : "no peer-group"} />
+              </SelectTrigger>
+              <SelectContent>
+                {groups.map((g) => (
+                  <SelectItem key={g.name} value={g.name} className="font-mono">
+                    {g.name}
+                    {g.remoteAs ? ` (AS ${g.remoteAs})` : " (no remote-as)"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-5"
+            disabled={!prefix.trim() || !!why}
+            onClick={() => {
+              stage(...listenRangeEdits(bgp, prefix, group))
+              setPrefix("")
+            }}
+          >
+            <PlusIcon /> Add range
+          </Button>
+        </div>
+      )}
+      {editable && (
+        <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[12rem_auto]" data-listen-limit>
+          <TextField label="Limit" value={shownLimit} onChange={setLimit} placeholder={String(LISTEN_LIMIT_DEFAULT)} error={limitWhy} hint="1-65535 sessions over every range" />
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-5 w-fit"
+            disabled={!!limitWhy || shownLimit.trim() === (bgp.listenLimit ?? "")}
+            onClick={() => {
+              stage(...listenLimitEdits(bgp, shownLimit))
+              setLimit(null)
+            }}
+          >
+            Set the limit
+          </Button>
+        </div>
+      )}
+    </section>
   )
 }
 

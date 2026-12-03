@@ -942,6 +942,9 @@ pub async fn typed(
         }
     }
     blank_bng_secrets(&mut c);
+    // 0.156.10 to 0.156.14 type each PPPoE session's interface too (#634).
+    c.interfaces.retain(|i| !is_session_interface(&i.name));
+    c.interface_routing.retain(|i| !is_session_interface(&i.name));
     Ok(Json(c))
 }
 
@@ -1092,9 +1095,39 @@ pub(crate) fn secrets_in(text: &str) -> Vec<String> {
     out
 }
 
-/// A configuration's text with its secrets masked (#100).
+/// A configuration's text with its secrets masked (#100), and without the PPPoE sessions'
+/// interfaces Prisma 0.156.10 to 0.156.14 list as configuration (#634, prisma-web #104).
 pub(crate) fn mask_text(text: &str) -> String {
-    text.lines().map(mask_password).collect::<Vec<_>>().join("\n") + if text.ends_with('\n') { "\n" } else { "" }
+    without_sessions(text).iter().map(|l| mask_password(l)).collect::<Vec<_>>().join("\n") + if text.ends_with('\n') { "\n" } else { "" }
+}
+
+/// `pppoe_session<n>`: a subscriber's interface, the BNG's and never configuration.
+pub(crate) fn is_session_interface(name: &str) -> bool {
+    name.strip_prefix("pppoe_session").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The lines of a text, or of a diff (`+ `, `- ` before each), without any `interface
+/// pppoe_session<n>` block: its header and every line indented under it.
+fn without_sessions(text: &str) -> Vec<&str> {
+    let body = |l: &str| if l.starts_with("+ ") || l.starts_with("- ") { l[2..].to_string() } else { l.to_string() };
+    let indent = |b: &str| b.len() - b.trim_start().len();
+    let mut out = Vec::new();
+    let mut skipping: Option<usize> = None;
+    for l in text.lines() {
+        let b = body(l);
+        if let Some(d) = skipping {
+            if indent(&b) > d && !b.trim().is_empty() {
+                continue;
+            }
+            skipping = None;
+        }
+        if b.trim().strip_prefix("interface ").is_some_and(|n| is_session_interface(n.trim())) {
+            skipping = Some(indent(&b));
+            continue;
+        }
+        out.push(l);
+    }
+    out
 }
 
 fn masked(mut t: ConfigText) -> ConfigText {
@@ -1397,6 +1430,18 @@ mod typed_tests {
         let at = vec!["interface tun2".to_string()];
         assert_eq!(unmask("no tunnel ipsec preshared-key <set, not shown>", &text, &at), Some(format!("no tunnel ipsec preshared-key {psk}")));
         assert_eq!(secrets_in(&text), [psk]);
+    }
+
+    #[test]
+    fn a_pppoe_sessions_interface_is_never_shown_as_configuration() {
+        let text = "interface wan0\n description up\n exit\ninterface pppoe_session0\n tcp-mss 1452\n exit\ninterface pppoe_session12\n tcp-mss 1452\n exit\ninterface pppoe_sessionX\n exit\nrouter bgp 64496\n neighbor 192.0.2.1 password p\n";
+        assert_eq!(
+            mask_text(text),
+            "interface wan0\n description up\n exit\ninterface pppoe_sessionX\n exit\nrouter bgp 64496\n neighbor 192.0.2.1 password <set, not shown>\n"
+        );
+        let diff = "  interface wan0\n- interface pppoe_session0\n-  tcp-mss 1452\n-  exit\n+ interface tun0\n+  tunnel mode gre\n";
+        assert_eq!(mask_text(diff), "  interface wan0\n+ interface tun0\n+  tunnel mode gre\n", "a diff loses the block too");
+        assert!(is_session_interface("pppoe_session3") && !is_session_interface("pppoe_session") && !is_session_interface("pppoe"));
     }
 
     #[test]
