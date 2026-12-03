@@ -129,7 +129,9 @@ fn interfaces(st: &State, names: &[String]) -> Vec<Interface> {
                 link_up: i.name == "lo" || !i.shutdown,
                 mtu: i.mtu,
                 mac_address: sim.and_then(|s| s.mac.clone()).unwrap_or_default(),
-                addresses: i.v4.iter().chain(&i.v6).cloned().collect(),
+                // A leased address is the interface's too (0.156.14, #631).
+                addresses: crate::wan::leased(&st.running, i).into_iter().chain(i.v4.iter().cloned()).chain(i.v6.iter().cloned()).collect(),
+                dhcp: crate::wan::lease(&st.running, i, st.uptime_seconds()),
                 linux_name: if i.name == "lo" { String::new() } else { format!("vpp-{}", i.name) },
                 description: i.description.clone().unwrap_or_default(),
                 counters: sim.map(|s| s.counters),
@@ -189,9 +191,23 @@ fn before_0_150_3() -> Result<(), Status> {
 impl OperationalSvc {
     fn bgp(&self, st: &State) -> Vec<BgpNeighbor> {
         let branch = self.hostname.contains("branch");
-        st.running
+        // The sessions a listen range accepted (0.156.13, #629): branches, up since they came.
+        let dynamic = crate::wan::dynamic_sessions(&st.running).into_iter().map(|(peer, asn)| BgpNeighbor {
+            vrf: "default".into(),
+            peer,
+            remote_as: if asn == 0 { 4_200_000_101 } else { asn },
+            state: "Established".into(),
+            uptime_seconds: st.uptime_seconds().min(420),
+            prefixes_received: 3,
+            dynamic: true,
+            ..Default::default()
+        });
+        let configured: Vec<BgpNeighbor> = st
+            .running
             .bgp_neighbors()
             .into_iter()
+            // A peer-group is no session.
+            .filter(|(peer, _)| peer.parse::<std::net::IpAddr>().is_ok())
             .map(|(peer, asn)| {
                 let v6 = peer.contains(':');
                 let down = v6 && branch;
@@ -216,7 +232,8 @@ impl OperationalSvc {
                     ..Default::default()
                 }
             })
-            .collect()
+            .collect();
+        configured.into_iter().chain(dynamic).collect()
     }
 
     fn show(&self, st: &State, command: &str) -> Result<String, Status> {
@@ -316,7 +333,9 @@ impl OperationalSvc {
         );
         for n in self.bgp(st) {
             let updown = if n.uptime_seconds == 0 { "never".to_string() } else { hms(n.uptime_seconds) };
-            out += &format!("{:<26} {:>2} {:>8} {:>10} {:<12} {:>10}\n", n.peer, 4, n.remote_as, updown, n.state, n.prefixes_received);
+            // `*`: a session a listen range accepted, as FRR marks it.
+            let peer = if n.dynamic { format!("*{}", n.peer) } else { n.peer.clone() };
+            out += &format!("{:<26} {:>2} {:>10} {:>10} {:<12} {:>10}\n", peer, 4, n.remote_as, updown, n.state, n.prefixes_received);
         }
         out
     }

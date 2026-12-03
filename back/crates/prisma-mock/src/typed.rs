@@ -75,6 +75,8 @@ pub fn read(c: &Config, areas: &[String]) -> Result<TypedConfig, Usage> {
     let mut t = TypedConfig { box_owned: crate::schema::box_owned(&c.render()), ..Default::default() };
     if want("interfaces") {
         t.interfaces = c.interfaces.iter().map(interface).collect();
+        // 0.156.10 to 0.156.14 type each PPPoE session's interface too (#634).
+        t.interfaces.extend(crate::wan::leaked_sessions(c).into_iter().map(|(name, tcp_mss)| InterfaceConfig { name, kind: "port".into(), tcp_mss, mtu: 1492, router_advertisements: true, ..Default::default() }));
     }
     if want("pools") {
         t.pools = c.pool_names().iter().map(|n| pool(c, n)).collect();
@@ -237,6 +239,9 @@ fn interface(i: &crate::config::Iface) -> InterfaceConfig {
         pref64: i.extra.iter().filter_map(|l| l.strip_prefix("ipv6 nd nat64 ")).map(|p| p.trim().to_string()).collect(),
         // 0.156.10 (#101): 0 is no statement.
         tcp_mss: num(extra_value(i, "tcp-mss")),
+        // 0.156.14 (#631): the leased address is not configuration, so not in ipv4.
+        ipv4_dhcp: crate::wan::is_dhcp(i),
+        dhcp_distance: crate::wan::distance(i),
         ..Default::default()
     }
 }
@@ -415,6 +420,11 @@ fn bgps(c: &Config) -> Vec<BgpConfig> {
                 ["bgp", "router-id", id] => b.router_id = (*id).into(),
                 ["no", "bgp", "default", "ipv4-unicast"] => b.default_ipv4_unicast = false,
                 ["bgp", "default", "ipv4-unicast"] => b.default_ipv4_unicast = true,
+                // 0.156.13 (#629).
+                ["bgp", "listen", "range", p, "peer-group", g] if crate::wan::listen() => {
+                    b.listen_ranges.push(BgpListenRange { prefix: (*p).into(), peer_group: (*g).into() })
+                }
+                ["bgp", "listen", "limit", n] if crate::wan::listen() => b.listen_limit = num(Some(n)),
                 ["neighbor", peer, rest @ ..] => {
                     let n = neighbor(&mut b.neighbors, peer);
                     match rest {
@@ -604,9 +614,9 @@ fn list(out: &mut Vec<String>, old: &[String], new: &[String], line: impl Fn(&st
     }
 }
 
-const IFACE_FIELDS: [&str; 15] = [
+const IFACE_FIELDS: [&str; 17] = [
     "description", "mtu", "shutdown", "ipv4", "ipv6", "cgnat_role", "vrf", "linux_name", "vlan", "mac_address", "urpf",
-    "router_advertisements", "name", "pref64", "tcp_mss",
+    "router_advertisements", "name", "pref64", "tcp_mss", "ipv4_dhcp", "dhcp_distance",
 ];
 
 pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Result<Plan, Usage> {
@@ -643,6 +653,13 @@ pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Resu
             "tcp_mss" if !crate::tunnels::typed() => return usage("unknown field tcp_mss"),
             "tcp_mss" if i.tcp_mss != 0 && !(536..=9000).contains(&i.tcp_mss) => return usage(format!("% tcp-mss {}: 536 to 9000", i.tcp_mss)),
             "tcp_mss" if i.tcp_mss != cur.tcp_mss => out.push(if i.tcp_mss == 0 { "no tcp-mss".into() } else { format!("tcp-mss {}", i.tcp_mss) }),
+            // 0.156.14 (#631).
+            "ipv4_dhcp" | "dhcp_distance" if !crate::wan::dhcp() => return usage(format!("unknown field {f}")),
+            "ipv4_dhcp" if i.ipv4_dhcp != cur.ipv4_dhcp => out.push(if i.ipv4_dhcp { "ipv4 address dhcp" } else { "no ipv4 address dhcp" }.into()),
+            "dhcp_distance" if i.dhcp_distance > 255 => return usage(format!("% dhcp default-route distance {}: 1 to 255", i.dhcp_distance)),
+            "dhcp_distance" if i.dhcp_distance != cur.dhcp_distance => {
+                out.push(if i.dhcp_distance == 0 { "no dhcp default-route distance".into() } else { format!("dhcp default-route distance {}", i.dhcp_distance) })
+            }
             "linux_name" => swap(&mut out, &cur.linux_name, i.linux_name.trim(), |v| format!("linux-name {v}"), "no linux-name"),
             "mac_address" => swap(&mut out, &cur.mac_address, i.mac_address.trim(), |v| format!("mac-address {v}"), "no mac-address"),
             "urpf" => swap(&mut out, &cur.urpf, &i.urpf, |v| format!("urpf {v}"), "no urpf"),

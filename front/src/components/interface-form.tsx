@@ -19,6 +19,7 @@ import {
 } from "@/lib/interface-config"
 import { invalid } from "@/lib/config-model"
 import { MTU_MAX, MTU_MIN } from "@/lib/types"
+import { DHCP_DEFAULT_DISTANCE, dhcpCapable } from "@/lib/wan"
 import { cn } from "@/lib/utils"
 
 /** What the dialog edits: the configuration it started from and the one to show (a re-edit starts from the staged state). */
@@ -43,12 +44,15 @@ export function InterfaceForm({
   onSave,
   typedBox = false,
   mss = false,
+  dhcp = false,
 }: {
   routerId: string
   /** The box answers SetConfig for interfaces (#46): the form sends fields, not lines. */
   typedBox?: boolean
   /** The box has `tcp-mss` on every interface (Prisma 0.156.10, #101). */
   mss?: boolean
+  /** The box takes `ipv4 address dhcp` (Prisma 0.156.14, #104). */
+  dhcp?: boolean
   editing: InterfaceEditing | null
   /** Every interface, for overlaps and bundle members. */
   all: InterfaceConfig[]
@@ -136,8 +140,39 @@ export function InterfaceForm({
           </Section>
 
           <Section title="Addresses" hint="Dual stack: IPv4 and IPv6 side by side. Each address is checked before it is added.">
+            {((dhcp && dhcpCapable(cur.name)) || cur.dhcp || cur.dhcpDistance) && (
+              <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_12rem]" data-dhcp-fields>
+                <Field orientation="horizontal" data-invalid={!!problems.dhcp}>
+                  <Switch id="if-dhcp" checked={cur.dhcp} onCheckedChange={(v) => set({ dhcp: v })} aria-label="IPv4 by DHCP" />
+                  <div>
+                    <FieldLabel htmlFor="if-dhcp">IPv4 by DHCP</FieldLabel>
+                    {problems.dhcp ? (
+                      <FieldError>{problems.dhcp}</FieldError>
+                    ) : (
+                      <FieldDescription>The address, the default route and the resolvers come from a lease; a tunnel may follow the address.</FieldDescription>
+                    )}
+                  </div>
+                </Field>
+                <Field data-invalid={!!problems.dhcpDistance}>
+                  <FieldLabel htmlFor="if-dhcp-distance">Default route distance</FieldLabel>
+                  <Input
+                    id="if-dhcp-distance"
+                    inputMode="numeric"
+                    value={cur.dhcpDistance}
+                    placeholder={String(DHCP_DEFAULT_DISTANCE)}
+                    onChange={(e) => set({ dhcpDistance: e.target.value.trim() })}
+                    aria-invalid={!!problems.dhcpDistance}
+                  />
+                  {problems.dhcpDistance ? (
+                    <FieldError>{problems.dhcpDistance}</FieldError>
+                  ) : (
+                    <FieldDescription>1-255; empty is {DHCP_DEFAULT_DISTANCE}, so any route configured wins.</FieldDescription>
+                  )}
+                </Field>
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {(["ipv4", "ipv6"] as const).map((fam) => (
+              {(["ipv4", "ipv6"] as const).filter((fam) => !(fam === "ipv4" && cur.dhcp && cur.ipv4.length === 0)).map((fam) => (
                 <AddressEditor
                   key={fam}
                   family={fam}

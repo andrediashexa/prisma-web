@@ -24,6 +24,7 @@ mod telemetry;
 mod transceivers;
 mod tunnels;
 mod typed;
+mod wan;
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};

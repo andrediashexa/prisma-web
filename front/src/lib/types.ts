@@ -165,6 +165,27 @@ export interface RouterInterface {
   counters: InterfaceCounters | null
   /** Link speed (Prisma 0.149.2); 0 or 4294967295000 mean unknown, see knownSpeed(). */
   speed_bps?: number
+  /** Its DHCP client's lease (Prisma 0.156.14, #104); absent when it has none. */
+  dhcp?: DhcpLease | null
+}
+
+/** A DHCP lease on a dataplane interface, as `show dhcp client` shows it (#104). */
+export interface DhcpLease {
+  /** "bound", "discover" (asking, no lease) or "request". */
+  state: string
+  /** "a.b.c.d/m", "" with no lease. */
+  address: string
+  router: string
+  server: string
+  dns: string[]
+  lease_seconds: number
+  renewal_seconds: number
+  expires_in_seconds: number
+  /** The default route's distance, and whether that route is the preferred one of the leases. */
+  distance: number
+  preferred: boolean
+  /** The tunnels whose source follows this interface. */
+  followed_by: string[]
 }
 
 export interface Pool {
@@ -207,6 +228,8 @@ export interface BgpNeighbor {
   uptime_seconds: number
   prefixes_received: number
   description: string
+  /** A session a `bgp listen range` accepted (Prisma 0.156.13, #104), not one configured by its address. */
+  dynamic?: boolean
 }
 
 export interface OspfNeighbor {

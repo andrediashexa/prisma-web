@@ -13,7 +13,7 @@ import { useConfigChanges } from "@/hooks/use-config-changes"
 import { useFleetStatus, useRouterAccess, useRouterRole } from "@/hooks/use-routers"
 import { ApiError, errorMessage, fetcher } from "@/lib/api"
 import { boxAllows, type Grammar } from "@/lib/config-model"
-import { IPSEC_FROM, releaseAtLeast } from "@/lib/release"
+import { DHCP_FROM, IPSEC_FROM, releaseAtLeast } from "@/lib/release"
 import type { PkiItem, TunnelState } from "@/lib/tunnel-config"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi } from "@/lib/types"
@@ -69,6 +69,7 @@ export default function TunnelsPage() {
           onStage={cc.stage}
           ipsec={ipsec}
           store={pki.data?.items}
+          follow={releaseAtLeast(release, DHCP_FROM)}
         />
       ) : (
         <Skeleton className="h-64 w-full rounded-xl" />

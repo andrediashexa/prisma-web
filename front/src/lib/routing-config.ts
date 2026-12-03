@@ -14,7 +14,8 @@
  */
 
 import type { ConfigChange } from "@/hooks/use-config-changes"
-import { invalid, type Instance } from "@/lib/config-model"
+import { invalid, isIpv4, isIpv6, type Instance } from "@/lib/config-model"
+import { listenLimitError as limitError, listenRangeError as rangeError } from "@/lib/wan"
 import {
   describeSet,
   n2s,
@@ -123,6 +124,17 @@ export interface BgpConfig {
   flags: Set<string>
   neighbors: BgpNeighborConfig[]
   families: Record<Afi, BgpFamily>
+  /** `bgp listen range <prefix> peer-group <group>` (Prisma 0.156.13, #104). */
+  listenRanges?: ListenRange[]
+  /** `bgp listen limit <n>`; absent is FRR's 100. */
+  listenLimit?: string
+}
+
+/** A range a hub accepts sessions from, each a member of `group` (#104). */
+export interface ListenRange {
+  prefix: string
+  group: string
+  line: string
 }
 
 // --- OSPF and OSPF6 (#43) --------------------------------------------------
@@ -238,7 +250,9 @@ function readBgp(instances: Instance[]): BgpConfig | null {
   }
   for (const { text } of top.lines) {
     const w = words(text)
-    if (w[0] === "bgp" && w[1] === "router-id") bgp.routerId = w[2]
+    if (w[0] === "bgp" && w[1] === "listen" && w[2] === "range" && w[4] === "peer-group" && w.length === 6) (bgp.listenRanges ??= []).push({ prefix: w[3], group: w[5], line: text })
+    else if (w[0] === "bgp" && w[1] === "listen" && w[2] === "limit" && w.length === 4) bgp.listenLimit = w[3]
+    else if (w[0] === "bgp" && w[1] === "router-id") bgp.routerId = w[2]
     else if (BGP_FLAGS.some(([f]) => f === text)) bgp.flags.add(text)
     else if (w[0] === "neighbor" && w[1]) {
       const n = readNeighbor(bgp.neighbors, w[1])
@@ -654,6 +668,8 @@ function bgpFromTyped(t: TypedBgp): BgpConfig {
     other,
     neighbors: [],
     families: { ipv4: family("ipv4"), ipv6: family("ipv6") },
+    listenRanges: (t.listen_ranges ?? []).map((r) => ({ prefix: r.prefix, group: r.peer_group, line: `bgp listen range ${r.prefix} peer-group ${r.peer_group}` })),
+    listenLimit: t.listen_limit ? String(t.listen_limit) : undefined,
   }
   for (const f of t.families) {
     const afi = AFI_OF(f.afi)
@@ -987,4 +1003,36 @@ export function staticRemoveEditsTyped(r: StaticRoute): StagedEdit[] {
       label: `remove route ${r.prefix} via ${r.nextHop}`,
     },
   ]
+}
+
+// --- BGP listen ranges (Prisma 0.156.13, #104) ------------------------------
+
+const isAddress = (v: string) => isIpv4(v) || isIpv6(v)
+
+/** The process's peer-groups, with their `remote-as` when they have one. */
+export function peerGroups(bgp: BgpConfig): { name: string; remoteAs?: string }[] {
+  return bgp.neighbors
+    .filter((n) => n.typed?.is_peer_group || (!isAddress(n.address) && n.attrs["peer-group"] === ""))
+    .map((n) => ({ name: n.address, remoteAs: n.attrs["remote-as"] || undefined }))
+}
+
+/** The range that names a peer-group: while one does, the group cannot be removed. */
+export const rangeNaming = (bgp: BgpConfig, group: string) => bgp.listenRanges?.find((r) => r.group === group)
+
+/** Why the box would refuse a new range, or null (lib/wan.ts). */
+export const listenRangeError = (bgp: BgpConfig, prefix: string, group: string) => rangeError(bgp.listenRanges ?? [], peerGroups(bgp), prefix, group)
+
+export const listenLimitError = limitError
+
+export function listenRangeEdits(bgp: BgpConfig, prefix: string, group: string): StagedEdit[] {
+  return [{ path: bgp.path, lines: [`bgp listen range ${prefix.trim()} peer-group ${group}`], label: `listen range ${prefix.trim()}` }]
+}
+
+export function listenRangeRemoveEdits(bgp: BgpConfig, r: ListenRange): StagedEdit[] {
+  return [{ path: bgp.path, lines: [`no ${r.line}`], label: `remove listen range ${r.prefix}` }]
+}
+
+export function listenLimitEdits(bgp: BgpConfig, limit: string): StagedEdit[] {
+  const v = limit.trim()
+  return [{ path: bgp.path, lines: [v ? `bgp listen limit ${v}` : "no bgp listen limit"], label: v ? `listen limit ${v}` : "listen limit back to 100" }]
 }

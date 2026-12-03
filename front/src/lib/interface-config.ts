@@ -10,8 +10,9 @@
  * tree (`/config/tree`, #39) and writes are lines in `interface <name>`.
  */
 
-import { isIpv4, isIpv6, type Instance } from "@/lib/config-model"
+import type { Instance } from "@/lib/config-model"
 import { MTU_MAX, MTU_MIN } from "@/lib/types"
+import { dhcpProblems, network, parse } from "@/lib/wan"
 import type { ConfigChange } from "@/hooks/use-config-changes"
 import { describeSet, n2s, s2n, typedSet, type TypedInterface } from "@/lib/typed-config"
 
@@ -36,6 +37,10 @@ export interface InterfaceConfig {
   tcpMss: string
   shutdown: boolean
   ipv4: string[]
+  /** `ipv4 address dhcp` (Prisma 0.156.14, #104): the IPv4 address, default route and resolvers from a lease. */
+  dhcp: boolean
+  /** `dhcp default-route distance <1-255>`: "" is 254, so any route configured wins. */
+  dhcpDistance: string
   ipv6: string[]
   /** VRF table id, `vrf <1-4294967295>`. */
   vrf: string
@@ -64,6 +69,8 @@ export const emptyInterface = (name: string): InterfaceConfig => ({
   tcpMss: "",
   shutdown: false,
   ipv4: [],
+  dhcp: false,
+  dhcpDistance: "",
   ipv6: [],
   vrf: "",
   cgnat: "",
@@ -109,9 +116,19 @@ function read(c: InterfaceConfig, line: string): boolean {
     case "shutdown":
       c.shutdown = true
       return w.length === 1
+    case "dhcp":
+      if (w[1] !== "default-route" || w[2] !== "distance" || w.length !== 4) return false
+      c.dhcpDistance = w[3]
+      return true
     case "ipv4":
     case "ipv6":
       if (w[1] !== "address" || w.length !== 3) return false
+      // A lease, not an address (#104); `pppoe` is refused by the box, and kept among the others.
+      if (w[0] === "ipv4" && w[2] === "dhcp") {
+        c.dhcp = true
+        return true
+      }
+      if (w[0] === "ipv4" && !w[2].includes("/")) return false
       ;(w[0] === "ipv4" ? c.ipv4 : c.ipv6).push(w[2])
       return true
     case "vrf":
@@ -188,7 +205,11 @@ export function interfaceLines(old: InterfaceConfig, cur: InterfaceConfig): stri
   if (cur.mtu !== old.mtu) out.push(cur.mtu ? `mtu ${cur.mtu}` : `no mtu ${old.mtu}`)
   if (cur.tcpMss !== old.tcpMss) out.push(cur.tcpMss ? `tcp-mss ${cur.tcpMss}` : "no tcp-mss")
   if (cur.shutdown !== old.shutdown) out.push(cur.shutdown ? "shutdown" : "no shutdown")
-  lists(out, old.ipv4, cur.ipv4, (a) => `ipv4 address ${a}`)
+  // A typed address goes before the lease comes, and comes after it goes (#104).
+  if (cur.dhcp && !old.dhcp) lists(out, old.ipv4, cur.ipv4, (a) => `ipv4 address ${a}`)
+  if (cur.dhcp !== old.dhcp) out.push(cur.dhcp ? "ipv4 address dhcp" : "no ipv4 address dhcp")
+  if (!(cur.dhcp && !old.dhcp)) lists(out, old.ipv4, cur.ipv4, (a) => `ipv4 address ${a}`)
+  if (cur.dhcpDistance !== old.dhcpDistance) out.push(cur.dhcpDistance ? `dhcp default-route distance ${cur.dhcpDistance}` : "no dhcp default-route distance")
   lists(out, old.ipv6, cur.ipv6, (a) => `ipv6 address ${a}`)
   swap(out, old.vrf, cur.vrf, (v) => `vrf ${v}`)
   swap(out, old.cgnat, cur.cgnat, (v) => `cgnat ${v}`)
@@ -235,7 +256,7 @@ export function readInterfacesTyped(typed: TypedInterface[], instances: Instance
 }
 
 /** Lines GetConfig types: they never show among an interface's others in the typed form. */
-const TYPED_LINE = /^(no )?(description|mtu|tcp-mss|shutdown|ipv[46] address|vrf|cgnat|urpf|vlan|linux-name|mac-address|ipv6 nd suppress-ra|ipv6 nd nat64)\b/
+const TYPED_LINE = /^(no )?(description|mtu|tcp-mss|shutdown|ipv[46] address|dhcp default-route distance|vrf|cgnat|urpf|vlan|linux-name|mac-address|ipv6 nd suppress-ra|ipv6 nd nat64)\b/
 
 function typedFields(t: TypedInterface) {
   return {
@@ -244,6 +265,8 @@ function typedFields(t: TypedInterface) {
     tcpMss: n2s(t.tcp_mss),
     shutdown: t.shutdown,
     ipv4: [...t.ipv4],
+    dhcp: !!t.ipv4_dhcp,
+    dhcpDistance: n2s(t.dhcp_distance),
     ipv6: [...t.ipv6],
     vrf: n2s(t.vrf),
     cgnat: (t.cgnat_role || "") as CgnatRole,
@@ -267,6 +290,8 @@ export function typedInterfaceFields(a: InterfaceConfig, b: InterfaceConfig): st
   if (b.tcpMss !== a.tcpMss) out.push("tcp_mss")
   if (b.shutdown !== a.shutdown) out.push("shutdown")
   if (!same(a.ipv4, b.ipv4)) out.push("ipv4")
+  if (b.dhcp !== a.dhcp) out.push("ipv4_dhcp")
+  if (b.dhcpDistance !== a.dhcpDistance) out.push("dhcp_distance")
   if (!same(a.ipv6, b.ipv6)) out.push("ipv6")
   if (b.vrf !== a.vrf) out.push("vrf")
   if (b.cgnat !== a.cgnat) out.push("cgnat_role")
@@ -290,6 +315,8 @@ export function toTypedInterface(c: InterfaceConfig): Partial<TypedInterface> & 
     tcp_mss: s2n(c.tcpMss),
     shutdown: c.shutdown,
     ipv4: c.ipv4,
+    ipv4_dhcp: c.dhcp,
+    dhcp_distance: s2n(c.dhcpDistance),
     ipv6: c.ipv6,
     vrf: s2n(c.vrf),
     cgnat_role: c.cgnat,
@@ -337,27 +364,6 @@ export function shutdownChange(name: string, down: boolean, typed: boolean): Con
 // --- Validation: what the form refuses before anything reaches the box. ---
 // BigInt() rather than literals: the build targets ES2017.
 
-/** An address as a number, its family's width and the prefix length. */
-function parse(cidr: string): { n: bigint; bits: number; len: number } | null {
-  const [a, l, extra] = cidr.split("/")
-  if (extra !== undefined || l === undefined || !/^\d{1,3}$/.test(l)) return null
-  const len = Number(l)
-  if (isIpv4(a)) return len > 32 ? null : { n: a.split(".").reduce((acc, o) => (acc << BigInt(8)) | BigInt(o), BigInt(0)), bits: 32, len }
-  if (!isIpv6(a)) return null
-  let s = a
-  const tail = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(s)
-  if (tail) {
-    const v4 = tail[2].split(".").map(Number)
-    s = `${tail[1]}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`
-  }
-  const [hi, lo] = s.split("::")
-  const g = (h: string | undefined) => (h ? h.split(":") : [])
-  const groups = lo === undefined ? g(hi) : [...g(hi), ...Array(8 - g(hi).length - g(lo).length).fill("0"), ...g(lo)]
-  return len > 128 ? null : { n: groups.reduce((acc, x) => (acc << BigInt(16)) | BigInt(parseInt(x, 16)), BigInt(0)), bits: 128, len }
-}
-
-const network = (p: { n: bigint; bits: number }, len: number) => p.n >> BigInt(p.bits - len)
-
 /** Why an address cannot be added to `family` on `iface`, or null. `all` is every interface, to catch overlaps. */
 export function addressProblem(family: "ipv4" | "ipv6", cidr: string, iface: InterfaceConfig, all: InterfaceConfig[]): string | null {
   const v = cidr.trim()
@@ -404,6 +410,7 @@ export function fieldProblems(c: InterfaceConfig): Partial<Record<keyof Interfac
   if (c.macAddress.trim() && !MAC.test(c.macAddress.trim())) out.macAddress = "six hex pairs, e.g. 02:00:00:00:00:01"
   if (/\s/.test(c.linuxName.trim())) out.linuxName = "one word"
   if (c.suppressRa && c.pref64.length) out.pref64 = "PREF64 travels in router advertisements: they must not be suppressed"
+  Object.assign(out, dhcpProblems(c))
   return out
 }
 

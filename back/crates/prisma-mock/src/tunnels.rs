@@ -196,7 +196,9 @@ pub fn edit_line(i: &mut Iface, line: &str) -> Result<(), String> {
     if !(no && value.is_empty()) {
         let ok = match (head, value) {
             (["mode"], [m]) => matches!(*m, "gre" | "ipip") || (*m == "wireguard" && wireguard()) || (*m == "ipsec" && ipsec()),
-            (["source"] | ["destination"], [a]) => a.parse::<IpAddr>().is_ok(),
+            (["destination"], [a]) => a.parse::<IpAddr>().is_ok(),
+            // An interface whose address the source follows from 0.156.14 (#631).
+            (["source"], [a]) => a.parse::<IpAddr>().is_ok() || crate::wan::dhcp() && is_interface_name(a),
             (["underlay", "vrf"], [v]) => v.parse::<u32>().is_ok(),
             (["wireguard", "listen-port" | "peer-port" | "keepalive"], [v]) => port(v),
             (["wireguard", "private-key" | "preshared-key"], [k]) => *k == "generate" || is_key(k),
@@ -344,6 +346,41 @@ fn proposal_error(v: &str, kind: &str) -> Option<String> {
 
 // --- Reading -----------------------------------------------------------------
 
+fn is_interface_name(a: &str) -> bool {
+    a.starts_with(|c: char| c.is_ascii_lowercase()) && a.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// `tunnel source <interface>` (0.156.14, #631): the interface the source follows.
+pub fn source_interface(i: &Iface) -> Option<&str> {
+    value(i, "source").filter(|v| v.parse::<IpAddr>().is_err())
+}
+
+/// The box's placeholder source while the interface it follows has no address: in 0.0.0.0/8, or
+/// 100::/64 toward an IPv6 destination.
+pub fn is_placeholder(source: &str) -> bool {
+    source.starts_with("0.0.0.") || source.starts_with("100::")
+}
+
+/// A tunnel's configuration with a followed source resolved: the interface's address of the
+/// destination's family, its lease's, or the placeholder.
+pub fn resolved(c: &Config, i: &Iface) -> TunnelConfig {
+    let mut t = config(i);
+    if t.source_interface.is_empty() {
+        return t;
+    }
+    let v6 = t.destination.contains(':');
+    let host = |a: &String| a.split('/').next().unwrap_or_default().to_string();
+    let found = c.iface(&t.source_interface).and_then(|o| {
+        if v6 {
+            o.v6.first().map(host)
+        } else {
+            o.v4.first().map(host).or_else(|| crate::wan::leased(c, o).as_ref().map(host))
+        }
+    });
+    t.source = found.unwrap_or_else(|| if v6 { "100::1".into() } else { "0.0.0.1".into() });
+    t
+}
+
 fn value<'a>(i: &'a Iface, head: &str) -> Option<&'a str> {
     i.extra.iter().find_map(|l| l.strip_prefix("tunnel ").and_then(|r| r.strip_prefix(head)).and_then(|r| r.strip_prefix(' ')))
 }
@@ -375,7 +412,8 @@ pub fn config(i: &Iface) -> TunnelConfig {
         ike_remote_selectors: all("ipsec remote-selector"),
         protection,
         mode,
-        source: value(i, "source").unwrap_or_default().into(),
+        source: value(i, "source").filter(|v| v.parse::<IpAddr>().is_ok()).unwrap_or_default().into(),
+        source_interface: source_interface(i).unwrap_or_default().into(),
         destination: value(i, "destination").unwrap_or_default().into(),
         underlay_vrf: num(value(i, "underlay vrf")),
         listen_port: num(value(i, "wireguard listen-port")),
@@ -391,7 +429,7 @@ pub fn config(i: &Iface) -> TunnelConfig {
 }
 
 pub fn read(c: &Config) -> Vec<TunnelConfig> {
-    c.interfaces.iter().filter(|i| is_tunnel(&i.name)).map(config).collect()
+    c.interfaces.iter().filter(|i| is_tunnel(&i.name)).map(|i| resolved(c, i)).collect()
 }
 
 /// What a tunnel adds to every packet on the underlay: GRE's own and ESP's in transport mode
@@ -417,7 +455,9 @@ pub fn list(c: &Config, name: &str, uptime: u64) -> Vec<Tunnel> {
         .iter()
         .filter(|i| is_tunnel(&i.name) && (name.is_empty() || i.name == name) && refusals_of(c, i).is_empty())
         .map(|i| {
-            let t = config(i);
+            let t = resolved(c, i);
+            // Made from the placeholder, it waits for the address of the interface it follows.
+            let waiting = is_placeholder(&t.source);
             let v6 = t.source.contains(':');
             let protected = is_protected(&t);
             let over = overhead(&t.mode, protected, v6);
@@ -433,7 +473,7 @@ pub fn list(c: &Config, name: &str, uptime: u64) -> Vec<Tunnel> {
             let bytes = if reached { uptime * 1_700 } else { 0 };
             Tunnel {
                 name: i.name.clone(),
-                state: if i.shutdown { "down" } else { "up" }.into(),
+                state: if i.shutdown || waiting { "down" } else { "up" }.into(),
                 addresses: i.v4.iter().chain(&i.v6).cloned().collect(),
                 mtu: if i.mtu == 1500 { 1500 - over } else { i.mtu },
                 overhead_bytes: over,
@@ -464,6 +504,7 @@ pub fn list(c: &Config, name: &str, uptime: u64) -> Vec<Tunnel> {
                 allowed_prefixes: t.allowed_prefixes.clone(),
                 mode: t.mode,
                 source: t.source,
+                source_interface: t.source_interface,
                 destination: t.destination,
                 underlay_vrf: t.underlay_vrf,
                 encrypted: t.encrypted,
@@ -518,7 +559,7 @@ fn family(a: &str) -> Option<bool> {
 
 /// What `commit check` refuses of one tunnel, as (line, message).
 fn refusals_of(c: &Config, i: &Iface) -> Vec<(String, String)> {
-    let t = config(i);
+    let t = resolved(c, i);
     let n = &i.name;
     let mut out = vec![];
     let mut say = |line: &str, m: String| out.push((line.to_string(), format!("error: interface {n}: {m}")));
@@ -529,11 +570,19 @@ fn refusals_of(c: &Config, i: &Iface) -> Vec<(String, String)> {
     if t.source.is_empty() {
         say("tunnel source", "a tunnel needs tunnel source".into());
     }
+    // A source that follows an interface needs one with something to follow (0.156.14, #631).
+    if let Some(x) = source_interface(i) {
+        match c.iface(x) {
+            None => say(&format!("tunnel source {x}"), format!("tunnel source {x}: no interface {x}")),
+            Some(o) if o.v4.is_empty() && o.v6.is_empty() && !crate::wan::is_dhcp(o) => say(&format!("tunnel source {x}"), format!("tunnel source {x}: {x} has no address to follow")),
+            _ => {}
+        }
+    }
     // An IPsec tunnel with no destination accepts any peer that authenticates: a hub's.
     if t.destination.is_empty() && !wg && t.mode != "ipsec" {
         say("tunnel destination", "a tunnel needs tunnel destination".into());
     }
-    if !t.source.is_empty() && !t.destination.is_empty() {
+    if !t.source.is_empty() && !t.destination.is_empty() && !is_placeholder(&t.source) {
         if family(&t.source) != family(&t.destination) {
             say("tunnel destination", "tunnel source and destination are of two families".into());
         } else if t.source == t.destination {
@@ -569,7 +618,7 @@ fn refusals_of(c: &Config, i: &Iface) -> Vec<(String, String)> {
     // Another tunnel before this one with the same ends, or WireGuard's port or peer key, or an
     // IPsec one the IKE daemon could not tell apart.
     for o in c.interfaces.iter().take_while(|o| o.name != *n).filter(|o| is_tunnel(&o.name)) {
-        let u = config(o);
+        let u = resolved(c, o);
         if u.mode == t.mode && matches!(t.mode.as_str(), "gre" | "ipip") && (u.source.as_str(), u.destination.as_str(), u.underlay_vrf) == (t.source.as_str(), t.destination.as_str(), t.underlay_vrf) {
             say("tunnel destination", "a tunnel already made".into());
         }
@@ -764,6 +813,23 @@ mod tests {
         c.edit(&p(&["interface tun3"]), &p(&["no tunnel destination"])).ok().unwrap();
         assert!(list(&c, "tun3", 100).is_empty(), "the dataplane has only what a commit would take");
         assert!(refusals(&c).iter().any(|r| r.2 == "error: interface tun3: a tunnel needs tunnel destination"));
+    }
+
+    #[test]
+    fn a_source_follows_an_interface_and_waits_for_its_address() {
+        let mut c = Config::seed("x");
+        c.edit(&p(&["interface lan0.20"]), &p(&["no ipv4 address 192.168.20.1/24", "ipv4 address dhcp"])).ok().unwrap();
+        c.edit(&p(&["interface tun30"]), &p(&["tunnel mode gre", "tunnel source lan0.20", "tunnel destination 198.51.100.31", "ipv4 address 172.16.30.1/30"])).ok().unwrap();
+        let t = read(&c).into_iter().find(|t| t.name == "tun30").unwrap();
+        let leased = crate::wan::leased(&c, c.iface("lan0.20").unwrap()).unwrap();
+        assert_eq!((t.source_interface.as_str(), t.source.as_str()), ("lan0.20", leased.split('/').next().unwrap()));
+        assert_eq!(crate::wan::lease(&c, c.iface("lan0.20").unwrap(), 0).unwrap().followed_by, ["tun30"]);
+        c.edit(&p(&["interface lan0.20"]), &p(&["shutdown"])).ok().unwrap();
+        let l = list(&c, "tun30", 100);
+        assert_eq!((l[0].source.as_str(), l[0].state.as_str(), l[0].source_interface.as_str()), ("0.0.0.1", "down", "lan0.20"), "made from the placeholder");
+        c.edit(&p(&["interface tun31"]), &p(&["tunnel mode ipip", "tunnel source wan9", "tunnel destination 198.51.100.32"])).ok().unwrap();
+        assert!(refusals(&c).iter().any(|r| r.2 == "error: interface tun31: tunnel source wan9: no interface wan9"), "{:?}", refusals(&c));
+        assert!(c.edit(&p(&["interface tun31"]), &p(&["tunnel source 9wan"])).is_err());
     }
 
     #[test]

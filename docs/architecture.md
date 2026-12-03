@@ -405,6 +405,17 @@ sequenceDiagram
   stripped of any line of it (`without_pem`), and the audit log records the kind, the name and
   the fingerprint. The mock simulates the IPsec statements, the box's refusals (weak proposals
   with the box's reasons, the twins, the store), the SAs and the store (x509-parser, sha256).
+- **A branch's WAN and a hub's ranges (#104):** Prisma 0.156.13 and 0.156.14. The interface
+  form's DHCP switch and distance are `ipv4_dhcp` and `dhcp_distance` (lines on a box without
+  typed interfaces); the Interfaces page shows each lease under the addresses
+  (`components/dhcp-lease.tsx`). A tunnel's source is an address or an interface it follows
+  (`sourceCandidates`, `sourceOf` in `lib/tunnel-config.ts`). The BGP page's listen ranges
+  (`ListenRanges` in `components/routing/bgp-config.tsx`) are lines at `router bgp <asn>`. The
+  rules the box's commit check applies are in `lib/wan.ts`, which the unit tests load. The back
+  end drops `interface pppoe_session<n>` blocks, which 0.156.10 to 0.156.14 list as
+  configuration, from every text it hands over (`mask_text`) and from GetConfig. The mock leases
+  addresses from documentation prefixes, follows them in its tunnels, accepts two sessions per
+  range, and lists the session interfaces between 0.156.10 and 0.156.14 (`prisma-mock/src/wan.rs`).
 - **Live CGNAT log (#49):** the back end's only streaming route, `routes/log_watch.rs`, relays
   `WatchLogging` as Server-Sent Events (axum's `Sse`, a keep-alive every 15 s); Caddy passes
   `text/event-stream` through as it comes. `front/src/components/cgnat/live-log.tsx` reads it with

@@ -6,11 +6,13 @@ import {
   formatSpan,
   generatePsk,
   isKey,
+  isPlaceholder,
   pkiImportError,
   proposalError,
   pskError,
   nextTunnelName,
   shownLine,
+  sourceCandidates,
   tunnelChange,
   tunnelErrors,
   tunnelForm,
@@ -224,4 +226,33 @@ test("an import is checked for what the box would refuse of its PEM", () => {
   assert.match(pkiImportError("certificate", "hub", cert) ?? "", /PRIVATE KEY/)
   assert.match(pkiImportError("certificate", "hub", cert + "-----BEGIN ENCRYPTED PRIVATE KEY-----\n") ?? "", /encrypted/)
   assert.match(pkiImportError("ca", "-x", cert) ?? "", /a name/)
+})
+
+test("a source may follow an interface's address, a lease's too (#104)", () => {
+  const ifaces = [
+    { name: "wan0", ipv4: ["203.0.113.10/29"], ipv6: [] },
+    { name: "wan1", ipv4: [], ipv6: [], ipv4_dhcp: true },
+    { name: "lan9", ipv4: [], ipv6: [] },
+    { name: "lo", ipv4: ["127.0.0.1/8"], ipv6: [] },
+    { name: "tun0", ipv4: ["172.16.0.1/30"], ipv6: [] },
+  ] as unknown as Parameters<typeof sourceCandidates>[0]
+  const candidates = sourceCandidates(ifaces)
+  assert.deepEqual(candidates, [
+    { name: "wan0", addressed: true },
+    { name: "wan1", addressed: true },
+    { name: "lan9", addressed: false },
+  ])
+  const f = { ...tunnelForm("tun5"), mode: "gre" as const, sourceInterface: "wan1", destination: "198.51.100.9" }
+  assert.deepEqual(tunnelErrors(f, [], true, undefined, candidates), {})
+  assert.deepEqual(tunnelLines(null, f).slice(0, 3), ["tunnel mode gre", "tunnel source wan1", "tunnel destination 198.51.100.9"])
+  assert.equal(tunnelErrors({ ...f, sourceInterface: "lan9" }, [], true, undefined, candidates).sourceInterface, "lan9 has no address to follow: give it one or DHCP")
+  assert.equal(tunnelErrors({ ...f, sourceInterface: "wan7" }, [], true, undefined, candidates).sourceInterface, "no interface wan7 to follow")
+  // Read back, the source is the interface; what it resolved to is not a statement.
+  const read = tunnelForm("tun5", { name: "tun5", mode: "gre", source: "198.51.100.70", source_interface: "wan1", destination: "198.51.100.9" } as TypedTunnel)
+  assert.deepEqual([read.source, read.sourceInterface], ["", "wan1"])
+  assert.deepEqual(tunnelLines(read, { ...read, sourceInterface: "", source: "203.0.113.10" }), ["tunnel source 203.0.113.10"])
+  // Two GRE tunnels following one interface to one destination are twins.
+  const other = { name: "tun4", mode: "gre", source: "198.51.100.70", source_interface: "wan1", destination: "198.51.100.9", underlay_vrf: 0, listen_port: 0, peer_public_key: "" }
+  assert.equal(tunnelErrors(f, [other], true, undefined, candidates).destination, "tun4 already has these ends")
+  assert.ok(isPlaceholder("0.0.0.1") && isPlaceholder("100::1") && !isPlaceholder("10.0.0.1"))
 })

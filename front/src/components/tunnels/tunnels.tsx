@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { ConfigChange } from "@/hooks/use-config-changes"
@@ -19,11 +20,13 @@ import {
   formatAge,
   formatSpan,
   generatePsk,
+  isPlaceholder,
   isProtected,
   MODE_LABEL,
   MODES,
   nextTunnelName,
   NOT_ENCRYPTED,
+  sourceCandidates,
   tunnelChange,
   tunnelErrors,
   tunnelForm,
@@ -31,6 +34,7 @@ import {
   type KeyAction,
   type Mode,
   type PkiItem,
+  type SourceCandidate,
   type TunnelForm,
   type TunnelState,
   type TypedTunnel,
@@ -133,8 +137,21 @@ function TunnelCard({
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
           <Item label="Source → destination">
             <span className="font-mono">
-              {t.source || "—"} → {t.destination || (wg ? "learned from the peer" : t.mode === "ipsec" ? "any peer that authenticates" : "—")}
+              {t.source_interface ? (
+                <span data-source-interface={t.source_interface}>
+                  {t.source_interface}
+                  {live?.source && !isPlaceholder(live.source) && ` (${live.source})`}
+                </span>
+              ) : (
+                t.source || "—"
+              )}{" "}
+              → {t.destination || (wg ? "learned from the peer" : t.mode === "ipsec" ? "any peer that authenticates" : "—")}
             </span>
+            {t.source_interface && live && isPlaceholder(live.source) && (
+              <span className="block text-xs text-amber-600 dark:text-amber-400" data-waiting>
+                waiting for an address on {t.source_interface}
+              </span>
+            )}
           </Item>
           <Item label="Underlay table">{t.underlay_vrf ? `vrf ${t.underlay_vrf}` : "default"}</Item>
           <Item label="Addresses">{mono([...(iface?.ipv4 ?? []), ...(iface?.ipv6 ?? [])].join(", "))}</Item>
@@ -333,6 +350,7 @@ export function TunnelsSection({
   onStage,
   ipsec = false,
   store,
+  follow = false,
 }: {
   tunnels: TypedTunnel[]
   interfaces: TypedInterface[]
@@ -343,6 +361,8 @@ export function TunnelsSection({
   ipsec?: boolean
   /** The box's certificate store, when it has one. */
   store?: PkiItem[]
+  /** A source may follow an interface's address (0.156.14, #104). */
+  follow?: boolean
 }) {
   const [editing, setEditing] = useState<{ name: string; isNew: boolean } | null>(null)
   const iface = (n: string) => interfaces.find((i) => i.name === n)
@@ -414,6 +434,7 @@ export function TunnelsSection({
         onStage={onStage}
         ipsec={ipsec}
         store={store}
+        candidates={follow ? sourceCandidates(interfaces) : undefined}
       />
     </>
   )
@@ -475,6 +496,7 @@ function TunnelDialog({
   onStage,
   ipsec,
   store,
+  candidates,
 }: {
   open: boolean
   isNew: boolean
@@ -485,6 +507,8 @@ function TunnelDialog({
   onStage: Stage
   ipsec: boolean
   store?: PkiItem[]
+  /** The interfaces a source may follow; absent on a box before 0.156.14. */
+  candidates?: SourceCandidate[]
 }) {
   const [f, setF] = useState<TunnelForm>(before ?? tunnelForm(name))
   const [shown, setShown] = useState(false)
@@ -492,7 +516,8 @@ function TunnelDialog({
     setShown(open)
     if (open) setF(before ?? { ...tunnelForm(name), mode: "gre" })
   }
-  const e = tunnelErrors(f, others, isNew, store)
+  const e = tunnelErrors(f, others, isNew, store, candidates)
+  const following = !!f.sourceInterface
   const wg = f.mode === "wireguard"
   const protectedNow = isProtected(f)
   const modes = MODES.filter((m) => m !== "ipsec" || ipsec || f.mode === "ipsec")
@@ -527,7 +552,56 @@ function TunnelDialog({
               </SelectContent>
             </Select>
           </div>
-          {text("source", "Source", "203.0.113.10", "an address this box holds in the underlay table")}
+          {candidates || f.sourceInterface ? (
+            <div className="grid gap-1" data-source-kind>
+              <Label className="text-xs">Source</Label>
+              <div className="flex gap-2">
+                <Select
+                  value={following ? "interface" : "address"}
+                  onValueChange={(v) => set(v === "interface" ? { source: "", sourceInterface: (candidates?.find((c) => c.addressed) ?? candidates?.[0])?.name ?? "" } : { source: "", sourceInterface: "" })}
+                >
+                  <SelectTrigger className="h-8 w-40 shrink-0" aria-label="Address or interface">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="address">an address</SelectItem>
+                    <SelectItem value="interface">an interface&apos;s address</SelectItem>
+                  </SelectContent>
+                </Select>
+                {following ? (
+                  <Select value={f.sourceInterface} onValueChange={(v) => set({ sourceInterface: v })}>
+                    <SelectTrigger className="h-8 w-full font-mono" aria-label="Interface followed">
+                      <SelectValue placeholder="an interface" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(candidates ?? []).map((c) => (
+                        <SelectItem key={c.name} value={c.name} className="font-mono">
+                          {c.name}
+                          {!c.addressed && " (no address)"}
+                        </SelectItem>
+                      ))}
+                      {f.sourceInterface && !candidates?.some((c) => c.name === f.sourceInterface) && <SelectItem value={f.sourceInterface}>{f.sourceInterface}</SelectItem>}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input className="h-8 font-mono" aria-label="Source" value={f.source} placeholder="203.0.113.10" onChange={(ev) => set({ source: ev.target.value })} />
+                )}
+              </div>
+              {e.source || e.sourceInterface ? (
+                <span className="text-destructive text-xs">{e.source ?? e.sourceInterface}</span>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  {following
+                    ? f.mode === "gre" || f.mode === "ipip"
+                      ? "follows its address, a lease's too; the far end is told nothing when it changes"
+                      : "follows its address, a lease's too: the tunnel is made again from the new one"
+                    : "an address this box holds in the underlay table"}
+                </span>
+              )}
+            </div>
+          ) : (
+            text("source", "Source", "203.0.113.10", "an address this box holds in the underlay table")
+          )}
           {text(
             "destination",
             wg ? "Peer endpoint" : "Destination",

@@ -165,6 +165,8 @@ def tls_checks(admin, args):
         check(st == 501, "a box before 0.156.10 does not type tunnels", b)
         st, b = admin.get(f"/routers/{r['id']}/ipsec/pki")
         check(st == 501, "a box before 0.156.12 has no certificate store (501)", b)
+        st, b = admin.get(f"/routers/{r['id']}/interfaces")
+        check(st == 200 and not any(i.get("dhcp") for i in b["interfaces"]), "a box before 0.156.14 reports no lease", [i["name"] for i in b["interfaces"]])
     finally:
         admin.delete(f"/routers/{r['id']}")
     read_only_checks(admin, args)
@@ -896,6 +898,104 @@ def tunnel_checks(admin, R):
 SEEDED_PSK = "Zk3x9pQ2-vB7sT4mN8wR1yC6dF0hJ5aL"
 
 
+def wan_checks(admin, R):
+    """A branch's WAN (Prisma 0.156.14, #104): a lease on wan1, DHCP written as fields and refused as
+    the box's commit check refuses it, a tunnel that follows an interface, BGP listen ranges with
+    the sessions they accept (0.156.13), and 0.156.10-0.156.14's PPPoE session interfaces never
+    shown as configuration (#634)."""
+    st, ifs = admin.get(f"{R}/interfaces")
+    wan1 = next((i for i in (ifs or {}).get("interfaces", []) if i["name"] == "wan1"), {})
+    lease = wan1.get("dhcp") or {}
+    check(st == 200 and lease.get("state") == "bound" and lease.get("address") in wan1.get("addresses", []) and lease.get("distance") == 200
+          and lease.get("preferred") is True and lease.get("router"), "ListInterfaces: wan1's lease, its address among the interface's", wan1)
+    check(not any(i.get("dhcp") for i in ifs["interfaces"] if i["name"] != "wan1"), "an interface without a DHCP client has no lease", [i["name"] for i in ifs["interfaces"] if i.get("dhcp")])
+    st, t = admin.get(f"{R}/config/typed?areas=interfaces")
+    tw = next((i for i in (t or {}).get("interfaces", []) if i["name"] == "wan1"), {})
+    check(st == 200 and tw.get("ipv4_dhcp") is True and tw.get("dhcp_distance") == 200 and not tw.get("ipv4"), "GetConfig: ipv4_dhcp and dhcp_distance, the leased address not configuration", tw)
+    st, running = admin.get(f"{R}/config/running")
+    check(st == 200 and " ipv4 address dhcp" in running["text"] and "pppoe_session" not in running["text"]
+          and not any(i["name"].startswith("pppoe_session") for i in t["interfaces"]),
+          "a PPPoE session's interface (0.156.10-0.156.14, #634) is not shown as configuration, text or typed", [l for l in running["text"].splitlines() if "pppoe_session" in l])
+
+    st, c = admin.post(f"{R}/config/candidates")
+    cid = c["candidate_id"]
+    C = f"{R}/config/candidates/{cid}"
+    T = f"{R}/config/typed/{cid}"
+    try:
+        st, d = admin.get(f"{C}/compare")
+        check(st == 200 and "pppoe_session" not in d["diff"], "nor in a compare", d.get("diff"))
+        st, b = admin.post(f"{T}/set", {"interface": {"name": "wg0", "ipv4": [], "ipv4_dhcp": True, "dhcp_distance": 180}, "fields": ["ipv4", "ipv4_dhcp", "dhcp_distance"]})
+        st2, chk = admin.post(f"{C}/check")
+        st3, d = admin.get(f"{C}/compare")
+        check(st == 200 and chk.get("passed") and "+  ipv4 address dhcp" in d["diff"] and "+  dhcp default-route distance 180" in d["diff"],
+              "SetConfig: a typed address replaced by a lease, its route's distance with it", (b, chk, d.get("diff")))
+        st, b = admin.post(f"{T}/set", {"interface": {"name": "wg0", "ipv4": ["10.8.0.1/24"]}, "fields": ["ipv4"]})
+        st2, chk = admin.post(f"{C}/check")
+        check(not chk.get("passed") and "an IPv4 address is leased or typed, not both" in json.dumps(chk), "DHCP beside a typed address is refused", chk)
+        st, b = admin.post(f"{T}/set", {"interface": {"name": "wg0", "ipv4_dhcp": False, "dhcp_distance": 180}, "fields": ["ipv4_dhcp"]})
+        st2, chk = admin.post(f"{C}/check")
+        check(not chk.get("passed") and "dhcp default-route distance without ipv4 address dhcp" in json.dumps(chk), "a distance without DHCP is refused", chk)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface lo"], "lines": ["ipv4 address dhcp"]})
+        st, b = admin.post(f"{C}/edit", {"path": ["interface lan0"], "lines": ["ipv4 address pppoe"]})
+        st2, chk = admin.post(f"{C}/check")
+        text = json.dumps(chk)
+        check(not chk.get("passed") and "not on a loopback or a tunnel" in text and "a PPPoE client is not supported" in text, "DHCP on the loopback and a PPPoE client are refused", chk)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun9"], "lines": ["tunnel mode gre", "tunnel source wan9", "tunnel destination 198.51.100.79"]})
+        st2, chk = admin.post(f"{C}/check")
+        check(st == 200 and "tunnel source wan9: no interface wan9" in json.dumps(chk), "a source following an interface that does not exist is refused", (b, chk))
+    finally:
+        admin.delete(C)
+
+    chk, st, b = commit_lines(admin, R, [(["interface tun7"], ["tunnel mode gre", "tunnel source wan1", "tunnel destination 198.51.100.77", "ipv4 address 172.16.7.1/30"])], "e2e: a tunnel following wan1", acknowledge_diverge=True)
+    check(chk.get("passed") and st == 200, "a GRE tunnel whose source follows wan1 commits", (chk, b))
+    try:
+        st, live = admin.get(f"{R}/tunnels")
+        t7 = next((t for t in (live or {}).get("tunnels", []) if t["name"] == "tun7"), {})
+        check(t7.get("source_interface") == "wan1" and t7.get("source") == lease.get("address", "").split("/")[0] and t7.get("state") == "up",
+              "ListTunnels: the source follows wan1, resolved to its lease's address", t7)
+        st, t = admin.get(f"{R}/config/typed?areas=tunnels")
+        tc = next((x for x in (t or {}).get("tunnels", []) if x["name"] == "tun7"), {})
+        check(tc.get("source_interface") == "wan1", "GetConfig: TunnelConfig.source_interface", tc)
+        st, ifs = admin.get(f"{R}/interfaces")
+        wan1 = next((i for i in ifs["interfaces"] if i["name"] == "wan1"), {})
+        check("tun7" in (wan1.get("dhcp") or {}).get("followed_by", []), "the lease says which tunnels follow it", wan1.get("dhcp"))
+    finally:
+        chk, st, b = commit_lines(admin, R, [([], ["no interface tun7"])], "e2e: tun7 removed", acknowledge_diverge=True)
+        check(st == 200, "tun7 removed", b)
+
+    bgp = ["router bgp 65000"]
+    chk, st, b = commit_lines(admin, R, [(bgp, ["neighbor BRANCHES peer-group", "neighbor BRANCHES remote-as external", "bgp listen range 10.255.0.0/16 peer-group BRANCHES",
+                                                 "bgp listen limit 50"])], "e2e: a hub's listen range", acknowledge_diverge=True)
+    check(chk.get("passed") and st == 200, "a listen range into a complete peer-group commits", (chk, b))
+    try:
+        st, n = admin.get(f"{R}/bgp")
+        dyn = [x for x in (n or {}).get("neighbors", []) if x.get("dynamic")]
+        check(st == 200 and [x["peer"] for x in dyn] == ["10.255.0.2", "10.255.0.6"] and all(x["state"] == "Established" for x in dyn)
+              and not any(x["peer"] == "BRANCHES" for x in n["neighbors"]), "ListBgpNeighbors: the sessions the range accepted, marked dynamic", n)
+        st, t = admin.get(f"{R}/config/typed?areas=bgp")
+        b0 = next((x for x in (t or {}).get("bgp", []) if not x["vrf"]), {})
+        check(b0.get("listen_ranges") == [{"prefix": "10.255.0.0/16", "peer_group": "BRANCHES"}] and b0.get("listen_limit") == 50
+              and not any(l.startswith("bgp listen") for l in b0.get("other", [])), "GetConfig: listen_ranges and listen_limit, not other", b0)
+        st, c = admin.post(f"{R}/config/candidates")
+        C = f"{R}/config/candidates/{c['candidate_id']}"
+        T = f"{R}/config/typed/{c['candidate_id']}"
+        try:
+            st, b = admin.post(f"{C}/edit", {"path": bgp, "lines": ["no neighbor BRANCHES"]})
+            check(st == 422 and "named by bgp listen range 10.255.0.0/16" in json.dumps(b), "a peer-group a range names is not removed as a line", b)
+            st, b = admin.post(f"{T}/delete", {"area": "bgp", "name": "BRANCHES", "asn": "65000"})
+            check(st == 422 and "named by bgp listen range" in json.dumps(b), "nor through DeleteConfig", b)
+            st, b = admin.post(f"{C}/edit", {"path": bgp, "lines": ["bgp listen range 10.255.1.1/24 peer-group BRANCHES", "bgp listen range 10.254.0.0/16 peer-group NOBODY"]})
+            st2, chk = admin.post(f"{C}/check")
+            text = json.dumps(chk)
+            check(st == 200 and not chk.get("passed") and "has host bits" in text and "overlaps bgp listen range 10.255.0.0/16" in text and "peer-group NOBODY is not declared" in text,
+                  "a range with host bits, one that overlaps and one into a group not declared are refused", chk)
+        finally:
+            admin.delete(C)
+    finally:
+        chk, st, b = commit_lines(admin, R, [(bgp, ["no bgp listen range 10.255.0.0/16 peer-group BRANCHES", "no bgp listen limit", "no neighbor BRANCHES"])], "e2e: the listen range removed", acknowledge_diverge=True)
+        check(st == 200, "the listen range and its group removed", (chk, b))
+
+
 def openssl_pems():
     """A CA and a certificate it signed, with the certificate's key: made here, thrown away."""
     with tempfile.TemporaryDirectory() as d:
@@ -1534,7 +1634,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.156.12"), "the main mock reports 0.156.12 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.156.14"), "the main mock reports 0.156.14 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -2040,6 +2140,7 @@ def main():
         secret_text_checks(admin, R)
         tunnel_checks(admin, R)
         ipsec_checks(admin, R, router_id)
+        wan_checks(admin, R)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)
         bfd_checks(admin, R)

@@ -38,6 +38,10 @@ export interface TypedInterface {
   pref64?: string[]
   /** `tcp-mss` (Prisma 0.156.10, #101): 0 is no statement. */
   tcp_mss?: number
+  /** `ipv4 address dhcp` (Prisma 0.156.14, #104): the leased address is not in ipv4. */
+  ipv4_dhcp?: boolean
+  /** `dhcp default-route distance <1-255>`; 0 is no statement (254). */
+  dhcp_distance?: number
 }
 
 export interface TypedPool {
@@ -164,6 +168,10 @@ export interface TypedBgp {
   families: TypedBgpFamily[]
   other: string[]
   default_ipv4_unicast: boolean
+  /** `bgp listen range <prefix> peer-group <group>` (Prisma 0.156.13, #104). */
+  listen_ranges?: { prefix: string; peer_group: string }[]
+  /** `bgp listen limit <n>`; 0 is not stated (100). */
+  listen_limit?: number
 }
 
 export interface TypedOspf {
