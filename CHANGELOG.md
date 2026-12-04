@@ -16,6 +16,19 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.56.0 - Self-update — 2026-12-04
+
+### Added
+- **prisma-web updates itself from the web interface** (#103). Settings > Update shows the installed version and every newer release with its notes; patches are marked as pre-releases. A global administrator starts an update by typing the version and their password again. The page follows each phase through the restart and reloads into the new version; a refused or rolled-back update is shown with its reason. A global administrator sees a "new" badge in the sidebar when a newer release exists.
+- **An update is checked, backed up and undone if it fails** (#103). A separate `updater` service, the only one with the Docker socket and with no port, checks that the release exists, is not a draft and lists its images, and that each image is signed by this repository's CI for that tag. It backs up the database (three kept), pulls the images by digest, replaces `back` and `front`, and waits up to 3 minutes for the new version to answer; otherwise it restores the backup and the previous version. Only newer versions are offered, one update at a time, and every request and outcome is in the change log.
+- **Signed release images** (#103): each release's `back`, `front` and `updater` images are on `ghcr.io/andrediashexa/prisma-web-*`, signed with cosign, and `docker-compose.yml` runs them by version. `docs/deploy.md` covers the install by images, the last manual update (to 0.56.0) and a manual update and rollback.
+
+### Changed
+- `docker-compose.yml` names its images by version (`PRISMA_WEB_VERSION`, from `/var/lib/prisma-web-updater/version.env`); without one it builds them on the host, tagged per compose project, as before.
+
+### Internal
+- CI's `images` job, for a pushed tag only, is the only one with `packages: write` and `id-token: write`. The updater's procedure is tested on a fake Docker and GitHub; the e2e and UI tests cover the routes, the permissions, the audit log and the page on the test stack, whose updater refuses a release that does not exist (#103).
+
 ## 0.55.0 - Path quality — 2026-12-04
 
 ### Added

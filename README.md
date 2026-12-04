@@ -35,6 +35,7 @@ flowchart LR
 | `proxy` | The only exposed port (80, IPv4 and IPv6). Sends `/api` to the back and everything else to the front. |
 | `front` | The screens. Talks only to the back, never directly to a Prisma. |
 | `back` | Login, roles, change log, router registration and the gRPC bridge: queries, telemetry and configuration. |
+| `updater` | prisma-web's own update (#103): the only container with the Docker socket, no port; acts only on a version a global administrator asks for in Settings > Update. |
 | `db` | Users (Argon2id hash), sessions, routers, homepages and the change log. Lives on an internal network, with no published port. |
 | `prisma-mock`, `prisma-mock-2`, `prisma-mock-lines` | Simulated Prismas that implement the whole proto, for development without hardware; `prisma-mock-lines` answers like a box before the typed configuration (Prisma 0.149.20), so the forms' line fallback is tested too. |
 
@@ -55,6 +56,10 @@ docker compose logs back | grep -i "initial admin"   # generated admin password
 ```
 
 Open `http://<ipv4>/` or `http://[<ipv6>]/`. A password change is required at the first login.
+
+That builds the images on the host, for development. A production host runs the signed release
+images by version and updates itself from Settings > Update from 0.56.0 on: see
+`docs/deploy.md` (#103).
 
 With `COMPOSE_PROFILES=mock` (the default in `.env.example`), the first mock is registered
 automatically. The second one is registered under **Routers** with the address

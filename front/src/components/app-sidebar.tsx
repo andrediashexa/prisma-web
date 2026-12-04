@@ -2,8 +2,10 @@
 
 import Link from "next/link"
 import { Fragment, useState } from "react"
+import useSWR from "swr"
 import { usePathname, useRouter } from "next/navigation"
 import {
+  ArrowUpCircleIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   HistoryIcon,
@@ -34,6 +36,7 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarMenuAction,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -46,7 +49,8 @@ import { BNG_PAGES } from "@/components/bng/bng-pages"
 import { ROUTING_PAGES } from "@/components/routing/routing-pages"
 import { useFleetStatus, useRouters } from "@/hooks/use-routers"
 import { cn } from "@/lib/utils"
-import { api } from "@/lib/api"
+import { api, fetcher } from "@/lib/api"
+import type { Releases } from "@/lib/self-update"
 import { hasRole, ROLE_LABEL, type CurrentUser, type Role } from "@/lib/types"
 
 type NavItem = { href: string; label: string; icon: React.ComponentType; role?: Role }
@@ -80,6 +84,8 @@ const NAV: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/audit", label: "Change log", icon: HistoryIcon, role: "operator" },
       { href: "/users", label: "Users", icon: UsersIcon, role: "admin" },
+      // prisma-web's own version and update (#103): every user sees it.
+      { href: "/settings/update", label: "Update", icon: ArrowUpCircleIcon },
     ],
   },
 ]
@@ -89,6 +95,10 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
   const router = useRouter()
   const { data: routers } = useRouters()
   const { data: fleet } = useFleetStatus()
+  // A global administrator is told when a newer prisma-web exists (#103); the back end asks GitHub
+  // at most every 10 minutes.
+  const { data: releases } = useSWR<Releases>(hasRole(user, "admin") ? "/system/releases" : null, fetcher, { refreshInterval: 600_000, revalidateOnFocus: false })
+  const newer = releases?.releases.length ?? 0
   // A sub-menu the user opened or closed stays so; otherwise it is open while one of its pages is shown (#90).
   const [chosen, setChosen] = useState<Record<string, boolean>>({})
   const isOpen = (key: string, inside: boolean) => chosen[key] ?? inside
@@ -144,6 +154,11 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
                             <span>{item.label}</span>
                           </Link>
                         </SidebarMenuButton>
+                        {item.href === "/settings/update" && newer > 0 && (
+                          <SidebarMenuBadge data-update-badge title={`${newer} newer release${newer > 1 ? "s" : ""}`}>
+                            new
+                          </SidebarMenuBadge>
+                        )}
                       </SidebarMenuItem>
                     )
                   })}
