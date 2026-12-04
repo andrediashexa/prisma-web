@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.56.2 - Prisma 0.157 — 2026-12-04
+
+### Changed
+- prisma-web follows Prisma up to 0.157.3 (#107). The API contract is the same as 0.156.16, byte for byte, so nothing in the interface changes. A box on 0.157.2 or newer refuses at once, "the dataplane could not be asked", where it used to hang; prisma-web shows that refusal in the box's words.
+
+### Internal
+- The contract is pinned at v0.157.3 and the main mock reports 0.157.3 (#107).
+
 ## 0.56.1 - Documentation brought up to date — 2026-12-04
 
 ### Changed

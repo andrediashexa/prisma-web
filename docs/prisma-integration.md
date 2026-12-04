@@ -14,7 +14,7 @@ The key words MUST, SHOULD and MAY follow [RFC 2119](https://www.rfc-editor.org/
 | **Why** | The integration was built against the proto and a mock. What the mock assumes needs to be confirmed by the Prisma. |
 | **Who** | Whoever maintains the Prisma's management server. |
 | **Where** | `back/proto/prisma/v1/prisma.proto` (fetched by `scripts/fetch-contract.sh`, pinned in `prisma-contract.lock`, #91) and the Prisma's gRPC server. |
-| **When** | Before registering the first real device, reviewed on 2026-10-01 with the API guide (issue #9); kept up to each Prisma release since (section 4, now up to 0.156.16). |
+| **When** | Before registering the first real device, reviewed on 2026-10-01 with the API guide (issue #9); kept up to each Prisma release since (section 4, now up to 0.157.3). |
 | **How** | Answer section 1. The fields in section 2 go in as additions to `prisma.v1`. |
 | **How much** | 5 questions, all answered, and 6 suggestions, accepted as prismarouting #533. None requires `prisma.v2`. |
 
@@ -187,13 +187,13 @@ prisma-web compares it with the release recorded below and follows every entry.
 
 | Fetched to | From prismarouting | sha256 (`prisma-contract.lock`) |
 |---|---|---|
-| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.156.16 | `d6dfe41bb51e95360624e4de12d7eb497005a8e84f348beacd0ddca316fc85fc` |
-| `docs/prisma-api.md` | `docs/api.md` at v0.156.16 | `b29659b1b933db1cc94800e90f5a1fd862bdcd3899e1deefd38c1889ba853eef` |
-| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.156.16 | `2c69f879662b120452052620ed1fa904d7adfaa0f6327b6bc2b3ddb981ed7a2f` |
+| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.157.3 | `d6dfe41bb51e95360624e4de12d7eb497005a8e84f348beacd0ddca316fc85fc` |
+| `docs/prisma-api.md` | `docs/api.md` at v0.157.3 | `b29659b1b933db1cc94800e90f5a1fd862bdcd3899e1deefd38c1889ba853eef` |
+| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.157.3 | `2c69f879662b120452052620ed1fa904d7adfaa0f6327b6bc2b3ddb981ed7a2f` |
 
-0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15); 0.156.8 to 0.156.11 (#101) all three (the proto at 0.156.10 and 0.156.11); 0.156.12 to 0.156.16 (#102) all three (the proto at 0.156.12, 0.156.13, 0.156.14 and 0.156.16).
+0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15); 0.156.8 to 0.156.11 (#101) all three (the proto at 0.156.10 and 0.156.11); 0.156.12 to 0.156.16 (#102) all three (the proto at 0.156.12, 0.156.13, 0.156.14 and 0.156.16); 0.156.17 to 0.157.3 (#107) none.
 
-Read up to 0.156.16 in `clients.md`; handled up to 0.156.16:
+Read up to 0.157.3 in `clients.md` and the release notes; handled up to 0.157.3:
 - 0.149.3 made an unknown `speed_bps` 0; prisma-web still treats 4294967295000 as unknown for
   0.149.2 boxes (#25).
 - 0.149.4: after an upgrade the API can refuse connections for a while on older boxes; the monitor
@@ -842,6 +842,16 @@ Read up to 0.156.16 in `clients.md`; handled up to 0.156.16:
   unreadable with `quality_unreadable`, never as good. ListTunnels is read every 5 s on such a
   box, the prober's window, and every 10 s before it. `commit check`'s warning about a BGP
   session over a measured tunnel with no import policy reaches the review as the box words it.
+- 0.156.17 to 0.157.3 (contract unchanged, the three files byte for byte; followed in #107).
+  0.156.17 and 0.157.1 fix labs only. 0.156.18 gives back 2 GB of hugepages an untuned box held
+  and never used. 0.157.0, a minor, carries SD-WAN (0.156.9 to 0.156.16) on the install medium:
+  through the API a box upgraded to it has nothing new over 0.156.16. 0.157.3 is documentation.
+  0.157.2 (#640) stops the VTY falling back to a shared-memory client that VPP reaped, which
+  could block VPP's main thread and leave the CLI, the API and the counters dead (seen as
+  GetVersion taking 3 to 14 s). A message the dataplane cannot be sent is now refused at once,
+  "the dataplane could not be asked", distinct from "the dataplane does not have it". prisma-web
+  shows that refusal as the box words it, so the operator knows to retry rather than reading it
+  as absent configuration. The mock reports 0.157.3.
 - On 0.151.5 (seen 2026-10-05 on 192.0.2.166, #92) GetSchema states the static route's
   `<next-hop>` as kind `address` with `source: next_hops`, though its help says "an address, an
   interface, blackhole, Null0 or reject" and the box's own configuration holds

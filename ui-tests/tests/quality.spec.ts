@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 
 import { routerId } from "./helpers"
 
-// A tunnel's path quality (Prisma 0.156.16, #105) on the main mock, which reports 0.156.16 and
+// A tunnel's path quality (Prisma 0.156.16, #105) on the main mock, which reports 0.156.16 or newer and
 // measures tun0 by STAMP (good), tun1 by ICMP (no threshold) and tun2 by STAMP over a congested
 // WAN (demoted past its 60 ms).
 
