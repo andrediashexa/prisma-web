@@ -416,6 +416,14 @@ sequenceDiagram
   configuration, from every text it hands over (`mask_text`) and from GetConfig. The mock leases
   addresses from documentation prefixes, follows them in its tunnels, accepts two sessions per
   range, and lists the session interfaces between 0.156.10 and 0.156.14 (`prisma-mock/src/wan.rs`).
+- **A tunnel's path quality (#105):** Prisma 0.156.16. The tunnel form's quality fields are lines
+  under `interface tun<n>`; the rules the VTY and the commit check apply, and how a reading is
+  said, are in `lib/quality.ts`, which the unit tests load. The Tunnels page shows a table of the
+  measured paths and each card's `QualityDetails` (`components/tunnels/tunnels.tsx`), reading
+  ListTunnels every 5 s, the prober's window. The mock (`prisma-mock/src/quality.rs`) keeps the
+  statements, refuses them in the box's words and measures each path against a simulated
+  underlay: 12 to 20 ms, about 90 ms toward one congested WAN, nothing over a tunnel that is
+  down; demoted paths are ranked, the least bad taking local preference 99 and one prepend.
 - **Live CGNAT log (#49):** the back end's only streaming route, `routes/log_watch.rs`, relays
   `WatchLogging` as Server-Sent Events (axum's `Sse`, a keep-alive every 15 s); Caddy passes
   `text/event-stream` through as it comes. `front/src/components/cgnat/live-log.tsx` reads it with

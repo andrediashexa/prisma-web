@@ -996,6 +996,58 @@ def wan_checks(admin, R):
         check(st == 200, "the listen range and its group removed", (chk, b))
 
 
+def quality_checks(admin, R):
+    """A tunnel's path quality (Prisma 0.156.16, #105): the seeded paths as the prober measures them -
+    tun0 good by STAMP, tun1 by ICMP with no one-way figure, tun2 demoted over the congested WAN -
+    the statements as fields, the VTY's and the commit check's refusals, and a second demoted path
+    ranked behind the least bad."""
+    st, live = admin.get(f"{R}/tunnels")
+    by = {t["name"]: t for t in (live or {}).get("tunnels", [])}
+    t0, t1, t2 = by.get("tun0", {}), by.get("tun1", {}), by.get("tun2", {})
+    check(st == 200 and t0.get("quality_probe") == "stamp" and t0.get("quality_state") == "good" and t0.get("quality_destination") == "172.16.255.2"
+          and 0 < t0.get("quality_latency_ms", -1) < 60 and t0.get("quality_out_jitter_ms", -1) >= 0 and t0.get("quality_probes") == 50 and not t0.get("quality_local_preference"),
+          "ListTunnels: a good path by STAMP, to its /30's far end, with each direction's figures", t0)
+    check(t1.get("quality_probe") == "icmp" and t1.get("quality_state") == "good" and t1.get("quality_out_loss_percent") == -1 and t1.get("quality_back_jitter_ms") == -1,
+          "a path by ICMP has no one-way figure; with no threshold it is never demoted", t1)
+    check(t2.get("quality_state") == "demoted" and re.fullmatch(r"latency 9\d\.\d ms over 60 ms", t2.get("quality_reason", "")) and t2.get("quality_local_preference") == 99
+          and t2.get("quality_prepend") == 1, "a path past its threshold is demoted: why, and what it did to its routes", t2)
+    st, t = admin.get(f"{R}/config/typed?areas=tunnels")
+    tc = {x["name"]: x for x in (t or {}).get("tunnels", [])}
+    q0 = tc.get("tun0", {})
+    check((q0.get("quality_probe"), q0.get("quality_loss"), q0.get("quality_latency"), q0.get("quality_jitter"), q0.get("quality_hold"), q0.get("quality_hysteresis")) == ("stamp", 5, 60, 30, 5, -1),
+          "GetConfig: TunnelConfig.quality_*, -1 for a timer not said", q0)
+    st, running = admin.get(f"{R}/config/running")
+    check(" quality probe stamp" in running.get("text", "") and " quality threshold loss 5 latency 60 jitter 30" in running["text"], "the statements in the running configuration", None)
+
+    st, c = admin.post(f"{R}/config/candidates")
+    C = f"{R}/config/candidates/{c['candidate_id']}"
+    try:
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun1"], "lines": ["quality threshold loss 101"]})
+        check(st == 422 and "expected 1-100 (percent)" in json.dumps(b), "a threshold out of range is refused by the VTY", b)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface lan0"], "lines": ["quality probe icmp"]})
+        check(st == 422 and "only a tun<n> tunnel takes quality statements" in json.dumps(b), "only a tunnel takes quality statements", b)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun0"], "lines": ["no quality probe"]})
+        st, b = admin.post(f"{C}/edit", {"path": ["interface tun9"], "lines": ["tunnel mode gre", "tunnel source 203.0.113.10", "tunnel destination 198.51.100.79", "ipv4 address 172.16.9.1/24", "quality probe stamp"]})
+        st2, chk = admin.post(f"{C}/check")
+        text = json.dumps(chk)
+        check(st == 200 and not chk.get("passed") and "interface tun0: quality without a probe" in text and "interface tun9: no address to probe" in text,
+              "quality without a probe, and a probe on a /24 with no destination, are refused", chk)
+    finally:
+        admin.delete(C)
+
+    chk, st, b = commit_lines(admin, R, [(["interface tun1"], ["quality threshold latency 10"])], "e2e: tun1 held to 10 ms", acknowledge_diverge=True)
+    check(chk.get("passed") and st == 200, "a threshold commits", (chk, b))
+    try:
+        st, live = admin.get(f"{R}/tunnels")
+        by = {t["name"]: t for t in (live or {}).get("tunnels", [])}
+        t1, t2 = by.get("tun1", {}), by.get("tun2", {})
+        check(t1.get("quality_state") == "demoted" and (t1.get("quality_local_preference"), t1.get("quality_prepend"), t2.get("quality_local_preference"), t2.get("quality_prepend")) == (99, 1, 98, 2),
+              "two demoted paths: the least bad first (local-preference 99, one prepend), the worse behind it", (t1, t2))
+    finally:
+        chk, st, b = commit_lines(admin, R, [(["interface tun1"], ["no quality threshold"])], "e2e: tun1's threshold removed", acknowledge_diverge=True)
+        check(st == 200, "tun1's threshold removed", b)
+
+
 def openssl_pems():
     """A CA and a certificate it signed, with the certificate's key: made here, thrown away."""
     with tempfile.TemporaryDirectory() as d:
@@ -1634,7 +1686,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.156.14"), "the main mock reports 0.156.14 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.156.16"), "the main mock reports 0.156.16 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -2141,6 +2193,7 @@ def main():
         tunnel_checks(admin, R)
         ipsec_checks(admin, R, router_id)
         wan_checks(admin, R)
+        quality_checks(admin, R)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)
         bfd_checks(admin, R)

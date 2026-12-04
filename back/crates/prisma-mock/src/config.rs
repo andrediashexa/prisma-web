@@ -724,6 +724,10 @@ impl Config {
         if words.first() == Some(&"tunnel") || words.starts_with(&["no", "tunnel"]) {
             return crate::tunnels::edit_line(i, line).map(|_| None).map_err(|m| refuse(m, path, line));
         }
+        // A tunnel's path quality from 0.156.16 (#630).
+        if crate::quality::enabled() && (words.first() == Some(&"quality") || words.starts_with(&["no", "quality"])) {
+            return crate::quality::edit_line(i, line).map(|_| None).map_err(|m| refuse(m, path, line));
+        }
         match words.as_slice() {
             ["description", ..] => i.description = Some(line["description".len()..].trim().to_string()),
             ["no", "description", ..] => i.description = None,

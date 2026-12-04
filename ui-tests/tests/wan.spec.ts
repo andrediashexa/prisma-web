@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { routerId } from "./helpers"
 
 // A branch's WAN and a hub's BGP ranges (Prisma 0.156.13 and 0.156.14, #104) on the main mock, which
-// reports 0.156.14 and seeds wan1 by DHCP (default route distance 200).
+// reports 0.156.14 or newer and seeds wan1 by DHCP (default route distance 200).
 
 const R = () => `/api/routers/${routerId()}`
 const BGP = "router bgp 65000"

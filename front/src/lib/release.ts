@@ -22,6 +22,9 @@ export const LISTEN_FROM: [number, number, number] = [0, 156, 13]
 /** A WAN by DHCP and `tunnel source <interface>` (Prisma 0.156.14, #104). */
 export const DHCP_FROM: [number, number, number] = [0, 156, 14]
 
+/** A tunnel's path quality: `quality ...` and the prober's figures (Prisma 0.156.16, #105). */
+export const QUALITY_FROM: [number, number, number] = [0, 156, 16]
+
 /** `show cgnat ha peer <file>` through GetHaStatus (Prisma 0.152.11, #95). */
 export const HA_PEER_PATH_FROM: [number, number, number] = [0, 152, 11]
 

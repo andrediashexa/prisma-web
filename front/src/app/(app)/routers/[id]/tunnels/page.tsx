@@ -13,7 +13,8 @@ import { useConfigChanges } from "@/hooks/use-config-changes"
 import { useFleetStatus, useRouterAccess, useRouterRole } from "@/hooks/use-routers"
 import { ApiError, errorMessage, fetcher } from "@/lib/api"
 import { boxAllows, type Grammar } from "@/lib/config-model"
-import { DHCP_FROM, IPSEC_FROM, releaseAtLeast } from "@/lib/release"
+import { WINDOW_SECONDS } from "@/lib/quality"
+import { DHCP_FROM, IPSEC_FROM, QUALITY_FROM, releaseAtLeast } from "@/lib/release"
 import type { PkiItem, TunnelState } from "@/lib/tunnel-config"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi } from "@/lib/types"
@@ -21,13 +22,16 @@ import { roleAtLeast, routerApi } from "@/lib/types"
 /**
  * Tunnels (Prisma 0.156.10, #626; WireGuard 0.156.11, #627; prisma-web #101): each `interface
  * tun<n>` as configured and as the dataplane has it, staged and reviewed like every change; IPsec
- * and its certificate store from 0.156.12 (#628, prisma-web #102).
+ * and its certificate store from 0.156.12 (#628, prisma-web #102); each path's measured quality from
+ * 0.156.16 (#630, prisma-web #105), read once per prober window.
  */
 export default function TunnelsPage() {
   const { id } = useParams<{ id: string }>()
-  const live = useSWR<{ tunnels: TunnelState[] }>(routerApi(id, "/tunnels"), fetcher, { refreshInterval: 10_000, shouldRetryOnError: false })
-  const typed = useTypedConfig(id, ["tunnels", "interfaces"])
   const release = useFleetStatus().data?.find((r) => r.id === id)?.version?.release
+  const quality = releaseAtLeast(release, QUALITY_FROM)
+  // The prober's figures are those of its last 5 s: reading them faster shows nothing new.
+  const live = useSWR<{ tunnels: TunnelState[] }>(routerApi(id, "/tunnels"), fetcher, { refreshInterval: quality ? WINDOW_SECONDS * 1000 : 10_000, shouldRetryOnError: false })
+  const typed = useTypedConfig(id, ["tunnels", "interfaces"])
   const ipsec = releaseAtLeast(release, IPSEC_FROM)
   const pki = useSWR<{ items: PkiItem[] }>(ipsec ? routerApi(id, "/ipsec/pki") : null, fetcher, { shouldRetryOnError: false })
   const cc = useConfigChanges(id)
@@ -70,6 +74,7 @@ export default function TunnelsPage() {
           ipsec={ipsec}
           store={pki.data?.items}
           follow={releaseAtLeast(release, DHCP_FROM)}
+          quality={quality}
         />
       ) : (
         <Skeleton className="h-64 w-full rounded-xl" />

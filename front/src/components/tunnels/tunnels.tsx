@@ -15,6 +15,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { ConfigChange } from "@/hooks/use-config-changes"
 import { formatBytes, formatNumber } from "@/lib/format"
 import {
+  demotionText,
+  figure,
+  HOLD_DEFAULT,
+  HYSTERESIS_DEFAULT,
+  NEVER_DEMOTED,
+  PROBE_HINT,
+  PROBE_LABEL,
+  probeDestination,
+  qualityState,
+  thresholdsText,
+  type Probe,
+  type QualityState,
+} from "@/lib/quality"
+import {
   DEFAULT_ESP,
   DEFAULT_IKE,
   formatAge,
@@ -213,6 +227,127 @@ function TunnelCard({
           </section>
         )}
         {ipsec && <IpsecDetails t={t} live={live} />}
+        {(t.quality_probe || live?.quality_probe) && <QualityDetails t={t} live={live} />}
+      </CardContent>
+    </Card>
+  )
+}
+
+function QualityBadge({ s }: { s: QualityState }) {
+  const st = qualityState(s)
+  const variant = st === "good" ? "default" : st === "demoted" ? "destructive" : "secondary"
+  return (
+    <Badge variant={variant} data-quality-state={st}>
+      {st === "demoted" ? "DEMOTED" : st}
+    </Badge>
+  )
+}
+
+/** A measured path (#105): how it is probed, its thresholds, the prober's figures and, demoted, why and what it did. */
+function QualityDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
+  const probe = live?.quality_probe || t.quality_probe || ""
+  const stamp = probe === "stamp"
+  const st = live?.quality_probe ? qualityState(live) : null
+  const demotion = live ? demotionText(live) : null
+  return (
+    <section className="space-y-3 rounded-md border p-3" data-quality={t.name}>
+      <h3 className="flex items-center gap-2 text-sm font-medium">
+        Path quality {live?.quality_probe ? <QualityBadge s={live} /> : <Badge variant="secondary">not measured yet</Badge>}
+        {live?.quality_since_seconds !== undefined && live.quality_since_seconds >= 0 && st !== "unreadable" && (
+          <span className="text-muted-foreground text-xs font-normal">for {formatSpan(live.quality_since_seconds)}</span>
+        )}
+      </h3>
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Item label="Probe">
+          <span data-quality-probe={probe}>
+            {PROBE_LABEL[probe] ?? probe} to <span className="font-mono">{live?.quality_destination || t.quality_destination || "the far end"}</span>
+          </span>
+          <span className="text-muted-foreground block text-xs">{PROBE_HINT[probe]}</span>
+        </Item>
+        <Item label="Thresholds">{thresholdsText(t)}</Item>
+        {st === "unreadable" ? (
+          <Item label="Measured">
+            <span className="text-amber-600 dark:text-amber-400" data-quality-unreadable>
+              the prober cannot be read{live?.quality_unreadable ? `: ${live.quality_unreadable}` : ""}
+            </span>
+          </Item>
+        ) : (
+          live?.quality_probe && (
+            <>
+              <Item label="Measured, last 5 s">
+                <span data-quality-figures>
+                  loss {figure(live.quality_loss_percent, "%")}, latency {figure(live.quality_latency_ms, " ms")}, jitter {figure(live.quality_jitter_ms, " ms")}
+                </span>
+                <span className="text-muted-foreground block text-xs">{live.quality_probes ?? 0} probes</span>
+              </Item>
+              <Item label="Each way">
+                {stamp ? (
+                  <span data-quality-each-way>
+                    out: loss {figure(live.quality_out_loss_percent, "%")}, jitter {figure(live.quality_out_jitter_ms, " ms")}; back: loss{" "}
+                    {figure(live.quality_back_loss_percent, "%")}, jitter {figure(live.quality_back_jitter_ms, " ms")}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground" data-quality-each-way="none">
+                    no one-way figure: ICMP gives the round trip only
+                  </span>
+                )}
+              </Item>
+            </>
+          )
+        )}
+      </dl>
+      {demotion && live && (
+        <div className="space-y-1 rounded-md border border-red-500/40 p-2 text-sm" data-quality-demoted>
+          <p>
+            Demoted: <span data-quality-reason>{live.quality_reason || "past a threshold"}</span>
+          </p>
+          <p className="text-muted-foreground text-xs" data-quality-routes>
+            Routes learned over it: {demotion.learned}. Announced over it: {demotion.announced}. The traffic takes a better path; with every path bad it stays on the
+            best of them.
+          </p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Every measured path at a glance, as `show quality` lists them (#105). */
+function QualityTable({ live }: { live: TunnelState[] }) {
+  const paths = live.filter((l) => l.quality_probe)
+  if (!paths.length) return null
+  return (
+    <Card data-quality-table>
+      <CardHeader>
+        <CardTitle>Path quality</CardTitle>
+        <CardDescription>Each measured tunnel over the last 5 s of probes; a demoted path still carries traffic when nothing better is up.</CardDescription>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-muted-foreground text-left text-xs">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Tunnel</th>
+              <th className="py-1 pr-3 font-normal">By</th>
+              <th className="py-1 pr-3 text-right font-normal">Loss</th>
+              <th className="py-1 pr-3 text-right font-normal">Latency</th>
+              <th className="py-1 pr-3 text-right font-normal">Jitter</th>
+              <th className="py-1 font-normal">State</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paths.map((l) => (
+              <tr key={l.name} className="border-t" data-quality-row={l.name}>
+                <td className="py-1 pr-3 font-mono">{l.name}</td>
+                <td className="py-1 pr-3">{PROBE_LABEL[l.quality_probe ?? ""] ?? l.quality_probe}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{figure(l.quality_loss_percent, "%")}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{figure(l.quality_latency_ms, " ms")}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{figure(l.quality_jitter_ms, " ms")}</td>
+                <td className="py-1">
+                  <QualityBadge s={l} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </CardContent>
     </Card>
   )
@@ -351,6 +486,7 @@ export function TunnelsSection({
   ipsec = false,
   store,
   follow = false,
+  quality = false,
 }: {
   tunnels: TypedTunnel[]
   interfaces: TypedInterface[]
@@ -363,6 +499,8 @@ export function TunnelsSection({
   store?: PkiItem[]
   /** A source may follow an interface's address (0.156.14, #104). */
   follow?: boolean
+  /** The path's quality is measured (0.156.16, #105). */
+  quality?: boolean
 }) {
   const [editing, setEditing] = useState<{ name: string; isNew: boolean } | null>(null)
   const iface = (n: string) => interfaces.find((i) => i.name === n)
@@ -413,6 +551,7 @@ export function TunnelsSection({
           </CardContent>
         )}
       </Card>
+      <QualityTable live={live} />
       {tunnels.map((t) => (
         <TunnelCard
           key={t.name}
@@ -435,6 +574,7 @@ export function TunnelsSection({
         ipsec={ipsec}
         store={store}
         candidates={follow ? sourceCandidates(interfaces) : undefined}
+        quality={quality}
       />
     </>
   )
@@ -497,6 +637,7 @@ function TunnelDialog({
   ipsec,
   store,
   candidates,
+  quality,
 }: {
   open: boolean
   isNew: boolean
@@ -509,6 +650,8 @@ function TunnelDialog({
   store?: PkiItem[]
   /** The interfaces a source may follow; absent on a box before 0.156.14. */
   candidates?: SourceCandidate[]
+  /** The box measures a path's quality (0.156.16). */
+  quality: boolean
 }) {
   const [f, setF] = useState<TunnelForm>(before ?? tunnelForm(name))
   const [shown, setShown] = useState(false)
@@ -649,6 +792,7 @@ function TunnelDialog({
           <SwitchField label="Protect with IPsec (GRE over IPsec)" checked={f.protection} onChange={(protection) => set({ protection })} />
         )}
         {protectedNow && <IpsecFields f={f} e={e} set={set} store={store} />}
+        {(quality || !!before?.qProbe) && <QualityFormFields f={f} e={e} set={set} />}
         <SwitchField label="Shut down" checked={f.shutdown} onChange={(shutdown) => set({ shutdown })} />
         <DialogFooter className="items-center">
           {problem && (
@@ -771,6 +915,52 @@ function IpsecFields({ f, e, set, store }: { f: TunnelForm; e: Record<string, st
         {f.mode === "ipsec" && text("localSelectors", "Local selectors", "everything", "only for a policy-based peer")}
         {f.mode === "ipsec" && text("remoteSelectors", "Remote selectors", "everything", "only for a policy-based peer")}
       </div>
+    </section>
+  )
+}
+
+/** The path's quality (#105): how it is probed, the thresholds past which it is demoted, and the timers. */
+function QualityFormFields({ f, e, set }: { f: TunnelForm; e: Record<string, string>; set: (p: Partial<TunnelForm>) => void }) {
+  const text = (k: keyof TunnelForm, label: string, placeholder?: string, hint?: string) => (
+    <TextField label={label} value={String(f[k])} onChange={(v) => set({ [k]: v })} error={e[k] ?? null} placeholder={placeholder} hint={hint} />
+  )
+  const addresses = f.addresses.split(/[\s,]+/).filter(Boolean)
+  const to = probeDestination(f, addresses)
+  const thresholds = [f.qLoss, f.qLatency, f.qJitter].some((v) => v.trim())
+  return (
+    <section className="space-y-3 rounded-md border p-3" data-quality-fields>
+      <h3 className="text-sm font-medium">Path quality</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid gap-1">
+          <Label className="text-xs">Probe</Label>
+          <Select value={f.qProbe || "none"} onValueChange={(v) => set({ qProbe: (v === "none" ? "" : v) as Probe })}>
+            <SelectTrigger className="h-8 w-full" aria-label="Probe">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">not measured</SelectItem>
+              <SelectItem value="stamp">STAMP: a Prisma at the far end</SelectItem>
+              <SelectItem value="icmp">ICMP: anybody else</SelectItem>
+            </SelectContent>
+          </Select>
+          <span className="text-muted-foreground text-xs">{f.qProbe ? PROBE_HINT[f.qProbe] : "removing the probe removes every quality statement"}</span>
+        </div>
+        {f.qProbe && (
+          <>
+            {text("qDestination", "Probe destination", to || "the far end", to && !f.qDestination.trim() ? `empty: the far end, ${to}` : "empty: the far end of a /30 or /31")}
+            {text("qLoss", "Loss threshold (%)", "none", "1 to 100")}
+            {text("qLatency", "Latency threshold (ms)", "none", "the mean round trip, 1 to 60000")}
+            {text("qJitter", "Jitter threshold (ms)", "none", "1 to 60000")}
+            {text("qHold", "Hold (s)", String(HOLD_DEFAULT), "how long past a threshold, or back under it, before the path moves")}
+            {text("qHysteresis", "Hysteresis (%)", String(HYSTERESIS_DEFAULT), "how far under each threshold to come back")}
+          </>
+        )}
+      </div>
+      {f.qProbe && !thresholds && (
+        <p className="text-muted-foreground text-xs" data-quality-never-demoted>
+          With {NEVER_DEMOTED.replace("no threshold: ", "no threshold the path is ")}: useful to look before choosing the numbers.
+        </p>
+      )}
     </section>
   )
 }
