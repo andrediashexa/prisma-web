@@ -23,6 +23,10 @@ pub struct Config {
     /// Accepts `http://` (gRPC without TLS) routers. A real Prisma speaks mTLS
     /// only; plaintext is for the simulated Prismas (#35).
     pub allow_plaintext: bool,
+    /// The directory shared with the updater (#103); absent when no updater runs.
+    pub updater_spool: std::path::PathBuf,
+    /// GitHub's API, where the releases are read anonymously.
+    pub github_api: String,
 }
 
 impl Config {
@@ -40,6 +44,8 @@ impl Config {
             login_max_failures: parse("LOGIN_MAX_FAILURES", "10")?,
             login_window: Duration::from_secs(parse::<u64>("LOGIN_WINDOW_MINUTES", "15")? * 60),
             allow_plaintext: parse("PRISMA_ALLOW_PLAINTEXT", "false")?,
+            updater_spool: var("UPDATER_SPOOL").unwrap_or_else(|| "/run/prisma-web-updater".into()).into(),
+            github_api: var("GITHUB_API_URL").unwrap_or_else(|| "https://api.github.com".into()),
         };
         if cfg.session_ttl.is_zero() {
             bail!("SESSION_TTL_HOURS must be greater than zero");

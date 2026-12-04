@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 prisma-proto.workspace = true
+prisma-web-updater = { path = "../updater" }
+reqwest.workspace = true
 anyhow.workspace = true
 argon2 = { version = "0.5", features = ["std"] }
 axum.workspace = true

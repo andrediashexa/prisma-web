@@ -1,4 +1,5 @@
-# Builds and tests every push and pull request (#91).
+# Builds and tests every push and pull request (#91); for a release tag, also builds, pushes and
+# signs the release images (#103).
 #
 # Hardened after #86: read-only token, actions pinned to a commit SHA, no
 # pull_request_target, no credentials left in the checkout. The Prisma contract
@@ -10,6 +11,7 @@ name: CI
 on:
   push:
     branches: [master, "issue/**"]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
   pull_request:
 
 permissions:
@@ -82,3 +84,44 @@ jobs:
       - name: check-docs
         if: steps.contract.outputs.ok == 'true'
         run: python3 scripts/check-docs.py
+
+  images:
+    name: Release images (build, push to GHCR, sign)
+    # A pushed release tag only: never a branch or a pull request (#103). The only job that may
+    # write packages or ask for an OIDC token, which cosign signs with, keyless.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: [front, back]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Fetch the Prisma contract
+        env:
+          PRISMAROUTING_SSH_KEY: ${{ secrets.PRISMAROUTING_SSH_KEY }}
+        run: scripts/fetch-contract.sh
+      - name: Install cosign
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/cosign" https://github.com/sigstore/cosign/releases/download/v2.6.6/cosign-linux-amd64
+          echo "5fa3aa8eb78b8bdb29f129ee080a7581b411fa2240e270174f8b0ce18ef78905  $RUNNER_TEMP/cosign" | sha256sum -c -
+          chmod 0755 "$RUNNER_TEMP/cosign"
+      - name: Build, push and sign
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: COSIGN="$RUNNER_TEMP/cosign" scripts/release-images.sh
+      - name: The digests, for the release
+        run: |
+          echo '### Release images' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat images.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images
+          path: images.json

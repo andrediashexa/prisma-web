@@ -31,6 +31,8 @@ pub struct AppState {
     pub candidates: Arc<Candidates>,
     pub cfg: Arc<Config>,
     pub limiter: Arc<LoginLimiter>,
+    /// The newer releases as GitHub listed them last (#103).
+    pub releases: Arc<routes::system_update::ReleaseCache>,
 }
 
 #[tokio::main]
@@ -61,6 +63,7 @@ async fn main() -> anyhow::Result<()> {
     let routers = Arc::new(Registry::new(db.clone(), cfg.tls_dir.clone(), cfg.allow_plaintext));
     tokio::spawn(auth::purge_expired_sessions(db.clone()));
     tokio::spawn(routers.clone().monitor());
+    tokio::spawn(routes::system_update::audit_outcomes(db.clone(), cfg.updater_spool.clone()));
 
     let state = AppState {
         db,
@@ -68,6 +71,7 @@ async fn main() -> anyhow::Result<()> {
         candidates: Arc::new(Candidates::default()),
         limiter: Arc::new(LoginLimiter::new(cfg.login_max_failures, cfg.login_window)),
         cfg: cfg.clone(),
+        releases: Arc::default(),
     };
 
     let app = routes::router(state);

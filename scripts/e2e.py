@@ -1485,6 +1485,67 @@ def access_checks(admin, args):
             admin.delete(f"/routers/{rid}")
 
 
+def self_update_checks(admin, args, password):
+    """prisma-web's own update (#103) on the test stack: the version to everyone, the releases, an
+    update only for a global administrator with the password again and a newer version typed twice,
+    one at a time, its phases streamed (from where a reconnect left off), and every request and
+    outcome in the audit log. The version asked for (99.0.0) does not exist: the updater refuses it
+    before touching anything."""
+    st, v = admin.get("/system/version")
+    st2, h = admin.get("/health")
+    check(st == 200 and v["version"] == h["version"], "GET /system/version: the installed version", v)
+    st, r = admin.get("/system/releases")
+    check(st == 200 and r["installed"] == v["version"] and isinstance(r["reachable"], bool)
+          and (r["reachable"] or r.get("error")) and all(x["tag"] != v["version"] for x in r["releases"]),
+          "GET /system/releases: the newer releases, or why GitHub cannot be reached (never 'up to date' then)", r)
+    wait_for(lambda: (lambda b: (b[1] and b[1].get("updater"), b[1]))(admin.get("/system/update")), "the updater is running (its heartbeat is fresh)")
+
+    sfx = uuid.uuid4().hex[:6]
+    name, pw = f"e2e-upd-{sfx}", uuid.uuid4().hex
+    st, u = admin.post("/users", {"username": name, "password": pw, "role": "operator"})
+    check(st == 201, "an operator for the update checks", u)
+    try:
+        o = Client(args.base)
+        o.post("/auth/login", {"username": name, "password": pw})
+        st, b = o.get("/system/version")
+        check(st == 200 and b["version"] == v["version"], "an operator sees the installed version", b)
+        st, b = o.post("/system/update", {"version": "99.0.0", "confirm": "99.0.0", "password": pw})
+        check(st == 403, "an operator cannot start an update", b)
+    finally:
+        admin.delete(f"/users/{u['id']}")
+    st, b = admin.post("/system/update", {"version": "99.0.0", "confirm": "99.0.0", "password": "not-the-password"})
+    check(st == 422 and "wrong password" in errmsg(b), "the administrator's password is asked again", b)
+    st, b = admin.post("/system/update", {"version": "99.0.0", "confirm": "99.0", "password": password})
+    check(st == 422 and "type the version (99.0.0) to confirm" in errmsg(b), "the version is typed again", b)
+    st, b = admin.post("/system/update", {"version": "0.1.0", "confirm": "0.1.0", "password": password})
+    check(st == 422 and "only goes forward" in errmsg(b), "a downgrade is refused", b)
+
+    st, b = admin.post("/system/update", {"version": "99.0.0", "confirm": "99.0.0", "password": password})
+    check(st == 202 and b.get("id"), "a newer version is handed to the updater (202)", b)
+    uid = b["id"]
+    st, b2 = admin.post("/system/update", {"version": "99.0.0", "confirm": "99.0.0", "password": password})
+    check(st == 409, "one update at a time: a second request while one runs is refused (409)", b2)
+    st, events = sse(admin, f"/system/update/{uid}")
+    phases = [json.loads(d)["phase"] for _, d in events] if st == 200 else events
+    check(st == 200 and phases[:2] == ["requested", "verifying"] and phases[-1] == "refused"
+          and "release 99.0.0 does not exist" in json.loads(events[-1][1])["message"],
+          "the phases stream until the updater refuses a release that does not exist", phases)
+    req = urllib.request.Request(admin.base + f"/api/system/update/{uid}", headers={"Last-Event-ID": "1"})
+    with admin.opener.open(req, timeout=30) as r:
+        ids = [l.decode().split(":", 1)[1].strip() for l in r if l.startswith(b"id:")]
+    check(ids == [str(i) for i in range(2, len(phases))], "a reconnect gets the phases after the last it had (Last-Event-ID)", ids)
+    st, cur = admin.get("/system/update")
+    check(st == 200 and cur["last"]["id"] == uid and not cur["busy"], "the last update is kept, and the updater is free again", cur)
+
+    def audited():
+        st, log = admin.get("/audit?action=system.update&limit=20")
+        outcomes = [(e["details"].get("outcome"), e["success"]) for e in log["items"] if e["details"].get("version") in ("99.0.0", "0.1.0")]
+        want = {("refused", False), ("requested", True)}
+        ok = want <= set(outcomes) and any(e["details"].get("id") == uid and e["details"].get("outcome") == "refused" for e in log["items"])
+        return ok, outcomes
+    wait_for(audited, "the audit log records each request, refused ones included, and the updater's outcome")
+
+
 def read_only_checks(admin, args):
     """A certificate the box maps to a read-only login (#28): shown, and refused by the back itself."""
     st, r = admin.post("/routers", {"name": f"e2e-ro-{uuid.uuid4().hex[:6]}", "api_url": args.tls_mock, "tls_profile": "dev/readonly", "tls_server_name": args.server_name})
@@ -2155,6 +2216,7 @@ def main():
 
     tls_checks(admin, args)
     access_checks(admin, args)
+    self_update_checks(admin, args, password)
 
     suffix = uuid.uuid4().hex[:6]
     router_id = op_id = None

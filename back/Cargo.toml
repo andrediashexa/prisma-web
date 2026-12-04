@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/prisma-proto", "crates/server", "crates/prisma-mock"]
+members = ["crates/prisma-proto", "crates/server", "crates/prisma-mock", "crates/updater"]
 
 [workspace.package]
 edition = "2021"
-version = "0.55.0"
+version = "0.56.0"
 license = "UNLICENSED"
 publish = false
 

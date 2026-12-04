@@ -28,6 +28,9 @@ pub enum AppError {
     /// The box's account for this router cannot change anything (#28).
     #[error("{0}")]
     ReadOnly(String),
+    /// A service prisma-web relies on is not there (the updater, #103).
+    #[error("{0}")]
+    Unavailable(String),
     #[error("too many attempts; try again in {0} minute(s)")]
     TooManyAttempts(u64),
     #[error("{0}")]
@@ -56,6 +59,7 @@ impl AppError {
             Self::Expired(_) => (StatusCode::GONE, "candidate_expired"),
             Self::Stale(_) => (StatusCode::CONFLICT, "candidate_stale"),
             Self::TooManyAttempts(_) => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
+            Self::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
             // VTY refusals go back to the user with the VTY's own report.
             Self::Prisma(s) => match s.code() {
                 Code::InvalidArgument => (StatusCode::UNPROCESSABLE_ENTITY, "router_rejected"),

@@ -9,6 +9,7 @@ mod pppoe;
 mod route_table;
 mod screens;
 mod system;
+pub mod system_update;
 pub mod routers;
 mod users;
 
@@ -32,6 +33,12 @@ pub fn router(state: AppState) -> Router {
         .route("/users/{id}/access", get(users::access))
         .route("/users/{id}/access/{router_id}", put(users::set_access))
         .route("/audit", get(audit::list))
+        // prisma-web's own update (#103), through the updater.
+        .route("/system/version", get(system_update::version))
+        .route("/system/releases", get(system_update::releases))
+        .route("/system/update", get(system_update::current).post(system_update::start))
+        .route("/system/update/{id}", get(system_update::stream))
+        .route("/system/update/{id}/status", get(system_update::status))
         .route("/dashboard", get(dashboard::get).put(dashboard::put).delete(dashboard::reset))
         .route("/routers", get(routers::list).post(routers::create))
         .route("/routers/status", get(routers::status))

@@ -220,9 +220,17 @@ Every merge into `master` is a release, and a release MUST produce:
    **pre-release**; a minor MUST NOT be. Release notes MUST NOT be generated
    from the commit list: commits describe the work, and a reader needs what
    changed for them.
+5. **Signed images** (#103). Pushing the tag runs CI's `images` job, which
+   builds `back`, `front` and `updater`, pushes them to
+   `ghcr.io/andrediashexa/prisma-web-<component>:X.Y.Z` and signs each digest
+   with cosign, keyless, by the workflow's identity. The release MUST be
+   published only after that job succeeded, and MUST carry its `images.json`
+   (the job's artifact) as an asset: the updater refuses a release without
+   it. A release is not done until its images are pushed, signed and listed.
 
 Before pushing a release, `.github/workflows` MUST be checked: it MUST hold only `ci.yml` (#91) and
-workflows an issue added. A workflow nobody here added (#86: one that sent the repository's secrets
+workflows an issue added. `ci.yml`'s only job with more than `contents: read` is `images` (#103):
+`packages: write` and `id-token: write`, for a pushed tag only. A workflow nobody here added (#86: one that sent the repository's secrets
 out) MUST be disabled through the API and removed in an issue of its own before anything else is
 pushed. A workflow MUST keep `permissions: contents: read` unless an issue says why, MUST pin every
 action to a commit SHA, and MUST NOT use `pull_request_target`; a secret MUST NOT reach a job a
@@ -233,7 +241,8 @@ flowchart LR
     A["work done on<br/>its branch"] --> B["merge into master<br/>--no-ff"]
     B --> C["bump VERSION<br/>CHANGELOG entry"]
     C --> D["annotated tag X.Y.Z<br/>message = release note"]
-    D --> E["release 'X.Y.Z - name'<br/>patch = pre-release<br/>note + artifact + sha256"]
+    D --> I["CI images job<br/>push + cosign sign"]
+    I --> E["release 'X.Y.Z - name'<br/>patch = pre-release<br/>note + artifact + sha256<br/>+ images.json"]
     E --> F["close the issue<br/>criteria ticked, evidence"]
 ```
 

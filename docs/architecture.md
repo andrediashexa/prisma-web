@@ -416,6 +416,20 @@ sequenceDiagram
   configuration, from every text it hands over (`mask_text`) and from GetConfig. The mock leases
   addresses from documentation prefixes, follows them in its tunnels, accepts two sessions per
   range, and lists the session interfaces between 0.156.10 and 0.156.14 (`prisma-mock/src/wan.rs`).
+- **prisma-web's own update (#103):** the `updater` service (`back/crates/updater`) is the only
+  container with the Docker socket; it has no port, and its networks reach the database, `back`'s
+  `/api/health` and the internet. The back end never touches Docker: `routes/system_update.rs`
+  checks a global administrator, the password and a newer version, then drops a request naming
+  only that version in a spool volume the two share (`spool.rs`: requests, status, a heartbeat,
+  audited markers). The updater checks the GitHub release, its `images.json` and each image's
+  cosign signature (this repository's `ci.yml`, the tag), takes a `pg_dump` (three kept), pulls by
+  digest, writes `/var/lib/prisma-web-updater/version.env` and recreates `back` and `front`, waits
+  180 s for `/api/health` to answer the new version, and otherwise restores the backup and the
+  previous version; it replaces itself last, from a short-lived container. Each phase is a status
+  file the back end streams as SSE (from `Last-Event-ID` after a restart); each request and outcome
+  is `system.update` in the audit log. The procedure is written against a `Host` trait, so its
+  tests run it on a fake Docker and GitHub. CI's `images` job builds, pushes and signs the images
+  of a tag. Deploying and the manual steps: `docs/deploy.md`.
 - **A tunnel's path quality (#105):** Prisma 0.156.16. The tunnel form's quality fields are lines
   under `interface tun<n>`; the rules the VTY and the commit check apply, and how a reading is
   said, are in `lib/quality.ts`, which the unit tests load. The Tunnels page shows a table of the
