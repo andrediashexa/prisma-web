@@ -4,7 +4,9 @@
 keeps a gRPC channel, a telemetry stream and the cached status. To the front it serves a REST API.
 Changes follow the VTY model (candidate, diff, check, commit confirmed), and each candidate belongs
 to the web user who opened it. The chart history is built in the back, in memory, from the
-telemetry counters, and filled from the box's own history on every connection.
+telemetry counters, and filled from the box's own history on every connection. A separate
+`updater`, the only service with the Docker socket, updates prisma-web itself to a signed release
+when a global administrator asks (#103).
 
 The key words MUST, MUST NOT, SHOULD and MAY follow [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
@@ -13,24 +15,26 @@ The key words MUST, MUST NOT, SHOULD and MAY follow [RFC 2119](https://www.rfc-e
 | **What** | How the back talks to the Prismas and why each piece is the way it is. |
 | **Why** | Whoever changes the integration needs to know what was decided and what was discarded. |
 | **Who** | Whoever develops prisma-web or the management side of the Prisma. |
-| **Where** | `back/crates/server` (bridge), `back/crates/prisma-proto` (generated code) and `back/crates/prisma-mock`. |
+| **Where** | `back/crates/server` (bridge), `back/crates/prisma-proto` (generated code), `back/crates/prisma-mock` and `back/crates/updater` (the self-update, #103). |
 | **When** | Since version 0.3.0 (issue #3). |
 | **How** | Sections below. |
 | **How much** | Per router: one HTTP/2 channel, one telemetry stream every 5 s and 24 h of history in memory. |
 
 ## Contract
 
-The contract is `back/proto/prisma/v1/prisma.proto`, a copy of the Prisma's proto, and the official
-API guide is `docs/prisma-api.md`. Both are copied without changes and are already in English, so
-they need no language exception in CONTRIBUTING. The copy of 2026-10-01 is the Prisma's newest
-version, which only changes a comment relative to the previous one: the generated code is identical,
-compared byte by byte (issue #9). The `prisma-proto` crate generates the types, clients and servers
-with `tonic` and `prost`. The `.proto` is compiled by **protox** (pure Rust), so the build does not
-depend on `protoc` in the image.
+The contract is the Prisma's proto and its API guide, in the repository
+`andrediashexa/prismarouting`. It is **not committed here** (#91): `scripts/fetch-contract.sh` fetches
+the release named in `prisma-contract.lock` (today `v0.156.16`) into git-ignored paths
+(`back/proto/prisma/v1/prisma.proto`, `docs/prisma-api.md`, `docs/prisma-api-coverage.md`), checks
+each file against the sha256 the lock lists, and generates the structured editor's grammar from the
+coverage map. The files are the Prisma's, unchanged and already in English, so they need no
+language exception in CONTRIBUTING. The `prisma-proto` crate generates the types, clients and
+servers with `tonic` and `prost`. The `.proto` is compiled by **protox** (pure Rust), so the build
+does not depend on `protoc` in the image.
 
 | Decision | Rejected | Why |
 |---|---|---|
-| Copy the proto into `back/proto` | Submodule of the Prisma repository | The build stays reproducible without access to another repository. The proto's compatibility rules (add only) make the lag safe. |
+| Fetch the contract pinned by release and sha256 | A copy committed in `back/proto` (until #91); a submodule of the Prisma repository | The repository went public (#91) and the contract is the Prisma's to publish. The lock keeps the build reproducible: a file that does not match its sha256 stops it. CI fetches with a read-only deploy key, or anonymously while prismarouting is public. |
 | `serde::Serialize` generated on the proto types | Hand-written DTOs | The JSON the front receives is the contract itself, with no third description to maintain. |
 | REST API between front and back | gRPC-web directly from the browser | Authentication, roles, candidate ownership and auditing MUST stay in one place, and the browser MUST NOT reach the Prismas. |
 
@@ -70,8 +74,11 @@ certificate's CN like the box, and its roles from `MOCK_ACCOUNTS`.
 
 ## Builds
 
-The Rust images cache their compiled artifacts per compose project (`CACHE_ID`, set from
-`COMPOSE_PROJECT_NAME`), and the mock image is named after the project. Two checkouts building at
+A release runs the signed images CI pushed for its tag (`ghcr.io/andrediashexa/prisma-web-*`,
+#103, `docs/deploy.md`). Built on the host, the images are tagged `local-<compose project>`, so a
+test stack's build never replaces the running stack's image. The Rust images cache their compiled
+artifacts per compose project (`CACHE_ID`, set from `COMPOSE_PROJECT_NAME`), and the mock image is
+named after the project. Two checkouts building at
 once (a test stack and the running one) otherwise shared one cargo target directory, and cargo's
 file-time fingerprints then reused one branch's build-script output for another's sources (#44).
 

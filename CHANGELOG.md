@@ -16,6 +16,12 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.56.1 - Documentation brought up to date — 2026-12-04
+
+### Changed
+- The README says what prisma-web covers at 0.56.0: tunnels and their path quality, a WAN by DHCP, BGP listen ranges, the BNG, the System page and the self-update, with the updater among the containers and the footprint measured again (#106).
+- `docs/architecture.md` describes the Prisma contract as fetched and pinned by `prisma-contract.lock` (since #91), no longer as a copy in the tree, and names the updater among the pieces; `.env.example` names the updater's settings (#106).
+
 ## 0.56.0 - Self-update — 2026-12-04
 
 ### Added
