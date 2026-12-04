@@ -1,9 +1,10 @@
 # prisma-web
 
 **TL;DR:** a web interface to manage **several Prisma routers** at once. It talks to each one
-through the official gRPC contract (`prisma.v1`) and changes the configuration through the VTY's own
-model: candidate, diff, `commit check` and `commit confirmed`. It also shows dashboards and charts
-from the telemetry, logs who changed what, and runs entirely in Docker, with IPv4 and IPv6. The
+through the official gRPC contract (`prisma.v1`, followed up to Prisma 0.156.16) and changes the
+configuration through the VTY's own model: candidate, diff, `commit check` and `commit confirmed`.
+It shows dashboards and charts from the telemetry, logs who changed what, runs entirely in Docker
+with IPv4 and IPv6, and updates itself from its own web interface with signed release images. The
 connection to a real Prisma uses mTLS, with the certificates read from a host directory mounted
 read-only.
 
@@ -11,13 +12,13 @@ The key words MUST, MUST NOT, SHOULD and MAY follow [RFC 2119](https://www.rfc-e
 
 | 5W2H | |
 |---|---|
-| **What** | Every configuration area editable through forms (**Settings**), with a dedicated form for ports and bundles (addresses validated, dual stack); dashboard (with memory, per-worker dataplane load and link utilization), configuration, CGNAT (with forms for its settings, pools and log collectors), routing (forms for BGP, OSPF, OSPF6 and static routes, a paged, filterable route table and a RIB/FIB summary), the CGNAT log export, routing policies (with per-term counters and a policy test) and console for each Prisma; a per-user widget homepage; local accounts and a change log. |
+| **What** | For each Prisma: a dashboard (memory, per-worker dataplane load, link utilization, CPU history); interfaces and bundles with forms (dual stack, a WAN by DHCP and its lease, TCP MSS); tunnels (GRE, IPIP, WireGuard, IPsec with its certificate store) with each path's measured quality; the configuration editor and every area as forms; CGNAT (settings, pools, log collectors, its screens); the BNG (PPPoE sessions, their trail, its status and configuration); routing (BGP with listen ranges, OSPF, OSPF6, IS-IS, BFD, VRRP, static routes, a filterable route table, RIB/FIB summary); routing policies with counters and a policy test; the box's events and log; the System page (reboot, dataplane restart, upgrade); a console. Across them: a per-user widget homepage, local accounts with per-router access, a change log, and the self-update. |
 | **Why** | Touching a production router through the web is only acceptable if every change is reviewed first, can undo itself, and is recorded with its author and diff. |
 | **Who** | Administrators (users and router registration), operators (changes and console) and read-only users. |
 | **Where** | A host with Docker that can reach the gRPC port of each Prisma. |
 | **When** | Version in [`VERSION`](VERSION); history in [`CHANGELOG.md`](CHANGELOG.md). |
-| **How** | Six containers (below). Details in [`docs/architecture.md`](docs/architecture.md). |
-| **How much** | Measured on 2026-10-01 with 3 Prismas registered: 655 MB of images in total (postgres 297, front 237, caddy 63, back 32, mock 27) and about 175 MiB of RAM across the containers (back 41 MiB). Each Prisma costs the back one gRPC connection and one telemetry stream. |
+| **How** | Five containers, plus the simulated Prismas for development (below). Details in [`docs/architecture.md`](docs/architecture.md); installing and updating in [`docs/deploy.md`](docs/deploy.md). |
+| **How much** | Measured on 2026-12-04 on the running stack (0.56.0): about 1 GB of images (updater 358 MB, postgres 297, front 239, caddy 63, back 37, mock 30) and about 120 MiB of RAM across the five containers (front 56 MiB, db 29, proxy 18, back 16, updater 2). Each Prisma costs the back one gRPC connection and one telemetry stream. |
 
 ```mermaid
 flowchart LR
@@ -28,6 +29,8 @@ flowchart LR
     B -->|"gRPC prisma.v1"| R1[Prisma A]
     B -->|"gRPC prisma.v1"| R2[Prisma B]
     B -.->|"mock profile"| M[prisma-mock<br/>prisma-mock-2<br/>prisma-mock-lines]
+    B -->|"spool: a version"| UP[updater<br/>Docker socket, no port]
+    UP -->|"pull, cosign verify"| G[(ghcr.io / GitHub)]
 ```
 
 | Container | What it does for you |
@@ -116,11 +119,20 @@ A candidate belongs to whoever opened it. Only the author or an admin can confir
 `commit confirmed`. **Save for boot** (`save`) is a separate step: without it, the change lasts
 until the next reboot.
 
+## Updating prisma-web
+
+From 0.56.0, **Settings > Update** lists the newer releases with their notes. A global
+administrator starts an update with the version typed and the password again. The `updater`
+checks the release and each image's cosign signature, backs up the database, swaps `back` and
+`front`, and puts the previous version back if the new one does not answer within 3 minutes. The
+routers are not touched; the interface is down for about a minute. The manual steps, for a host
+without the web interface, are in [`docs/deploy.md`](docs/deploy.md).
+
 ## Access and auditing
 
 | Role | Can |
 |---|---|
-| `admin` | Everything, including users, router registration and confirming other people's commits. |
+| `admin` | Everything, including users, router registration and confirming other people's commits; a global administrator also updates prisma-web. |
 | `operator` | Change the configuration, use the console and see the log. |
 | `viewer` | Only view. |
 
@@ -136,7 +148,8 @@ the router); when that role is read-only, nobody can change that router through 
   SHA-256 of the token.
 - **Brute force:** 10 failures in 15 min block the IP, or the whole /64 in the case of IPv6.
 - **Change log:** records logins, users, routers, each commit with its diff, confirmations, console
-  commands and the device's own events (`box.*`). An automatic rollback of a `commit confirmed`
+  commands, each update of prisma-web and its outcome (`system.update`) and the device's own
+  events (`box.*`). An automatic rollback of a `commit confirmed`
   always goes into the log.
 
 ## Tests

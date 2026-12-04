@@ -13,8 +13,8 @@ The key words MUST, SHOULD and MAY follow [RFC 2119](https://www.rfc-editor.org/
 | **What** | Open questions and gaps in the proto as seen by the web client. |
 | **Why** | The integration was built against the proto and a mock. What the mock assumes needs to be confirmed by the Prisma. |
 | **Who** | Whoever maintains the Prisma's management server. |
-| **Where** | `back/proto/prisma/v1/prisma.proto` (copy) and the Prisma's gRPC server. |
-| **When** | Before registering the first real device. Reviewed on 2026-10-01 with the API guide (issue #9). |
+| **Where** | `back/proto/prisma/v1/prisma.proto` (fetched by `scripts/fetch-contract.sh`, pinned in `prisma-contract.lock`, #91) and the Prisma's gRPC server. |
+| **When** | Before registering the first real device, reviewed on 2026-10-01 with the API guide (issue #9); kept up to each Prisma release since (section 4, now up to 0.156.16). |
 | **How** | Answer section 1. The fields in section 2 go in as additions to `prisma.v1`. |
 | **How much** | 5 questions, all answered, and 6 suggestions, accepted as prismarouting #533. None requires `prisma.v2`. |
 
