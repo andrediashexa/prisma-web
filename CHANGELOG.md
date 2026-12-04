@@ -16,6 +16,15 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.55.0 - Path quality — 2026-12-04
+
+### Added
+- **A tunnel's path quality** on each router with Prisma 0.156.16 or newer (#105). The tunnel form says how the path is measured: STAMP toward a Prisma at the far end (round trip and each direction) or ICMP toward anybody else (round trip only), to the far end of the tunnel's /30 or /31 or to a destination given. It takes the loss, latency and jitter past which the path is demoted, how long it must stay past them (10 s by default) and how far under them it must come back (20 % by default). It refuses what the router refuses, and says that a path with no threshold is measured and never demoted. Turning the probe off removes every quality statement.
+- **The measured paths on the Tunnels page** (#105): a table like `show quality`, and on each tunnel its loss, latency and jitter over the last 5 s, each direction's for STAMP, and its state. A demoted path says why ("latency 91.1 ms over 60 ms") and what that did: the local preference of the routes learned over it and the prepend of what it announces. A prober that cannot be read is shown as such, never as good. The page reads the figures every 5 s, as often as they change.
+
+### Internal
+- The mock keeps the quality statements, refuses them as the VTY and the commit check do, and measures each path against a simulated underlay with one congested WAN; the main mock reports 0.156.16 and seeds three measured tunnels (#105).
+
 ## 0.54.0 - Branch WAN — 2026-12-03
 
 ### Added

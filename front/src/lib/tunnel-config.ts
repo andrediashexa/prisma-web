@@ -15,9 +15,10 @@
 import type { TypedInterface } from "@/lib/typed-config"
 
 import { isIpv4, isIpv6 } from "./config-model.ts"
+import { qualityErrors, qualityFields, qualityLines, type QualityFields, type QualityState, type TypedQuality } from "./quality.ts"
 
-/** `TunnelConfig`, area `tunnels`: the keys only as set or not. */
-export interface TypedTunnel {
+/** `TunnelConfig`, area `tunnels`: the keys only as set or not; its path quality from 0.156.16 (#105). */
+export interface TypedTunnel extends TypedQuality {
   name: string
   mode: string
   /** With source_interface, what the source resolved to at the last commit (read only). */
@@ -78,8 +79,8 @@ export interface PkiItem {
   key_held: boolean
 }
 
-/** `ListTunnels`: a tunnel as the dataplane has it. */
-export interface TunnelState {
+/** `ListTunnels`: a tunnel as the dataplane has it, and its path as the prober measures it (#105). */
+export interface TunnelState extends QualityState {
   name: string
   mode: string
   /** In 0.0.0.0/8 (or 100::/64) while the interface it follows has no address: see isPlaceholder. */
@@ -139,7 +140,7 @@ export const DEFAULT_ESP = ["aes256gcm16", "aes256-sha256"]
 /** A private or preshared key: kept, generated on the box, typed, or (preshared only) removed. */
 export type KeyAction = "keep" | "generate" | "type" | "remove"
 
-export interface TunnelForm {
+export interface TunnelForm extends QualityFields {
   name: string
   mode: Mode
   source: string
@@ -235,6 +236,7 @@ export function tunnelForm(name: string, t?: TypedTunnel, i?: TypedInterface): T
     dpd: t?.dpd !== undefined && t.dpd >= 0 ? String(t.dpd) : "",
     localSelectors: (t?.ike_local_selectors ?? []).join(", "),
     remoteSelectors: (t?.ike_remote_selectors ?? []).join(", "),
+    ...qualityFields(t),
   }
 }
 
@@ -460,6 +462,7 @@ export function tunnelErrors(
     if (sameKey && !e.peerKey) e.peerKey = `${sameKey.name} has this peer`
   }
   if (ipsec) ipsecErrors(f, others, store, e, r)
+  if (!e.addresses) Object.assign(e, qualityErrors(f, addrs))
   return e
 }
 
@@ -569,6 +572,7 @@ export function tunnelLines(old: TunnelForm | null, cur: TunnelForm): string[] {
   swap(out, o.vrf, t(cur.vrf), (v) => `vrf ${v}`, "no vrf")
   swap(out, o.mtu, t(cur.mtu), (v) => `mtu ${v}`, "no mtu")
   swap(out, o.tcpMss, t(cur.tcpMss), (v) => `tcp-mss ${v}`, "no tcp-mss")
+  out.push(...qualityLines(o, cur))
   if (cur.shutdown !== o.shutdown) out.push(cur.shutdown ? "shutdown" : "no shutdown")
   return out
 }

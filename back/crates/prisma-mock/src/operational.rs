@@ -914,7 +914,13 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
             return Err(Status::unimplemented("ListTunnels is not implemented"));
         }
         let st = self.shared.state.lock().unwrap();
-        let tunnels = crate::tunnels::list(&st.running, &req.into_inner().name, st.uptime_seconds());
+        let name = req.into_inner().name;
+        // The demoted paths are ranked among all of them, whichever one is asked for.
+        let mut tunnels = crate::tunnels::list(&st.running, "", st.uptime_seconds());
+        if crate::quality::enabled() {
+            crate::quality::measure(&st.running, &mut tunnels, st.uptime_seconds());
+        }
+        tunnels.retain(|t| name.is_empty() || t.name == name);
         Ok(Response::new(ListTunnelsResponse { tunnels, ..Default::default() }))
     }
 

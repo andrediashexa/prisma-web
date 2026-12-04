@@ -83,6 +83,13 @@ pub fn seed(c: &mut Config) {
         ];
         edit(c, "tun2", &ipsec);
     }
+    // From 0.156.16 (#630) the paths are measured: tun0 by STAMP and good, tun1 by ICMP (its far
+    // end is not a Prisma) with no threshold, tun2 by STAMP over the congested WAN, demoted.
+    if crate::quality::enabled() {
+        edit(c, "tun0", &["quality probe stamp", "quality threshold loss 5 latency 60 jitter 30", "quality hold 5"]);
+        edit(c, "tun1", &["quality probe icmp"]);
+        edit(c, "tun2", &["quality probe stamp", "quality threshold loss 5 latency 60 jitter 30", "quality hold 5"]);
+    }
 }
 
 fn edit(c: &mut Config, name: &str, lines: &[&str]) {
@@ -395,7 +402,7 @@ pub fn config(i: &Iface) -> TunnelConfig {
     let private = value(i, "wireguard private-key");
     let protection = value(i, "protection").unwrap_or_default().to_string();
     let all = |head: &str| i.extra.iter().filter_map(|l| l.strip_prefix("tunnel ").and_then(|r| r.strip_prefix(head)).and_then(|r| r.strip_prefix(' '))).map(str::to_string).collect::<Vec<_>>();
-    TunnelConfig {
+    let mut t = TunnelConfig {
         name: i.name.clone(),
         encrypted: mode == "wireguard" || mode == "ipsec" || (mode == "gre" && protection == "ipsec"),
         ike_preshared_key_set: value(i, "ipsec preshared-key").is_some(),
@@ -425,7 +432,9 @@ pub fn config(i: &Iface) -> TunnelConfig {
         preshared_key_set: value(i, "wireguard preshared-key").is_some(),
         public_key: private.map(public_of).unwrap_or_default(),
         ..Default::default()
-    }
+    };
+    crate::quality::config(i, &mut t);
+    t
 }
 
 pub fn read(c: &Config) -> Vec<TunnelConfig> {
@@ -606,6 +615,11 @@ fn refusals_of(c: &Config, i: &Iface) -> Vec<(String, String)> {
                 say(&format!("ipv4 address {a}"), format!("a WireGuard tunnel's address is a /30, /31, /126 or /127, not {a}"));
             }
         }
+    }
+    // A measured path needs a probe, somewhere to send it and an address to send it from
+    // (0.156.16, #630).
+    if let Some((line, m)) = crate::quality::refusal(i) {
+        say(&line, m);
     }
     if !t.protection.is_empty() && t.mode != "gre" {
         say("tunnel protection ipsec", "tunnel protection ipsec is a GRE tunnel's".into());

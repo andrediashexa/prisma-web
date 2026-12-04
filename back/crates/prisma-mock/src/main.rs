@@ -14,6 +14,7 @@ mod edit_words;
 mod log_export;
 mod operational;
 mod policy;
+mod quality;
 mod schema;
 mod screens;
 mod session;
