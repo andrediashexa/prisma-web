@@ -184,6 +184,24 @@ services:
 
   # A box before the typed configuration (Prisma 0.149.20): no GetConfig, SetConfig or
   # DeleteConfig, so the forms keep their line implementation (#46). http://prisma-mock-lines:50051.
+  # The SD-WAN map's branch (#108): its tunnels are the far ends of prisma-mock's tun0 (GRE) and
+  # tun1 (WireGuard), with a BGP session to the hub over tun0. Register it as
+  # http://prisma-mock-sdwan:50051.
+  prisma-mock-sdwan:
+    profiles: [mock]
+    image: ${COMPOSE_PROJECT_NAME:-prisma-web}-prisma-mock
+    pull_policy: never
+    depends_on:
+      prisma-mock:
+        condition: service_started
+    restart: unless-stopped
+    environment:
+      BIND_ADDR: "[::]:50051"
+      MOCK_HOSTNAME: prisma-remote
+      MOCK_RELEASE: "0.157.3-mock"
+      MOCK_SDWAN: branch
+    networks: [internal]
+
   prisma-mock-lines:
     profiles: [mock]
     image: ${COMPOSE_PROJECT_NAME:-prisma-web}-prisma-mock

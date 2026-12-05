@@ -8,6 +8,7 @@ mod ops;
 mod pppoe;
 mod route_table;
 mod screens;
+pub mod sdwan;
 mod system;
 pub mod system_update;
 pub mod routers;
@@ -42,6 +43,8 @@ pub fn router(state: AppState) -> Router {
         .route("/dashboard", get(dashboard::get).put(dashboard::put).delete(dashboard::reset))
         .route("/routers", get(routers::list).post(routers::create))
         .route("/routers/status", get(routers::status))
+        // The SD-WAN map of the fleet (#108).
+        .route("/sdwan/topology", get(sdwan::topology))
         .route("/routers/test", post(routers::test))
         .route("/routers/tls-profiles", get(routers::tls_profiles))
         .route("/routers/{id}", get(routers::get).patch(routers::update).delete(routers::delete))
