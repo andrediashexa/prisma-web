@@ -12,7 +12,7 @@ The key words MUST, MUST NOT, SHOULD and MAY follow [RFC 2119](https://www.rfc-e
 
 | 5W2H | |
 |---|---|
-| **What** | For each Prisma: a dashboard (memory, per-worker dataplane load, link utilization, CPU history); interfaces and bundles with forms (dual stack, a WAN by DHCP and its lease, TCP MSS); tunnels (GRE, IPIP, WireGuard, IPsec with its certificate store) with each path's measured quality; the configuration editor and every area as forms; CGNAT (settings, pools, log collectors, its screens); the BNG (PPPoE sessions, their trail, its status and configuration); routing (BGP with listen ranges, OSPF, OSPF6, IS-IS, BFD, VRRP, static routes, a filterable route table, RIB/FIB summary); routing policies with counters and a policy test; the box's events and log; the System page (reboot, dataplane restart, upgrade); a console. Across them: a per-user widget homepage, local accounts with per-router access, a change log, and the self-update. |
+| **What** | For each Prisma: a dashboard (memory, per-worker dataplane load, link utilization, CPU history); interfaces and bundles with forms (dual stack, a WAN by DHCP and its lease, TCP MSS); tunnels (GRE, IPIP, WireGuard, IPsec with its certificate store) with each path's measured quality; the configuration editor and every area as forms; CGNAT (settings, pools, log collectors, its screens); the BNG (PPPoE sessions, their trail, its status and configuration); routing (BGP with listen ranges, OSPF, OSPF6, IS-IS, BFD, VRRP, static routes, a filterable route table, RIB/FIB summary); routing policies with counters and a policy test; the box's events and log; the System page (reboot, dataplane restart, upgrade); a console. Across them: an SD-WAN map of the fleet (every tunnel joined end to end, coloured by its measured quality), a per-user widget homepage, local accounts with per-router access, a change log, and the self-update. |
 | **Why** | Touching a production router through the web is only acceptable if every change is reviewed first, can undo itself, and is recorded with its author and diff. |
 | **Who** | Administrators (users and router registration), operators (changes and console) and read-only users. |
 | **Where** | A host with Docker that can reach the gRPC port of each Prisma. |
@@ -28,7 +28,7 @@ flowchart LR
     B --> D[(db<br/>PostgreSQL)]
     B -->|"gRPC prisma.v1"| R1[Prisma A]
     B -->|"gRPC prisma.v1"| R2[Prisma B]
-    B -.->|"mock profile"| M[prisma-mock<br/>prisma-mock-2<br/>prisma-mock-lines]
+    B -.->|"mock profile"| M[prisma-mock<br/>prisma-mock-2<br/>prisma-mock-lines<br/>prisma-mock-sdwan]
     B -->|"spool: a version"| UP[updater<br/>Docker socket, no port]
     UP -->|"pull, cosign verify"| G[(ghcr.io / GitHub)]
 ```
@@ -40,7 +40,7 @@ flowchart LR
 | `back` | Login, roles, change log, router registration and the gRPC bridge: queries, telemetry and configuration. |
 | `updater` | prisma-web's own update (#103): the only container with the Docker socket, no port; acts only on a version a global administrator asks for in Settings > Update. |
 | `db` | Users (Argon2id hash), sessions, routers, homepages and the change log. Lives on an internal network, with no published port. |
-| `prisma-mock`, `prisma-mock-2`, `prisma-mock-lines` | Simulated Prismas that implement the whole proto, for development without hardware; `prisma-mock-lines` answers like a box before the typed configuration (Prisma 0.149.20), so the forms' line fallback is tested too. |
+| `prisma-mock`, `prisma-mock-2`, `prisma-mock-lines`, `prisma-mock-sdwan` | Simulated Prismas that implement the whole proto, for development without hardware; `prisma-mock-lines` answers like a box before the typed configuration (Prisma 0.149.20), so the forms' line fallback is tested too; `prisma-mock-sdwan` is a branch of `prisma-mock`, the far end of its tunnels, for the SD-WAN map. |
 
 ## Starting up
 

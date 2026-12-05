@@ -16,6 +16,18 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.57.0 - SD-WAN map — 2026-12-05
+
+### Added
+- **An SD-WAN map of the fleet** (#108). A new SD-WAN page draws every router you can see and every tunnel between them. The two ends of a tunnel are joined even across two routers, and a far end that is not registered shows as an outside node. Hubs sit in the centre and branches around them.
+  - Each path is coloured by its measured quality (good, demoted, down, not measured) and labelled with latency and loss; a tunnel in clear is marked.
+  - Selecting a path shows both ends side by side: the quality each measures, why a path is demoted and what that did to its routes, and the BGP sessions over it. Selecting a router links to its tunnels.
+  - The paths are also listed in a table, and routers with no tunnel are listed apart.
+  - The map refreshes every 5 s, and each router is asked at most every 3 s however many pages are open.
+
+### Internal
+- A simulated branch (`prisma-mock-sdwan`) is the far end of the main mock's GRE and WireGuard tunnels, with BGP over the GRE (#108).
+
 ## 0.56.2 - Prisma 0.157 — 2026-12-04
 
 ### Changed

@@ -33,6 +33,8 @@ pub struct AppState {
     pub limiter: Arc<LoginLimiter>,
     /// The newer releases as GitHub listed them last (#103).
     pub releases: Arc<routes::system_update::ReleaseCache>,
+    /// Each box's tunnels and BGP sessions as last read for the SD-WAN map (#108).
+    pub sdwan: Arc<routes::sdwan::ReadingCache>,
 }
 
 #[tokio::main]
@@ -72,6 +74,7 @@ async fn main() -> anyhow::Result<()> {
         limiter: Arc::new(LoginLimiter::new(cfg.login_max_failures, cfg.login_window)),
         cfg: cfg.clone(),
         releases: Arc::default(),
+        sdwan: Arc::default(),
     };
 
     let app = routes::router(state);

@@ -423,6 +423,18 @@ sequenceDiagram
   configuration, from every text it hands over (`mask_text`) and from GetConfig. The mock leases
   addresses from documentation prefixes, follows them in its tunnels, accepts two sessions per
   range, and lists the session interfaces between 0.156.10 and 0.156.14 (`prisma-mock/src/wan.rs`).
+- **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
+  and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
+  whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their
+  overlay (the same /30, /31, /126 or /127, a different host), which survives NAT, then by their
+  underlay (one's destination is the other's source), each tunnel once. A tunnel left alone goes to
+  an external node named by its destination or WireGuard endpoint. A router is a hub with a
+  session a listen range accepted, a tunnel waiting for any peer, or tunnels to two far ends. An
+  edge carries both ends, the BGP sessions over each and the worse side's state (down, demoted,
+  good, not measured). The page draws it as an SVG (`lib/sdwan.ts`: the hubs in the centre, the
+  others on a ring, parallel tunnels bent apart), with no graph library, and reads it every 5 s.
+  The mock's `prisma-mock-sdwan` (`MOCK_SDWAN=branch`) is the far end of `prisma-mock`'s GRE and
+  WireGuard tunnels, with BGP over the GRE.
 - **prisma-web's own update (#103):** the `updater` service (`back/crates/updater`) is the only
   container with the Docker socket; it has no port, and its networks reach the database, `back`'s
   `/api/health` and the internet. The back end never touches Docker: `routes/system_update.rs`

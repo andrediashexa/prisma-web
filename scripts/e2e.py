@@ -1048,6 +1048,54 @@ def quality_checks(admin, R):
         check(st == 200, "tun1's threshold removed", b)
 
 
+def sdwan_checks(admin, args, router_id):
+    """The SD-WAN map (#108): the hub (prisma-mock) and its branch (prisma-mock-sdwan) joined end to end -
+    GRE by the overlay /30, measured; WireGuard, encrypted - the hub's IPsec tunnel to a far end no router
+    answers for, demoted; the BGP session over the GRE; and only the routers a user may see."""
+    st, b = admin.post("/routers", {"name": f"e2e-branch-{uuid.uuid4().hex[:6]}", "api_url": "http://prisma-mock-sdwan:50051"})
+    check(st == 201, "the simulated branch is registered", b)
+    branch = b["id"]
+    made_user = None
+    try:
+        def joined():
+            st, g = admin.get("/sdwan/topology")
+            if st != 200:
+                return False, g
+            nodes = {n["id"]: n for n in g["nodes"]}
+            mine = [e for e in g["edges"] if e["b"] and branch in (e["a"]["node"], e["b"]["node"])]
+            return len(mine) == 2 and all(nodes[e["a"]["node"]]["hostname"] == "prisma-hq" or nodes[e["b"]["node"]]["hostname"] == "prisma-hq" for e in mine), g
+        g = wait_for(joined, "GET /sdwan/topology: the branch's two tunnels are joined to the hub's")
+        nodes = {n["id"]: n for n in g["nodes"]}
+        mine = {(e["a"] if e["a"]["node"] == branch else e["b"])["tunnel"]["name"]: e for e in g["edges"] if e["b"] and branch in (e["a"]["node"], e["b"]["node"])}
+        gre, wg = mine.get("tun0", {}), mine.get("tun1", {})
+        side = lambda e, mine_: e["a"] if (e["a"]["node"] == branch) == mine_ else e["b"]
+        check(gre.get("joined_by") == "overlay" and gre.get("status") == "good" and side(gre, True)["tunnel"]["mode"] == "gre"
+              and not side(gre, True)["tunnel"]["encrypted"], "GRE: joined by the overlay /30, measured good, in clear", gre.get("id"))
+        check([(x["peer"], x["state"]) for x in side(gre, True)["bgp"]] == [("172.16.255.1", "Established")], "the branch's BGP session to the hub runs over the GRE", side(gre, True)["bgp"])
+        check(wg.get("joined_by") == "overlay" and side(wg, True)["tunnel"]["encrypted"] and side(wg, False)["tunnel"]["mode"] == "wireguard",
+              "WireGuard: joined, encrypted at both ends", wg.get("id"))
+        check(nodes[branch]["role"] == "branch" and nodes[router_id]["role"] == "hub", "the hub and the branch are told apart", (nodes[branch], nodes[router_id]))
+        ext = [e for e in g["edges"] if e["a"]["node"] == router_id and e["a"]["tunnel"]["name"] == "tun2"]
+        check(len(ext) == 1 and ext[0]["external"] == "ext:198.51.100.30" and ext[0]["status"] == "demoted" and not ext[0]["b"]
+              and any(n["id"] == "ext:198.51.100.30" and n["kind"] == "external" for n in g["nodes"]),
+              "a tunnel to a far end no router answers for goes to an external node, demoted", ext)
+
+        name, pw = f"e2e-sdwan-{uuid.uuid4().hex[:6]}", uuid.uuid4().hex
+        st, u = admin.post("/users", {"username": name, "password": pw, "role": "viewer"})
+        made_user = u["id"]
+        st, b = admin.put(f"/users/{made_user}/access/{branch}", {"role": "none"})
+        check(st == 204, "the branch is hidden from a viewer", b)
+        v = Client(args.base)
+        v.post("/auth/login", {"username": name, "password": pw})
+        st, gv = v.get("/sdwan/topology")
+        check(st == 200 and branch not in {n["id"] for n in gv["nodes"]} and not any(branch in (e["a"]["node"], (e["b"] or {}).get("node")) for e in gv["edges"]),
+              "a router hidden from a user is not on their map, nor its tunnels", [n["name"] for n in gv["nodes"]])
+    finally:
+        if made_user:
+            admin.delete(f"/users/{made_user}")
+        admin.delete(f"/routers/{branch}")
+
+
 def openssl_pems():
     """A CA and a certificate it signed, with the certificate's key: made here, thrown away."""
     with tempfile.TemporaryDirectory() as d:
@@ -2256,6 +2304,7 @@ def main():
         ipsec_checks(admin, R, router_id)
         wan_checks(admin, R)
         quality_checks(admin, R)
+        sdwan_checks(admin, args, router_id)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)
         bfd_checks(admin, R)

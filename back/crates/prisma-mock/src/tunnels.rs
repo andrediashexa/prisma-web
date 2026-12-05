@@ -52,6 +52,10 @@ pub fn seed(c: &mut Config) {
     if !typed() {
         return;
     }
+    // The SD-WAN map's branch (#108): its tunnels are the far ends of the hub's.
+    if std::env::var("MOCK_SDWAN").as_deref() == Ok("branch") {
+        return seed_branch(c);
+    }
     let gre = ["tunnel mode gre", "tunnel source 203.0.113.10", "tunnel destination 198.51.100.9", "description Branch office", "ipv4 address 172.16.255.1/30", "tcp-mss 1436"];
     edit(c, "tun0", &gre);
     if wireguard() {
@@ -90,6 +94,41 @@ pub fn seed(c: &mut Config) {
         edit(c, "tun1", &["quality probe icmp"]);
         edit(c, "tun2", &["quality probe stamp", "quality threshold loss 5 latency 60 jitter 30", "quality hold 5"]);
     }
+}
+
+/// A branch of the seeded hub (`prisma-mock`), for the SD-WAN map (#108): tun0 is the far end of
+/// the hub's GRE tun0 (the same /30, the ends swapped) and tun1 of its WireGuard tun1, each key
+/// the one the other side holds as its peer's; eBGP to the hub runs over tun0.
+fn seed_branch(c: &mut Config) {
+    let gre = [
+        "tunnel mode gre",
+        "tunnel source 198.51.100.9",
+        "tunnel destination 203.0.113.10",
+        "description Hub, GRE",
+        "ipv4 address 172.16.255.2/30",
+        "tcp-mss 1436",
+    ];
+    edit(c, "tun0", &gre);
+    let key = key_of(b"seeded tun1 peer key, the lab");
+    let peer = public_of(&key_of(b"seeded tun1 private key, the lab"));
+    let wg = [
+        "tunnel mode wireguard".to_string(),
+        "tunnel source 198.51.100.20".into(),
+        "tunnel destination 203.0.113.10".into(),
+        format!("tunnel wireguard private-key {key}"),
+        format!("tunnel wireguard peer-public-key {peer}"),
+        "tunnel wireguard keepalive 25".into(),
+        "description Hub, WireGuard".into(),
+        "ipv4 address 172.16.255.4/31".into(),
+    ];
+    edit(c, "tun1", &wg.iter().map(String::as_str).collect::<Vec<_>>());
+    if crate::quality::enabled() {
+        edit(c, "tun0", &["quality probe stamp", "quality threshold loss 5 latency 60 jitter 30", "quality hold 5"]);
+        edit(c, "tun1", &["quality probe icmp"]);
+    }
+    let bgp = vec![crate::config::BGP_PATH[0].to_string()];
+    let lines: Vec<String> = ["neighbor 172.16.255.1 remote-as 65000", "neighbor 172.16.255.1 description Hub over tun0"].iter().map(|l| l.to_string()).collect();
+    c.edit(&bgp, &lines).ok().expect("seed the branch's session to the hub");
 }
 
 fn edit(c: &mut Config, name: &str, lines: &[&str]) {
@@ -827,6 +866,21 @@ mod tests {
         c.edit(&p(&["interface tun3"]), &p(&["no tunnel destination"])).ok().unwrap();
         assert!(list(&c, "tun3", 100).is_empty(), "the dataplane has only what a commit would take");
         assert!(refusals(&c).iter().any(|r| r.2 == "error: interface tun3: a tunnel needs tunnel destination"));
+    }
+
+    #[test]
+    fn the_sdwan_branch_is_the_far_end_of_the_hubs_tunnels() {
+        let mut hub = Config::seed("hub");
+        seed(&mut hub);
+        let mut branch = Config::seed("branch");
+        seed_branch(&mut branch);
+        let (h, b) = (read(&hub), read(&branch));
+        let of = |v: &[TunnelConfig], n: &str| v.iter().find(|t| t.name == n).cloned().unwrap();
+        let (h0, b0) = (of(&h, "tun0"), of(&b, "tun0"));
+        assert_eq!((b0.source.as_str(), b0.destination.as_str()), (h0.destination.as_str(), h0.source.as_str()), "the ends swapped");
+        let (h1, b1) = (of(&h, "tun1"), of(&b, "tun1"));
+        assert_eq!((h1.peer_public_key.as_str(), b1.peer_public_key.as_str()), (b1.public_key.as_str(), h1.public_key.as_str()), "each holds the other's key");
+        assert!(branch.bgp_neighbors().iter().any(|(p, _)| p == "172.16.255.1"), "BGP to the hub over tun0");
     }
 
     #[test]
