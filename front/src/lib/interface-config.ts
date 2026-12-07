@@ -12,7 +12,7 @@
 
 import type { Instance } from "@/lib/config-model"
 import { MTU_MAX, MTU_MIN } from "@/lib/types"
-import { dhcpProblems, network, parse } from "@/lib/wan"
+import { dhcpProblems, network, parse, pppoeProblems } from "@/lib/wan"
 import type { ConfigChange } from "@/hooks/use-config-changes"
 import { describeSet, n2s, s2n, typedSet, type TypedInterface } from "@/lib/typed-config"
 
@@ -41,6 +41,17 @@ export interface InterfaceConfig {
   dhcp: boolean
   /** `dhcp default-route distance <1-255>`: "" is 254, so any route configured wins. */
   dhcpDistance: string
+  /** `ipv4 address pppoe` (Prisma 0.157.5, #109): the IPv4 address, default route and resolvers from a session this box dials. */
+  pppoe: boolean
+  pppoeUsername: string
+  /** `pppoe password`: write-only, a new one typed here; "" keeps the one held. */
+  pppoePassword: string
+  /** Whether the box holds a password (read, never the password). */
+  pppoePasswordSet: boolean
+  /** `pppoe service-name <name>`: "" dials any concentrator. */
+  pppoeServiceName: string
+  /** `pppoe default-route distance <1-255>`: "" is 254, as a lease's. */
+  pppoeDistance: string
   ipv6: string[]
   /** VRF table id, `vrf <1-4294967295>`. */
   vrf: string
@@ -71,6 +82,12 @@ export const emptyInterface = (name: string): InterfaceConfig => ({
   ipv4: [],
   dhcp: false,
   dhcpDistance: "",
+  pppoe: false,
+  pppoeUsername: "",
+  pppoePassword: "",
+  pppoePasswordSet: false,
+  pppoeServiceName: "",
+  pppoeDistance: "",
   ipv6: [],
   vrf: "",
   cgnat: "",
@@ -120,12 +137,24 @@ function read(c: InterfaceConfig, line: string): boolean {
       if (w[1] !== "default-route" || w[2] !== "distance" || w.length !== 4) return false
       c.dhcpDistance = w[3]
       return true
+    // A WAN that dials (#109); the password is read only as being set.
+    case "pppoe":
+      if (w[1] === "username" && w.length === 3) c.pppoeUsername = w[2]
+      else if (w[1] === "password" && w.length >= 3) c.pppoePasswordSet = true
+      else if (w[1] === "service-name" && w.length === 3) c.pppoeServiceName = w[2]
+      else if (w[1] === "default-route" && w[2] === "distance" && w.length === 4) c.pppoeDistance = w[3]
+      else return false
+      return true
     case "ipv4":
     case "ipv6":
       if (w[1] !== "address" || w.length !== 3) return false
-      // A lease, not an address (#104); `pppoe` is refused by the box, and kept among the others.
+      // A lease or a session, not an address (#104, #109).
       if (w[0] === "ipv4" && w[2] === "dhcp") {
         c.dhcp = true
+        return true
+      }
+      if (w[0] === "ipv4" && w[2] === "pppoe") {
+        c.pppoe = true
         return true
       }
       if (w[0] === "ipv4" && !w[2].includes("/")) return false
@@ -210,6 +239,7 @@ export function interfaceLines(old: InterfaceConfig, cur: InterfaceConfig): stri
   if (cur.dhcp !== old.dhcp) out.push(cur.dhcp ? "ipv4 address dhcp" : "no ipv4 address dhcp")
   if (!(cur.dhcp && !old.dhcp)) lists(out, old.ipv4, cur.ipv4, (a) => `ipv4 address ${a}`)
   if (cur.dhcpDistance !== old.dhcpDistance) out.push(cur.dhcpDistance ? `dhcp default-route distance ${cur.dhcpDistance}` : "no dhcp default-route distance")
+  pppoeLines(out, old, cur)
   lists(out, old.ipv6, cur.ipv6, (a) => `ipv6 address ${a}`)
   swap(out, old.vrf, cur.vrf, (v) => `vrf ${v}`)
   swap(out, old.cgnat, cur.cgnat, (v) => `cgnat ${v}`)
@@ -231,10 +261,27 @@ export function interfaceLines(old: InterfaceConfig, cur: InterfaceConfig): stri
   return out
 }
 
+/** `pppoe ...` after `ipv4 address pppoe`; `no ipv4 address pppoe` takes every one of them (#109). */
+function pppoeLines(out: string[], old: InterfaceConfig, cur: InterfaceConfig) {
+  if (old.pppoe && !cur.pppoe) {
+    out.push("no ipv4 address pppoe")
+    return
+  }
+  if (cur.pppoe && !old.pppoe) out.push("ipv4 address pppoe")
+  if (!cur.pppoe) return
+  swap(out, old.pppoeUsername, cur.pppoeUsername.trim(), (v) => `pppoe username ${v}`)
+  if (cur.pppoePassword) out.push(`pppoe password ${cur.pppoePassword}`)
+  swap(out, old.pppoeServiceName, cur.pppoeServiceName.trim(), (v) => `pppoe service-name ${v}`)
+  swap(out, old.pppoeDistance, cur.pppoeDistance.trim(), (v) => `pppoe default-route distance ${v}`)
+}
+
 /** The staged change for one interface; staging it again replaces it. `typed`: the box answers SetConfig (#46). */
 export function interfaceChange(old: InterfaceConfig, cur: InterfaceConfig, typed = false): ConfigChange {
   if (typed) return interfaceChangeTyped(old, cur)
-  return { path: interfacePath(cur.name), lines: interfaceLines(old, cur), label: `edit ${cur.name}`, key: `interface ${cur.name}` }
+  const lines = interfaceLines(old, cur)
+  // A PPPoE password is never shown, even in the staged list (#109).
+  const shown = lines.map((l) => l.replace(/^pppoe password .*/, "pppoe password <set, not shown>"))
+  return { path: interfacePath(cur.name), lines, shown, label: `edit ${cur.name}`, key: `interface ${cur.name}` }
 }
 
 // --- Typed (Prisma 0.149.20, #46) ----------------------------------------------
@@ -256,7 +303,7 @@ export function readInterfacesTyped(typed: TypedInterface[], instances: Instance
 }
 
 /** Lines GetConfig types: they never show among an interface's others in the typed form. */
-const TYPED_LINE = /^(no )?(description|mtu|tcp-mss|shutdown|ipv[46] address|dhcp default-route distance|vrf|cgnat|urpf|vlan|linux-name|mac-address|ipv6 nd suppress-ra|ipv6 nd nat64)\b/
+const TYPED_LINE = /^(no )?(description|mtu|tcp-mss|shutdown|ipv[46] address|dhcp default-route distance|pppoe|vrf|cgnat|urpf|vlan|linux-name|mac-address|ipv6 nd suppress-ra|ipv6 nd nat64)\b/
 
 function typedFields(t: TypedInterface) {
   return {
@@ -267,6 +314,12 @@ function typedFields(t: TypedInterface) {
     ipv4: [...t.ipv4],
     dhcp: !!t.ipv4_dhcp,
     dhcpDistance: n2s(t.dhcp_distance),
+    pppoe: !!t.ipv4_pppoe,
+    pppoeUsername: t.pppoe_username ?? "",
+    pppoePassword: "",
+    pppoePasswordSet: !!t.pppoe_password_set,
+    pppoeServiceName: t.pppoe_service_name ?? "",
+    pppoeDistance: n2s(t.pppoe_distance),
     ipv6: [...t.ipv6],
     vrf: n2s(t.vrf),
     cgnat: (t.cgnat_role || "") as CgnatRole,
@@ -292,6 +345,14 @@ export function typedInterfaceFields(a: InterfaceConfig, b: InterfaceConfig): st
   if (!same(a.ipv4, b.ipv4)) out.push("ipv4")
   if (b.dhcp !== a.dhcp) out.push("ipv4_dhcp")
   if (b.dhcpDistance !== a.dhcpDistance) out.push("dhcp_distance")
+  // `no ipv4 address pppoe` takes the rest with it (#109).
+  if (b.pppoe !== a.pppoe) out.push("ipv4_pppoe")
+  if (b.pppoe) {
+    if (b.pppoeUsername.trim() !== a.pppoeUsername) out.push("pppoe_username")
+    if (b.pppoePassword) out.push("pppoe_password")
+    if (b.pppoeServiceName.trim() !== a.pppoeServiceName) out.push("pppoe_service_name")
+    if (b.pppoeDistance.trim() !== a.pppoeDistance) out.push("pppoe_distance")
+  }
   if (!same(a.ipv6, b.ipv6)) out.push("ipv6")
   if (b.vrf !== a.vrf) out.push("vrf")
   if (b.cgnat !== a.cgnat) out.push("cgnat_role")
@@ -317,6 +378,11 @@ export function toTypedInterface(c: InterfaceConfig): Partial<TypedInterface> & 
     ipv4: c.ipv4,
     ipv4_dhcp: c.dhcp,
     dhcp_distance: s2n(c.dhcpDistance),
+    ipv4_pppoe: c.pppoe,
+    pppoe_username: c.pppoeUsername.trim(),
+    pppoe_password: c.pppoePassword,
+    pppoe_service_name: c.pppoeServiceName.trim(),
+    pppoe_distance: s2n(c.pppoeDistance.trim()),
     ipv6: c.ipv6,
     vrf: s2n(c.vrf),
     cgnat_role: c.cgnat,
@@ -410,7 +476,7 @@ export function fieldProblems(c: InterfaceConfig): Partial<Record<keyof Interfac
   if (c.macAddress.trim() && !MAC.test(c.macAddress.trim())) out.macAddress = "six hex pairs, e.g. 02:00:00:00:00:01"
   if (/\s/.test(c.linuxName.trim())) out.linuxName = "one word"
   if (c.suppressRa && c.pref64.length) out.pref64 = "PREF64 travels in router advertisements: they must not be suppressed"
-  Object.assign(out, dhcpProblems(c))
+  Object.assign(out, dhcpProblems(c), pppoeProblems(c))
   return out
 }
 

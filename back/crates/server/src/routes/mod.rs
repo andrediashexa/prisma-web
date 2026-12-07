@@ -61,6 +61,8 @@ pub fn router(state: AppState) -> Router {
         .route("/routers/{id}/vrrp", get(ops::vrrp))
         .route("/routers/{id}/bundles", get(ops::bundles))
         .route("/routers/{id}/tunnels", get(ops::tunnels))
+        // Prisma 0.157.4 (#109): the steering rules and their state.
+        .route("/routers/{id}/steering", get(ops::steering))
         // Prisma 0.156.12 (#102): the IPsec certificate store.
         .route("/routers/{id}/ipsec/pki", get(ops::ipsec_pki).post(ops::import_pki))
         .route("/routers/{id}/ipsec/pki/{name}", axum::routing::delete(ops::delete_pki))

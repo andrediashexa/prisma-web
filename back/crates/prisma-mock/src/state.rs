@@ -123,6 +123,10 @@ impl State {
         let mut running = Config::seed(hostname);
         crate::bng_config::seed(&mut running);
         crate::tunnels::seed(&mut running);
+        // The hub's steering rules (0.157.4, #642), over the tunnels just seeded.
+        if std::env::var("MOCK_SDWAN").as_deref() != Ok("branch") {
+            crate::steering::seed(&mut running);
+        }
         if std::env::var("MOCK_LOG_EXPORT").is_ok_and(|v| v == "1") {
             let path = crate::config::CGNAT_PATH.map(String::from);
             running.edit(&path, &crate::config::SEED_LOGGING.map(String::from)).ok().expect("seed logging lines");

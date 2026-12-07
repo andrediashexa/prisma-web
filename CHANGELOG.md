@@ -16,6 +16,24 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.58.0 - Steering and a WAN by PPPoE — 2026-12-07
+
+### Added
+- **Traffic steering by destination and DSCP** (#109), for routers on Prisma 0.157.4 or newer. The Tunnels page has a steering card: the interfaces whose traffic is steered, and each rule with what it matches (a destination prefix, a DSCP or both) and the tunnel it sends that traffic over.
+  - Each rule shows what the router says it is doing: steering, or fallen back to the routing table with the tunnel's reason ("tun2 demoted: latency 92.6 ms over 60 ms", "tun1 is down"), for how long, and the packets it matched. It refreshes every 5 s.
+  - Rules and interfaces are added, edited and removed like every tunnel change: staged, then reviewed with the diff and the commit check.
+  - The form refuses what the router's commit check refuses before it is sent: a rule that matches nothing or names no tunnel, a tunnel that does not exist or has no address of the rule's family, two rules with the same match (`ef` and `46` are one), and a destination with host bits or inside a subnet the router is connected to.
+- **A WAN that dials by PPPoE** (#109), for routers on Prisma 0.157.5 or newer. The interface form has an "IPv4 by PPPoE" switch with the username, the password, the service name and the default route's distance.
+  - The password is write-only. It is sent only when you type one; the form then says "a password is set" and never shows it, and it is masked in the staged list, the preview, the diff, the running configuration and the audit log.
+  - The form refuses what the router refuses: PPPoE together with DHCP or a typed IPv4 address, on a loopback or a tunnel, in a VRF, or with no username or password.
+  - The Interfaces page shows the session under the WAN's addresses: dialled or refused (with pppd's own words), its address and peer, the resolvers, its default route's distance and whether that route is the preferred one, and the tunnels that follow it. The session's own `pppoe-client<n>` interface is listed, with nothing to edit on it.
+
+### Changed
+- prisma-web follows Prisma up to 0.157.7 (#109). 0.157.6 and 0.157.7 fix the PPPoE client, a tunnel sourced from a DHCP or PPPoE WAN, and `show route`; nothing in the API changes with them.
+
+### Internal
+- The contract is pinned at v0.157.7. The main mock reports 0.157.7, seeds two steering rules (one steering, one fallen back), and dials a PPPoE session on a WAN that is configured for it (#109).
+
 ## 0.57.0 - SD-WAN map — 2026-12-05
 
 ### Added

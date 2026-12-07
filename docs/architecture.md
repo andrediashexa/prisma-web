@@ -457,6 +457,17 @@ sequenceDiagram
   statements, refuses them in the box's words and measures each path against a simulated
   underlay: 12 to 20 ms, about 90 ms toward one congested WAN, nothing over a tunnel that is
   down; demoted paths are ranked, the least bad taking local preference 99 and one prepend.
+- **Steering and a WAN by PPPoE (#109):** Prisma 0.157.4 and 0.157.5. The Tunnels page's steering
+  card (`components/tunnels/steering.tsx`) reads GetConfig area `steering` and
+  `GET /api/routers/{id}/steering` (`ListSteeringRules`, every 5 s) and stages the
+  `traffic-steering` block as lines; the rules its commit check applies and how a rule's state is
+  said are in `lib/steering.ts`. The interface form's PPPoE switch and fields are
+  `ipv4_pppoe` and `pppoe_*`; the password is sent only when typed and never shown back, and the
+  back end blanks `pppoe_password` on every GetConfig answer (`blank_secrets`). The Interfaces page
+  shows the session (`PppoeSessionInfo`), and the rules for the form are in `lib/wan.ts`. The mock
+  (`prisma-mock/src/steering.rs`, `wan.rs`) keeps both, refuses them in the box's words, seeds two
+  rules on the hub (one steering over tun1, one fallen back over the demoted tun2), dials a
+  session at once on a WAN that is up, and fails discovery on one that is shut.
 - **Live CGNAT log (#49):** the back end's only streaming route, `routes/log_watch.rs`, relays
   `WatchLogging` as Server-Sent Events (axum's `Sse`, a keep-alive every 15 s); Caddy passes
   `text/event-stream` through as it comes. `front/src/components/cgnat/live-log.tsx` reads it with

@@ -39,6 +39,8 @@ passthrough!(vrrp, list_vrrp, ListVrrpRequest {}, ListVrrpResponse);
 passthrough!(bundles, list_bundles, ListBundlesRequest {}, ListBundlesResponse);
 // `show tunnel` typed (0.156.10, #101): every account may read it; an older box answers 501.
 passthrough!(tunnels, list_tunnels, ListTunnelsRequest::default(), ListTunnelsResponse);
+// `show traffic-steering` typed (0.157.4, #109): every account may read it; an older box answers 501.
+passthrough!(steering, list_steering_rules, ListSteeringRulesRequest::default(), ListSteeringRulesResponse);
 // The IPsec certificate store (0.156.12, #102): every account reads it, never a key in it.
 passthrough!(ipsec_pki, list_ipsec_pki, ListIpsecPkiRequest::default(), ListIpsecPkiResponse);
 

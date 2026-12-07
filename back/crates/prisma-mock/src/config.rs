@@ -427,6 +427,8 @@ impl Config {
         out.extend(crate::tunnels::refusals(self));
         // A branch's WAN (0.156.14, #631) and BGP's listen ranges (0.156.13, #629).
         out.extend(crate::wan::refusals(self));
+        // Steering by prefix and DSCP (0.157.4, #642).
+        out.extend(crate::steering::refusals(self));
         // Management's VRF must be one of the box's (0.152.4, #82), as `commit check` says.
         if let (vrf, 0) = self.management_vrf() {
             if !vrf.is_empty() {
@@ -766,6 +768,10 @@ impl Config {
                     }
                 } else if i.extra.contains(&stmt) {
                     i.extra.retain(|l| *l != stmt);
+                    // `no ipv4 address pppoe` takes every `pppoe ...` with it (0.157.5, #643).
+                    if *how == "pppoe" && crate::wan::pppoe() {
+                        i.extra.retain(|l| !l.starts_with("pppoe "));
+                    }
                 } else {
                     return Err(refuse(format!("{stmt} is not configured on {name}"), path, line));
                 }
@@ -807,6 +813,10 @@ impl Config {
         Ok(())
     }
     fn edit_block(&mut self, path: &[String], line: &str) -> Result<(), Refusal> {
+        // Steering by prefix and DSCP (0.157.4, #642).
+        if path[0] == crate::steering::TOP {
+            return crate::steering::edit(self, path, line).map_err(|m| refuse(m, path, line));
+        }
         if path.len() == 1 && path[0] == "router static" {
             check_static(path, line)?;
         }
@@ -948,6 +958,11 @@ const SINGLE: &[&[&str]] = &[
     &["tcp-mss"],
     // A lease's default route (0.156.14, #631).
     &["dhcp", "default-route", "distance"],
+    // A WAN by PPPoE (0.157.5, #643).
+    &["pppoe", "username"],
+    &["pppoe", "password"],
+    &["pppoe", "service-name"],
+    &["pppoe", "default-route", "distance"],
 ];
 /// Statements kept as typed, several of each; the routing ones are not checked further.
 const MULTI: &[&[&str]] = &[
@@ -977,6 +992,10 @@ fn edit_extra(i: &mut Iface, path: &[String], line: &str) -> Result<(), Refusal>
         return Err(unknown());
     }
     let value = &w[head.len()..];
+    // `pppoe ...` comes after `ipv4 address pppoe` (0.157.5, #643).
+    if head[0] == "pppoe" && !no && crate::wan::pppoe() && !crate::wan::is_pppoe(i) {
+        return Err(refuse(format!("{body}: 'ipv4 address pppoe' comes first"), path, line));
+    }
     // `no vrf` alone removes whatever is set; with a value it must be the one set.
     if !(no && value.is_empty()) {
         let int = |v: &str, max: u64| v.parse::<u64>().is_ok_and(|n| (1..=max).contains(&n));
@@ -991,6 +1010,8 @@ fn edit_extra(i: &mut Iface, path: &[String], line: &str) -> Result<(), Refusal>
             (["load-balance"], [v]) => matches!(*v, "l2" | "l23" | "l34"),
             (["tcp-mss"], [v]) => crate::tunnels::typed() && v.parse::<u32>().is_ok_and(|n| (536..=9000).contains(&n)),
             (["dhcp", "default-route", "distance"], [v]) => crate::wan::dhcp() && v.parse::<u32>().is_ok_and(|n| (1..=255).contains(&n)),
+            (["pppoe", "username" | "password" | "service-name"], [_]) => crate::wan::pppoe(),
+            (["pppoe", "default-route", "distance"], [v]) => crate::wan::pppoe() && v.parse::<u32>().is_ok_and(|n| (1..=255).contains(&n)),
             (["mac-address"], [v]) => {
                 v.split(':').count() == 6 && v.split(':').all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_hexdigit()))
             }

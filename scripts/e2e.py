@@ -939,7 +939,8 @@ def wan_checks(admin, R):
         st, b = admin.post(f"{C}/edit", {"path": ["interface lan0"], "lines": ["ipv4 address pppoe"]})
         st2, chk = admin.post(f"{C}/check")
         text = json.dumps(chk)
-        check(not chk.get("passed") and "not on a loopback or a tunnel" in text and "a PPPoE client is not supported" in text, "DHCP on the loopback and a PPPoE client are refused", chk)
+        check(not chk.get("passed") and "not on a loopback or a tunnel" in text and "ipv4 address pppoe beside ipv4 address 192.168.10.1/24" in text,
+              "DHCP on the loopback, and a PPPoE client beside a typed address (0.157.5, #109), are refused", chk)
         st, b = admin.post(f"{C}/edit", {"path": ["interface tun9"], "lines": ["tunnel mode gre", "tunnel source wan9", "tunnel destination 198.51.100.79"]})
         st2, chk = admin.post(f"{C}/check")
         check(st == 200 and "tunnel source wan9: no interface wan9" in json.dumps(chk), "a source following an interface that does not exist is refused", (b, chk))
@@ -1641,6 +1642,114 @@ def cgnat_operator_checks(admin, args):
         admin.delete(f"/routers/{r['id']}")
 
 
+PPPOE_SECRET = "e2e-dial-s3cret"
+
+
+def pppoe_client_checks(admin, R):
+    """A WAN that dials by PPPoE (Prisma 0.157.5, #109): written as fields, its password write-only
+    and never shown, refused as the box's commit check refuses it, and the session the box dials
+    (Interface.pppoe, and its own pppoe-client<n> row)."""
+    st, c = admin.post(f"{R}/config/candidates")
+    cid = c["candidate_id"]
+    C = f"{R}/config/candidates/{cid}"
+    T = f"{R}/config/typed/{cid}"
+    try:
+        st, b = admin.post(f"{C}/edit", {"path": ["interface wan0"], "lines": ["pppoe username branch1"]})
+        check(st == 422 and "'ipv4 address pppoe' comes first" in json.dumps(b), "a pppoe statement on a WAN that does not dial is refused", b)
+        fields = ["ipv4", "ipv4_pppoe", "pppoe_username", "pppoe_distance"]
+        st, b = admin.post(f"{T}/set", {"interface": {"name": "wg0", "ipv4": [], "ipv4_pppoe": True, "pppoe_username": "branch1", "pppoe_distance": 10}, "fields": fields})
+        st2, chk = admin.post(f"{C}/check")
+        check(st == 200 and b.get("lines", [None])[0] == "ipv4 address pppoe" and not chk.get("passed") and "no pppoe password" in json.dumps(chk),
+              "SetConfig: the WAN dials first; with no password the commit check refuses it", (b, chk))
+        st, b = admin.post(f"{T}/set", {"interface": {"name": "wg0", "pppoe_password": PPPOE_SECRET}, "fields": ["pppoe_password"]})
+        st2, chk = admin.post(f"{C}/check")
+        st3, d = admin.get(f"{C}/compare")
+        check(st == 200 and PPPOE_SECRET not in json.dumps(b) and "pppoe password <set, not shown>" in json.dumps(b) and chk.get("passed"),
+              "the password is taken, never echoed in the reply", (b, chk))
+        check(st3 == 200 and "+  pppoe password <set, not shown>" in d["diff"] and PPPOE_SECRET not in d["diff"], "nor in the diff", d.get("diff"))
+        st, t = admin.get(f"{R}/config/typed?areas=interfaces&candidate={cid}")
+        ti = next((i for i in (t or {}).get("interfaces", []) if i["name"] == "wg0"), {})
+        check(st == 200 and ti.get("ipv4_pppoe") is True and ti.get("pppoe_username") == "branch1" and ti.get("pppoe_password_set") is True and not ti.get("pppoe_password")
+              and ti.get("pppoe_distance") == 10, "GetConfig: the WAN's statements, the password only as set", ti)
+        st, b = admin.post(f"{T}/set", {"interface": {"name": "wg0", "ipv4_dhcp": True}, "fields": ["ipv4_dhcp"]})
+        st2, chk = admin.post(f"{C}/check")
+        check(not chk.get("passed") and "an IPv4 address is dialled, leased or typed - one of them" in json.dumps(chk), "dialled and leased is refused", chk)
+    finally:
+        admin.delete(C)
+
+    wan = ["interface wg0"]
+    chk, st, b = commit_lines(admin, R, [(wan, ["no ipv4 address 10.8.0.1/24", "ipv4 address pppoe", "pppoe username branch1", f"pppoe password {PPPOE_SECRET}",
+                                                "pppoe default-route distance 10"])], "e2e: wg0 dials by PPPoE", acknowledge_diverge=True)
+    check(chk.get("passed") and st == 200 and PPPOE_SECRET not in json.dumps(b), "a WAN by PPPoE commits; the answer never carries the password", (chk, b))
+    try:
+        st, ifs = admin.get(f"{R}/interfaces")
+        by = {i["name"]: i for i in (ifs or {}).get("interfaces", [])}
+        s = (by.get("wg0") or {}).get("pppoe") or {}
+        check(st == 200 and s.get("state") == "up" and s.get("username") == "branch1" and s.get("distance") == 10 and s.get("preferred") is True
+              and s.get("session_interface") == "pppoe-client0" and s.get("address") and s.get("last_failure_seconds") == -1,
+              "ListInterfaces: the session up, its default route preferred over wan1's lease", s)
+        check((by.get("wan1", {}).get("dhcp") or {}).get("preferred") is False, "the lease's route is no longer the preferred one", by.get("wan1"))
+        check(by.get("pppoe-client0", {}).get("addresses") == [f"{s.get('address')}/32"], "the session's own interface, its address a /32", by.get("pppoe-client0"))
+        check(not any(i.get("pppoe") for n, i in by.items() if n != "wg0"), "an interface that does not dial has no session", [n for n, i in by.items() if i.get("pppoe")])
+        st, running = admin.get(f"{R}/config/running")
+        check(st == 200 and " pppoe password <set, not shown>" in running["text"] and PPPOE_SECRET not in running["text"] and "interface pppoe-client" not in running["text"],
+              "the running configuration masks it, and has no block for the session's interface", None)
+        st, a = admin.get("/audit?limit=20")
+        check(st == 200 and PPPOE_SECRET not in json.dumps(a), "nor does the audit log hold it", None)
+    finally:
+        chk, st, b = commit_lines(admin, R, [(wan, ["no ipv4 address pppoe", "ipv4 address 10.8.0.1/24"])], "e2e: wg0 typed again", acknowledge_diverge=True)
+        check(st == 200, "wg0 back to its typed address", (chk, b))
+        st, t = admin.get(f"{R}/config/typed?areas=interfaces")
+        ti = next((i for i in (t or {}).get("interfaces", []) if i["name"] == "wg0"), {})
+        check(not ti.get("ipv4_pppoe") and not ti.get("pppoe_username") and not ti.get("pppoe_password_set"), "no ipv4 address pppoe takes every pppoe statement", ti)
+
+
+def steering_checks(admin, R):
+    """Steering by prefix and DSCP (Prisma 0.157.4, #109): the seeded rules - a branch's network over
+    tun1, steering, and voice over tun2, fallen back as tun2 is demoted - read as fields and as the
+    box says they steer, written as lines and refused as the commit check refuses them."""
+    st, s = admin.get(f"{R}/steering")
+    by = {r["name"]: r for r in (s or {}).get("rules", [])}
+    net, voice = by.get("BRANCH-NET", {}), by.get("VOICE", {})
+    check(st == 200 and s.get("interfaces") == ["lan0"] and not s.get("unreadable") and net.get("state") == "steering" and net.get("via") == "tun1"
+          and net.get("destination") == "10.20.0.0/16" and net.get("packets", -1) >= 0, "ListSteeringRules: a rule steering over a good tunnel, its packets counted", s)
+    check(voice.get("state") == "fallen back" and re.fullmatch(r"tun2 demoted: latency 9\d\.\d ms over 60 ms", voice.get("reason", "")) and voice.get("dscp") == "ef",
+          "a rule over a demoted tunnel has fallen back, with the tunnel's reason", voice)
+    st, t = admin.get(f"{R}/config/typed?areas=steering")
+    check(st == 200 and t.get("steering") == {"interfaces": ["lan0"], "rules": [
+        {"name": "BRANCH-NET", "destination": "10.20.0.0/16", "dscp": "", "via": "tun1"}, {"name": "VOICE", "destination": "", "dscp": "ef", "via": "tun2"}]},
+          "GetConfig area steering: the interfaces and each rule, a match not said empty", t.get("steering"))
+    st, running = admin.get(f"{R}/config/running")
+    check("traffic-steering\n interface lan0\n rule BRANCH-NET\n  match destination 10.20.0.0/16\n  via tun1" in running.get("text", ""), "the block in the running configuration", None)
+
+    st, c = admin.post(f"{R}/config/candidates")
+    C = f"{R}/config/candidates/{c['candidate_id']}"
+    try:
+        st, b = admin.post(f"{C}/edit", {"path": ["traffic-steering", "rule BAD"], "lines": ["match dscp 99"]})
+        check(st == 422 and "invalid DSCP 99" in json.dumps(b), "a DSCP out of range is refused by the VTY", b)
+        st, b = admin.post(f"{C}/edit", {"path": ["traffic-steering", "rule BAD"], "lines": ["match dscp 46", "via tun9"]})
+        st, b = admin.post(f"{C}/edit", {"path": ["traffic-steering", "rule LAN"], "lines": ["match destination 192.168.10.0/25", "via tun0"]})
+        st2, chk = admin.post(f"{C}/check")
+        text = json.dumps(chk)
+        check(st == 200 and not chk.get("passed") and "rule BAD: via tun9: the configuration has no tun9" in text and "rule BAD has rule VOICE's match" in text
+              and "192.168.10.0/25 is inside 192.168.10.0/24, connected on lan0" in text, "a missing tunnel, a twin match and a connected subnet are refused", chk)
+    finally:
+        admin.delete(C)
+
+    rule = ["traffic-steering", "rule E2E-WEB"]
+    chk, st, b = commit_lines(admin, R, [(rule, ["match destination 198.51.100.128/25", "match dscp af41", "via tun0"])], "e2e: a steering rule", acknowledge_diverge=True)
+    check(chk.get("passed") and st == 200, "a rule over tun0 commits", (chk, b))
+    try:
+        st, s = admin.get(f"{R}/steering")
+        r = next((x for x in (s or {}).get("rules", []) if x["name"] == "E2E-WEB"), {})
+        check(r.get("state") == "steering" and r.get("dscp") == "af41", "it steers over tun0, measured good", r)
+    finally:
+        chk, st, b = commit_lines(admin, R, [(["traffic-steering"], ["no rule E2E-WEB"])], "e2e: the steering rule removed", acknowledge_diverge=True)
+        check(st == 200, "the rule removed", b)
+    st, s = admin.get(f"{R}/steering")
+    check(not any(x["name"] == "E2E-WEB" for x in (s or {}).get("rules", [])), "and gone from the list", s)
+
+
 def commit_lines(admin, R, edits, comment, **acks):
     """One candidate with the edits, checked and committed; returns the check and the commit's answer."""
     st, c = admin.post(f"{R}/config/candidates")
@@ -1795,7 +1904,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.157.3"), "the main mock reports 0.157.3 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.157.7"), "the main mock reports 0.157.7 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -2304,6 +2413,8 @@ def main():
         ipsec_checks(admin, R, router_id)
         wan_checks(admin, R)
         quality_checks(admin, R)
+        steering_checks(admin, R)
+        pppoe_client_checks(admin, R)
         sdwan_checks(admin, args, router_id)
         screen_checks(admin, R, router_id)
         sfp_checks(admin, R)

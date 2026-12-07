@@ -117,7 +117,8 @@ fn pool(st: &State, name: &str) -> Pool {
 }
 
 fn interfaces(st: &State, names: &[String]) -> Vec<Interface> {
-    st.running
+    let mut out: Vec<Interface> = st
+        .running
         .interfaces
         .iter()
         .filter(|i| names.is_empty() || names.contains(&i.name))
@@ -132,6 +133,7 @@ fn interfaces(st: &State, names: &[String]) -> Vec<Interface> {
                 // A leased address is the interface's too (0.156.14, #631).
                 addresses: crate::wan::leased(&st.running, i).into_iter().chain(i.v4.iter().cloned()).chain(i.v6.iter().cloned()).collect(),
                 dhcp: crate::wan::lease(&st.running, i, st.uptime_seconds()),
+                pppoe: crate::wan::session(&st.running, i, st.uptime_seconds()),
                 linux_name: if i.name == "lo" { String::new() } else { format!("vpp-{}", i.name) },
                 description: i.description.clone().unwrap_or_default(),
                 counters: sim.map(|s| s.counters),
@@ -139,7 +141,26 @@ fn interfaces(st: &State, names: &[String]) -> Vec<Interface> {
                 ..Default::default()
             }
         })
-        .collect()
+        .collect();
+    // Each PPPoE session's own interface, its address a /32 (0.157.5, #643).
+    for i in &st.running.interfaces {
+        let Some(s) = crate::wan::session(&st.running, i, st.uptime_seconds()) else { continue };
+        if !names.is_empty() && !names.contains(&s.session_interface) {
+            continue;
+        }
+        let up = s.state == "up";
+        out.push(Interface {
+            name: s.session_interface.clone(),
+            admin_up: true,
+            link_up: up,
+            mtu: 1492,
+            addresses: if up { vec![format!("{}/32", s.address)] } else { vec![] },
+            linux_name: s.session_interface.clone(),
+            description: format!("PPPoE session of {}", i.name),
+            ..Default::default()
+        });
+    }
+    out
 }
 
 /// Physical ports at 10G; the VLAN sub-interface reports VPP's unknown
@@ -908,6 +929,19 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
     }
 
     /// `show tunnel` (0.156.10, #101): the running configuration's complete tunnels.
+    async fn list_steering_rules(&self, _: Request<ListSteeringRulesRequest>) -> R<ListSteeringRulesResponse> {
+        let _turno = self.shared.ops.lock().await;
+        if !crate::steering::enabled() {
+            return Err(Status::unimplemented("ListSteeringRules is not implemented"));
+        }
+        let st = self.shared.state.lock().unwrap();
+        let mut tunnels = crate::tunnels::list(&st.running, "", st.uptime_seconds());
+        if crate::quality::enabled() {
+            crate::quality::measure(&st.running, &mut tunnels, st.uptime_seconds());
+        }
+        Ok(Response::new(crate::steering::list(&st.running, &tunnels, st.uptime_seconds())))
+    }
+
     async fn list_tunnels(&self, req: Request<ListTunnelsRequest>) -> R<ListTunnelsResponse> {
         let _turno = self.shared.ops.lock().await;
         if !crate::tunnels::typed() {

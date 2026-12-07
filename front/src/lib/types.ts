@@ -167,6 +167,31 @@ export interface RouterInterface {
   speed_bps?: number
   /** Its DHCP client's lease (Prisma 0.156.14, #104); absent when it has none. */
   dhcp?: DhcpLease | null
+  /** Its PPPoE client's session (Prisma 0.157.5, #109); absent when it does not dial. */
+  pppoe?: PppoeClient | null
+}
+
+/** A WAN's PPPoE session, as `show pppoe client` shows it (#109). Never a credential. */
+export interface PppoeClient {
+  /** "up", "dialling", "failed" (last_failure says why), "stopped" or "unknown". */
+  state: string
+  session_id: number
+  concentrator: string
+  /** This end's address and the concentrator's, from IPCP; "" when not up. */
+  address: string
+  peer: string
+  dns: string[]
+  uptime_seconds: number
+  /** The dataplane's interface the session is carried on, `pppoe-client<n>`. */
+  session_interface: string
+  distance: number
+  preferred: boolean
+  username: string
+  service_name: string
+  /** pppd's words for its last failure, and how long ago (-1 with none). */
+  last_failure: string
+  last_failure_seconds: number
+  followed_by: string[]
 }
 
 /** A DHCP lease on a dataplane interface, as `show dhcp client` shows it (#104). */

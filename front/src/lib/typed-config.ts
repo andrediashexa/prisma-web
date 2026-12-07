@@ -15,6 +15,7 @@ import useSWR from "swr"
 
 import { ApiError, fetcher } from "@/lib/api"
 import type { FrrLists, PolicyLists } from "@/lib/policy-lists"
+import type { SteeringConfig } from "@/lib/steering"
 import type { TypedTunnel } from "@/lib/tunnel-config"
 import { routerApi } from "@/lib/types"
 
@@ -42,6 +43,15 @@ export interface TypedInterface {
   ipv4_dhcp?: boolean
   /** `dhcp default-route distance <1-255>`; 0 is no statement (254). */
   dhcp_distance?: number
+  /** `ipv4 address pppoe` (Prisma 0.157.5, #109): the session's address is not in ipv4. */
+  ipv4_pppoe?: boolean
+  pppoe_username?: string
+  /** Write only: never read; empty keeps the one held. */
+  pppoe_password?: string
+  pppoe_password_set?: boolean
+  pppoe_service_name?: string
+  /** `pppoe default-route distance <1-255>`; 0 is no statement (254). */
+  pppoe_distance?: number
 }
 
 export interface TypedPool {
@@ -230,6 +240,8 @@ export interface TypedConfig {
   aaa?: TypedAaa | null
   /** Tunnels (Prisma 0.156.10, #101): each tunnel's own statements. */
   tunnels?: TypedTunnel[]
+  /** Steering by prefix and DSCP (Prisma 0.157.4, #109): the `traffic-steering` block. */
+  steering?: SteeringConfig | null
 }
 
 /** A `local-user`: its password is never read, only whether one is set; `password` is write only. */
@@ -356,6 +368,7 @@ export type TypedArea =
   | "pppoe"
   | "aaa"
   | "tunnels"
+  | "steering"
 
 /** What SetConfig sets: one object, and the fields of it that change. */
 export type TypedObject =
@@ -430,7 +443,7 @@ export const s2n = (v: string, unset = 0) => (v.trim() === "" ? unset : Number(v
 /** Words for the staged list: `field value` per named field, the password never shown. */
 export function describeSet(fields: string[], values: Record<string, unknown>): string[] {
   return fields.map((f) => {
-    if (f === "password") return "password (set, not shown)"
+    if (f === "password" || f.endsWith("_password")) return `${f} (set, not shown)`
     const v = values[f]
     const text = Array.isArray(v) ? v.join(", ") || "none" : typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "")
     return `${f} ${text === "" ? "(cleared)" : text}`

@@ -1,12 +1,13 @@
 /**
  * A branch's WAN and a hub's BGP ranges (Prisma 0.156.13 and 0.156.14, #104): what the box's
- * commit check refuses of a lease's statements and of a listen range, and how a lease reads.
+ * commit check refuses of a lease's statements and of a listen range, and how a lease reads; a
+ * WAN that dials by PPPoE (Prisma 0.157.5, #109) and how its session reads.
  * Pure, so the unit tests load it: relative imports only.
  */
 
 import { invalid, isIpv4, isIpv6 } from "./config-model.ts"
 import { formatUptime } from "./format.ts"
-import type { DhcpLease } from "./types.ts"
+import type { DhcpLease, PppoeClient } from "./types.ts"
 
 // BigInt() rather than literals: the build targets ES2017.
 
@@ -94,6 +95,76 @@ export function leaseState(l: DhcpLease): string {
   if (l.state === "request") return "requesting a lease"
   return "asking for a lease"
 }
+
+/** A WAN's PPPoE statements, as the Interfaces form holds them. */
+export interface PppoeFields {
+  name: string
+  ipv4: string[]
+  dhcp: boolean
+  vrf: string
+  pppoe: boolean
+  pppoeUsername: string
+  /** A new password; "" keeps the one held. */
+  pppoePassword: string
+  /** The box holds one (read as `pppoe_password_set`). */
+  pppoePasswordSet: boolean
+  pppoeServiceName: string
+  pppoeDistance: string
+}
+
+/** What the commit check refuses of an interface's PPPoE statements, by field (docs/routing.md, *A WAN that dials by PPPoE*). */
+export function pppoeProblems(c: PppoeFields): Partial<Record<"pppoe" | "pppoeUsername" | "pppoePassword" | "pppoeServiceName" | "pppoeDistance", string>> {
+  const out: ReturnType<typeof pppoeProblems> = {}
+  if (!c.pppoe) return out
+  if (!dhcpCapable(c.name)) out.pppoe = "PPPoE is a port's: not on a loopback or a tunnel"
+  else if (c.ipv4.length) out.pppoe = "an IPv4 address is dialled, leased or typed: remove the typed ones"
+  else if (c.dhcp) out.pppoe = "an IPv4 address is dialled or leased, not both: turn DHCP off"
+  else if (c.vrf.trim()) out.pppoe = "a WAN that dials stays in the default table: the session does not follow a VRF's"
+  const user = c.pppoeUsername.trim()
+  if (!user) out.pppoeUsername = "the concentrator asks for a username"
+  else if (/\s/.test(user)) out.pppoeUsername = "one word"
+  if (!c.pppoePassword && !c.pppoePasswordSet) out.pppoePassword = "the concentrator asks for a password"
+  else if (/\s/.test(c.pppoePassword)) out.pppoePassword = "no spaces"
+  if (/\s/.test(c.pppoeServiceName.trim())) out.pppoeServiceName = "one word"
+  const d = c.pppoeDistance.trim()
+  if (d && invalid({ k: "int", min: 1, max: 255 }, d)) out.pppoeDistance = "a distance from 1 to 255"
+  return out
+}
+
+/** A session's state in words, as `show pppoe client` says it. */
+export function sessionState(s: PppoeClient): string {
+  switch (s.state) {
+    case "up":
+      return "dialled"
+    case "dialling":
+      return "dialling"
+    case "failed":
+      return "dialling: refused"
+    case "stopped":
+      return "not dialling"
+    default:
+      return "unknown: the client has said nothing for 30 s"
+  }
+}
+
+/** What a session says, as short phrases for the Interfaces page; never a credential. */
+export function sessionFacts(s: PppoeClient): string[] {
+  const out: string[] = []
+  if (s.state === "up" && s.address) out.push(`address ${s.address}, peer ${s.peer}`)
+  if (s.dns?.length) out.push(`DNS ${s.dns.join(", ")}`)
+  if (s.state === "up" && s.uptime_seconds > 0) out.push(`up for ${formatUptime(s.uptime_seconds)}`)
+  if (s.session_interface) out.push(`on ${s.session_interface}`)
+  out.push(`distance ${s.distance || DHCP_DEFAULT_DISTANCE}${s.preferred ? ", the preferred default route" : ""}`)
+  if (s.username) out.push(`username ${s.username}`)
+  if (s.service_name) out.push(`service ${s.service_name}`)
+  const ago = (n: number) => (n < 60 ? `${n} s` : formatUptime(n))
+  if (s.last_failure) out.push(`last failure: ${s.last_failure}${s.last_failure_seconds >= 0 ? `, ${ago(s.last_failure_seconds)} ago` : ""}`)
+  if (s.followed_by?.length) out.push(`followed by ${s.followed_by.join(", ")}`)
+  return out
+}
+
+/** A PPPoE session's own interface, `pppoe-client<n>`: the box makes it, it is never configured. */
+export const isSessionInterface = (name: string) => /^pppoe-client\d+$/.test(name)
 
 /** FRR's limit on the sessions every range together accepts, when none is stated. */
 export const LISTEN_LIMIT_DEFAULT = 100
