@@ -47,7 +47,7 @@ pub fn kind_of(label: &str) -> Kind {
     match label {
         "A.B.C.D/M" => Kind::Ipv4Prefix,
         "A.B.C.D" => Kind::Ipv4,
-        "X:X::X:X/M" => Kind::Ipv6Prefix,
+        "X:X::X:X/M" | "X:X::/M" => Kind::Ipv6Prefix,
         "X:X::X:X" => Kind::Ipv6,
         "address" | "neighbour" | "neighbor" | "collector" | "source" => Kind::Address,
         "next-hop" | "nexthop" => Kind::NextHop,
@@ -328,6 +328,16 @@ mod tests {
         assert!(match_line(&t, &w("ssh listen-address 192.0.2.166")).is_some());
         assert!(match_line(&t, &w("ssh listen-address 192.0.2.166 nope")).is_none());
         assert!(match_line(&t, &w("ssh listen-address [10.0.0.1]")).is_none(), "brackets are IPv6's");
+    }
+
+    #[test]
+    fn a_prefix_of_either_family_as_steering_states_it() {
+        // Prisma 0.157.4 (#109): `match destination <A.B.C.D/M | X:X::/M>`.
+        let t = parse_syntax("match destination <A.B.C.D/M|X:X::/M>");
+        let w = |s: &'static str| s.split_whitespace().collect::<Vec<_>>();
+        assert!(match_line(&t, &w("match destination 10.20.0.0/16")).is_some());
+        assert!(match_line(&t, &w("match destination 2001:db8:9::/48")).is_some());
+        assert!(match_line(&t, &w("match destination lan0")).is_none());
     }
 
     #[test]

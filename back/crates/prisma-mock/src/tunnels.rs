@@ -420,7 +420,7 @@ pub fn resolved(c: &Config, i: &Iface) -> TunnelConfig {
         if v6 {
             o.v6.first().map(host)
         } else {
-            o.v4.first().map(host).or_else(|| crate::wan::leased(c, o).as_ref().map(host))
+            o.v4.first().map(host).or_else(|| crate::wan::dynamic_address(c, o).as_ref().map(host))
         }
     });
     t.source = found.unwrap_or_else(|| if v6 { "100::1".into() } else { "0.0.0.1".into() });
@@ -622,7 +622,7 @@ fn refusals_of(c: &Config, i: &Iface) -> Vec<(String, String)> {
     if let Some(x) = source_interface(i) {
         match c.iface(x) {
             None => say(&format!("tunnel source {x}"), format!("tunnel source {x}: no interface {x}")),
-            Some(o) if o.v4.is_empty() && o.v6.is_empty() && !crate::wan::is_dhcp(o) => say(&format!("tunnel source {x}"), format!("tunnel source {x}: {x} has no address to follow")),
+            Some(o) if o.v4.is_empty() && o.v6.is_empty() && !crate::wan::is_dhcp(o) && !crate::wan::is_pppoe(o) => say(&format!("tunnel source {x}"), format!("tunnel source {x}: {x} has no address to follow")),
             _ => {}
         }
     }

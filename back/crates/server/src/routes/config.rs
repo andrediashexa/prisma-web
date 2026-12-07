@@ -878,11 +878,11 @@ pub async fn validate(
 // --- The configuration as fields (Prisma 0.149.20 and 0.149.22, #46) -----------
 
 /// The areas GetConfig answers since 0.149.22 (`policy` and `frr_lists` since 0.149.24, #89;
-/// the BNG's `pppoe` and `aaa` since 0.155.7, #99; `tunnels` since 0.156.10, #101); anything else
-/// is refused here.
-const TYPED_AREAS: [&str; 16] = [
+/// the BNG's `pppoe` and `aaa` since 0.155.7, #99; `tunnels` since 0.156.10, #101; `steering`
+/// since 0.157.4, #109); anything else is refused here.
+const TYPED_AREAS: [&str; 17] = [
     "interfaces", "pools", "logging", "static", "bgp", "ospf", "ospf6", "isis", "interface_routing", "bfd", "nat64", "policy", "frr_lists", "pppoe",
-    "aaa", "tunnels",
+    "aaa", "tunnels", "steering",
 ];
 
 #[derive(Deserialize)]
@@ -941,16 +941,19 @@ pub async fn typed(
             scrub(&mut n.other);
         }
     }
-    blank_bng_secrets(&mut c);
+    blank_secrets(&mut c);
     // 0.156.10 to 0.156.14 type each PPPoE session's interface too (#634).
     c.interfaces.retain(|i| !is_session_interface(&i.name));
     c.interface_routing.retain(|i| !is_session_interface(&i.name));
     Ok(Json(c))
 }
 
-/// The BNG's secrets are write only (Prisma 0.155.7, #99): the box never fills them on a read,
-/// and one that did would not reach the browser either.
-fn blank_bng_secrets(c: &mut TypedConfig) {
+/// The BNG's secrets are write only (Prisma 0.155.7, #99), and a PPPoE WAN's password (0.157.5,
+/// #109): the box never fills them on a read, and one that did would not reach the browser either.
+fn blank_secrets(c: &mut TypedConfig) {
+    for i in &mut c.interfaces {
+        i.pppoe_password.clear();
+    }
     for u in c.pppoe.iter_mut().flat_map(|p| &mut p.local_users) {
         u.password.clear();
     }
@@ -1356,7 +1359,8 @@ mod typed_tests {
             }),
             ..Default::default()
         };
-        blank_bng_secrets(&mut c);
+        c.interfaces = vec![InterfaceConfig { name: "wan1".into(), ipv4_pppoe: true, pppoe_password: "leak".into(), pppoe_password_set: true, ..Default::default() }];
+        blank_secrets(&mut c);
         assert!(!format!("{c:?}").contains("leak"), "a secret a box answered never reaches the browser");
     }
 
@@ -1366,6 +1370,7 @@ mod typed_tests {
         assert_eq!(mask_password("neighbor 192.0.2.1 password <set, not shown>"), "neighbor 192.0.2.1 password <set, not shown>");
         assert_eq!(mask_password("neighbor 192.0.2.1 remote-as 64500"), "neighbor 192.0.2.1 remote-as 64500");
         assert_eq!(mask_password("local-user lab password pw"), "local-user lab password <set, not shown>");
+        assert_eq!(mask_password("  pppoe password dial-s3cret"), "  pppoe password <set, not shown>");
         assert_eq!(mask_password("server 192.0.2.10 secret s1 auth-port 1645 priority 1"), "server 192.0.2.10 secret <set, not shown> auth-port 1645 priority 1");
         assert_eq!(mask_password("dynamic-authorization client 192.0.2.20 secret s2"), "dynamic-authorization client 192.0.2.20 secret <set, not shown>");
         assert_eq!(mask_password("tunnel wireguard private-key aGVsbG8="), "tunnel wireguard private-key <set, not shown>");
@@ -1447,6 +1452,7 @@ mod typed_tests {
     #[test]
     fn a_tunnel_is_read_in_its_area_and_its_mss_is_an_interface_field() {
         assert_eq!(typed_areas("tunnels,interfaces").unwrap(), ["tunnels", "interfaces"]);
+        assert_eq!(typed_areas("steering").unwrap(), ["steering"]);
         let r = serde_json::from_value::<SetBody>(json!({ "interface": { "name": "tun0", "tcp_mss": 1436 }, "fields": ["tcp_mss"] })).unwrap().into_request("c1").unwrap();
         match r.object {
             Some(set_config_request::Object::Interface(i)) => assert_eq!((i.name.as_str(), i.tcp_mss), ("tun0", 1436)),

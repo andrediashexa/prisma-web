@@ -14,7 +14,7 @@ import { ManagementCard } from "@/components/management-card"
 import { TransceiversCard } from "@/components/transceivers-card"
 import { ChangeReview } from "@/components/config/change-review"
 import { StagedChanges } from "@/components/config/staged-changes"
-import { DhcpLeaseInfo } from "@/components/dhcp-lease"
+import { DhcpLeaseInfo, PppoeSessionInfo } from "@/components/dhcp-lease"
 import { InterfaceForm, type InterfaceEditing } from "@/components/interface-form"
 import { InterfaceIcon } from "@/components/interface-icon"
 import { LinkBadge } from "@/components/link-badge"
@@ -43,9 +43,11 @@ import {
   shutdownChange,
   type InterfaceConfig,
 } from "@/lib/interface-config"
-import { DHCP_FROM, releaseAtLeast, TCP_MSS_FROM } from "@/lib/release"
+import { DHCP_FROM, PPPOE_CLIENT_FROM, releaseAtLeast, TCP_MSS_FROM } from "@/lib/release"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi, type RouterInterface } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { isSessionInterface } from "@/lib/wan"
 
 export default function InterfacesPage() {
   const { id } = useParams<{ id: string }>()
@@ -156,6 +158,8 @@ export default function InterfacesPage() {
               {data?.interfaces.map((i) => {
                 const c = i.counters
                 const loopback = i.name === "lo"
+                // A PPPoE session's interface is the box's, never configured (#109).
+                const session = isSessionInterface(i.name)
                 return (
                   <TableRow key={i.name} className="align-top">
                     {/* On a phone the name's lines wrap, so the state stays in sight (#80). */}
@@ -177,6 +181,7 @@ export default function InterfacesPage() {
                           <div className="mt-1 sm:hidden">
                             <AddressList addresses={i.addresses} />
                             {i.dhcp && <DhcpLeaseInfo name={i.name} lease={i.dhcp} />}
+                            {i.pppoe && <PppoeSessionInfo name={i.name} session={i.pppoe} />}
                           </div>
                         </div>
                       </div>
@@ -184,6 +189,7 @@ export default function InterfacesPage() {
                     <TableCell className="hidden sm:table-cell">
                       <AddressList addresses={i.addresses} />
                       {i.dhcp && <DhcpLeaseInfo name={i.name} lease={i.dhcp} />}
+                      {i.pppoe && <PppoeSessionInfo name={i.name} session={i.pppoe} />}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-right font-mono tabular-nums">{i.mtu}</TableCell>
                     <TableCell className="hidden sm:table-cell text-right tabular-nums">
@@ -217,7 +223,7 @@ export default function InterfacesPage() {
                     </TableCell>
                     {canEdit && (
                       <TableCell>
-                        <div className="flex justify-end gap-1">
+                        <div className={cn("flex justify-end gap-1", session && "hidden")}>
                           {!loopback && (
                             <Button
                               variant="ghost"
@@ -269,6 +275,7 @@ export default function InterfacesPage() {
         typedBox={writeTyped}
         mss={releaseAtLeast(release, TCP_MSS_FROM)}
         dhcp={releaseAtLeast(release, DHCP_FROM)}
+        pppoe={releaseAtLeast(release, PPPOE_CLIENT_FROM)}
         onClose={() => setEditing(null)}
         onSave={(running, cur) => {
           cc.stage(interfaceChange(running, cur, writeTyped))

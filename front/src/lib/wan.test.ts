@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { dhcpProblems, leaseFacts, leaseState, listenLimitError, listenRangeError, networkOf, prefixesOverlap } from "./wan.ts"
+import { dhcpProblems, isSessionInterface, leaseFacts, leaseState, listenLimitError, listenRangeError, networkOf, pppoeProblems, prefixesOverlap, sessionFacts, sessionState } from "./wan.ts"
 
 test("a lease's statements are refused as the box's commit check refuses them (#104)", () => {
   const port = { name: "wan1", dhcp: true, dhcpDistance: "", ipv4: [] as string[] }
@@ -55,4 +55,63 @@ test("a prefix's network and its overlaps, both families", () => {
   assert.equal(networkOf("2001:db8:1:2:3:4:5:6/128"), "2001:db8:1:2:3:4:5:6/128")
   assert.ok(prefixesOverlap("10.0.0.0/8", "10.1.0.0/16") && !prefixesOverlap("10.0.0.0/16", "10.1.0.0/16"))
   assert.ok(!prefixesOverlap("10.0.0.0/8", "2001:db8::/32"))
+})
+
+test("a WAN that dials by PPPoE is refused as the box's commit check refuses it (#109)", () => {
+  const wan = {
+    name: "wan1",
+    ipv4: [] as string[],
+    dhcp: false,
+    vrf: "",
+    pppoe: true,
+    pppoeUsername: "branch1",
+    pppoePassword: "",
+    pppoePasswordSet: true,
+    pppoeServiceName: "",
+    pppoeDistance: "10",
+  }
+  assert.deepEqual(pppoeProblems(wan), {}, "a password held is kept")
+  assert.deepEqual(pppoeProblems({ ...wan, pppoe: false, pppoeUsername: "" }), {}, "nothing asked of a WAN that does not dial")
+  assert.match(pppoeProblems({ ...wan, ipv4: ["192.0.2.1/24"] }).pppoe ?? "", /dialled, leased or typed/)
+  assert.match(pppoeProblems({ ...wan, dhcp: true }).pppoe ?? "", /dialled or leased, not both/)
+  assert.match(pppoeProblems({ ...wan, name: "lo" }).pppoe ?? "", /not on a loopback or a tunnel/)
+  assert.match(pppoeProblems({ ...wan, vrf: "5" }).pppoe ?? "", /default table/)
+  assert.equal(pppoeProblems({ ...wan, pppoeUsername: "" }).pppoeUsername, "the concentrator asks for a username")
+  assert.equal(pppoeProblems({ ...wan, pppoePasswordSet: false }).pppoePassword, "the concentrator asks for a password")
+  assert.equal(pppoeProblems({ ...wan, pppoePassword: "two words" }).pppoePassword, "no spaces")
+  assert.equal(pppoeProblems({ ...wan, pppoeDistance: "0" }).pppoeDistance, "a distance from 1 to 255")
+})
+
+test("a PPPoE session reads as what it gives, and a refused dial says why", () => {
+  const s = {
+    state: "up",
+    session_id: 1,
+    concentrator: "02:00:5e:00:53:01",
+    address: "203.0.113.201",
+    peer: "203.0.113.254",
+    dns: ["203.0.113.253"],
+    uptime_seconds: 3700,
+    session_interface: "pppoe-client0",
+    distance: 10,
+    preferred: true,
+    username: "branch1",
+    service_name: "",
+    last_failure: "",
+    last_failure_seconds: -1,
+    followed_by: ["tun0"],
+  }
+  assert.equal(sessionState(s), "dialled")
+  assert.deepEqual(sessionFacts(s), [
+    "address 203.0.113.201, peer 203.0.113.254",
+    "DNS 203.0.113.253",
+    "up for 1h 1min",
+    "on pppoe-client0",
+    "distance 10, the preferred default route",
+    "username branch1",
+    "followed by tun0",
+  ])
+  const refused = { ...s, state: "failed", address: "", peer: "", dns: [], uptime_seconds: 0, preferred: false, last_failure: "PAP authentication failed", last_failure_seconds: 3, followed_by: [] }
+  assert.equal(sessionState(refused), "dialling: refused")
+  assert.ok(sessionFacts(refused).includes("last failure: PAP authentication failed, 3 s ago"), sessionFacts(refused).join(" | "))
+  assert.ok(isSessionInterface("pppoe-client0") && !isSessionInterface("pppoe_session0"))
 })

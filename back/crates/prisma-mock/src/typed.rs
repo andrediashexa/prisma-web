@@ -53,6 +53,10 @@ pub fn mask(line: &str) -> String {
             return format!("{}tunnel {kind} {word} {MASKED}", no.iter().map(|n| format!("{n} ")).collect::<String>());
         }
     }
+    // A PPPoE WAN's password (0.157.5, #643).
+    if let [no @ .., "pppoe", "password", _] = ws.as_slice() {
+        return format!("{}pppoe password {MASKED}", no.iter().map(|n| format!("{n} ")).collect::<String>());
+    }
     let neighbor = ws.first() == Some(&"neighbor") || ws.get(1) == Some(&"neighbor");
     match ws.iter().position(|x| *x == "password") {
         Some(i) if neighbor && i + 1 < ws.len() => format!("{} password {MASKED}", ws[..i].join(" ")),
@@ -68,7 +72,12 @@ pub fn read(c: &Config, areas: &[String]) -> Result<TypedConfig, Usage> {
     let bng = crate::bng_config::typed();
     // Tunnels from 0.156.10 (#101).
     let tunnels = crate::tunnels::typed();
-    if let Some(a) = areas.iter().find(|a| !KNOWN.contains(&a.as_str()) && !(bng && matches!(a.as_str(), "pppoe" | "aaa")) && !(tunnels && *a == "tunnels")) {
+    // Steering from 0.157.4 (#642).
+    let steering = crate::steering::enabled();
+    if let Some(a) = areas
+        .iter()
+        .find(|a| !KNOWN.contains(&a.as_str()) && !(bng && matches!(a.as_str(), "pppoe" | "aaa")) && !(tunnels && *a == "tunnels") && !(steering && *a == "steering"))
+    {
         return usage(format!("unknown area {a}"));
     }
     let want = |a: &str| areas.is_empty() || areas.iter().any(|x| x == a);
@@ -111,6 +120,9 @@ pub fn read(c: &Config, areas: &[String]) -> Result<TypedConfig, Usage> {
     }
     if tunnels && want("tunnels") {
         t.tunnels = crate::tunnels::read(c);
+    }
+    if steering && want("steering") {
+        t.steering = Some(crate::steering::read(c));
     }
     if bng && want("pppoe") {
         t.pppoe = Some(crate::bng_config::read_pppoe(c));
@@ -242,6 +254,12 @@ fn interface(i: &crate::config::Iface) -> InterfaceConfig {
         // 0.156.14 (#631): the leased address is not configuration, so not in ipv4.
         ipv4_dhcp: crate::wan::is_dhcp(i),
         dhcp_distance: crate::wan::distance(i),
+        // 0.157.5 (#643): the password is never read, only whether one is held.
+        ipv4_pppoe: crate::wan::is_pppoe(i),
+        pppoe_username: crate::wan::pppoe_value(i, "username").unwrap_or_default().into(),
+        pppoe_password_set: crate::wan::pppoe_value(i, "password").is_some(),
+        pppoe_service_name: crate::wan::pppoe_value(i, "service-name").unwrap_or_default().into(),
+        pppoe_distance: crate::wan::pppoe_distance(i),
         ..Default::default()
     }
 }
@@ -614,9 +632,10 @@ fn list(out: &mut Vec<String>, old: &[String], new: &[String], line: impl Fn(&st
     }
 }
 
-const IFACE_FIELDS: [&str; 17] = [
+const IFACE_FIELDS: [&str; 22] = [
     "description", "mtu", "shutdown", "ipv4", "ipv6", "cgnat_role", "vrf", "linux_name", "vlan", "mac_address", "urpf",
-    "router_advertisements", "name", "pref64", "tcp_mss", "ipv4_dhcp", "dhcp_distance",
+    "router_advertisements", "name", "pref64", "tcp_mss", "ipv4_dhcp", "dhcp_distance", "ipv4_pppoe", "pppoe_username",
+    "pppoe_password", "pppoe_service_name", "pppoe_distance",
 ];
 
 pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Result<Plan, Usage> {
@@ -660,6 +679,22 @@ pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Resu
             "dhcp_distance" if i.dhcp_distance != cur.dhcp_distance => {
                 out.push(if i.dhcp_distance == 0 { "no dhcp default-route distance".into() } else { format!("dhcp default-route distance {}", i.dhcp_distance) })
             }
+            // 0.157.5 (#643); an empty password keeps the one held.
+            "ipv4_pppoe" | "pppoe_username" | "pppoe_password" | "pppoe_service_name" | "pppoe_distance" if !crate::wan::pppoe() => {
+                return usage(format!("unknown field {f}"))
+            }
+            "ipv4_pppoe" if i.ipv4_pppoe != cur.ipv4_pppoe => out.push(if i.ipv4_pppoe { "ipv4 address pppoe" } else { "no ipv4 address pppoe" }.into()),
+            "pppoe_username" if i.pppoe_username.trim().contains(char::is_whitespace) => return usage(format!("% pppoe username {}: one word", i.pppoe_username.trim())),
+            "pppoe_username" => swap(&mut out, &cur.pppoe_username, i.pppoe_username.trim(), |v| format!("pppoe username {v}"), "no pppoe username"),
+            "pppoe_password" if i.pppoe_password.contains(char::is_whitespace) => return usage("% pppoe password: one word, no spaces"),
+            "pppoe_password" if !i.pppoe_password.is_empty() => out.push(format!("pppoe password {}", i.pppoe_password)),
+            "pppoe_service_name" => swap(&mut out, &cur.pppoe_service_name, i.pppoe_service_name.trim(), |v| format!("pppoe service-name {v}"), "no pppoe service-name"),
+            "pppoe_distance" if i.pppoe_distance > 255 => return usage(format!("% pppoe default-route distance {}: 1 to 255", i.pppoe_distance)),
+            "pppoe_distance" if i.pppoe_distance != cur.pppoe_distance => out.push(if i.pppoe_distance == 0 {
+                "no pppoe default-route distance".into()
+            } else {
+                format!("pppoe default-route distance {}", i.pppoe_distance)
+            }),
             "linux_name" => swap(&mut out, &cur.linux_name, i.linux_name.trim(), |v| format!("linux-name {v}"), "no linux-name"),
             "mac_address" => swap(&mut out, &cur.mac_address, i.mac_address.trim(), |v| format!("mac-address {v}"), "no mac-address"),
             "urpf" => swap(&mut out, &cur.urpf, &i.urpf, |v| format!("urpf {v}"), "no urpf"),
@@ -673,6 +708,16 @@ pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Resu
             }),
             _ => {}
         }
+    }
+    // `pppoe ...` comes after `ipv4 address pppoe`, and `no ipv4 address pppoe` takes every one
+    // of them (0.157.5, #643).
+    if out.iter().any(|l| l == "no ipv4 address pppoe") {
+        out.retain(|l| !(l.starts_with("pppoe ") || l.starts_with("no pppoe ")));
+        out.retain(|l| l != "no ipv4 address pppoe");
+        out.push("no ipv4 address pppoe".into());
+    } else if let Some(k) = out.iter().position(|l| l == "ipv4 address pppoe") {
+        let l = out.remove(k);
+        out.insert(0, l);
     }
     Ok(Plan::at(vec![format!("interface {}", i.name)], out))
 }
@@ -1228,6 +1273,27 @@ mod tests {
         apply(&mut c, &p);
         let w = interface(c.iface("wan0").unwrap());
         assert_eq!((w.cgnat_role.as_str(), w.vrf, w.router_advertisements), ("outside", 5, false));
+    }
+
+    #[test]
+    fn a_pppoe_wan_is_set_dialling_first_and_its_password_kept_when_empty() {
+        let mut c = Config::seed("x");
+        let mut i = InterfaceConfig { name: "lan0.20".into(), ipv4_pppoe: true, pppoe_username: "branch1".into(), pppoe_password: "s3cret-dial".into(), pppoe_distance: 10, ..Default::default() };
+        let p = set_interface(&c, &i, &s(&["pppoe_username", "pppoe_password", "pppoe_distance", "ipv4", "ipv4_pppoe"])).ok().unwrap();
+        assert_eq!(
+            p.shown,
+            ["ipv4 address pppoe", "pppoe username branch1", "pppoe password <set, not shown>", "pppoe default-route distance 10", "no ipv4 address 192.168.20.1/24"],
+            "the address first, the password never shown"
+        );
+        apply(&mut c, &p);
+        i.pppoe_password.clear();
+        i.pppoe_username = "branch2".into();
+        let p = set_interface(&c, &i, &s(&["pppoe_username", "pppoe_password"])).ok().unwrap();
+        assert_eq!(p.shown, ["pppoe username branch2"], "an empty password keeps the one held");
+        i.ipv4_pppoe = false;
+        i.pppoe_username.clear();
+        let p = set_interface(&c, &i, &s(&["ipv4_pppoe", "pppoe_username"])).ok().unwrap();
+        assert_eq!(p.shown, ["no ipv4 address pppoe"], "which takes every pppoe statement");
     }
 
     #[test]

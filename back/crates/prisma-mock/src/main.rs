@@ -20,6 +20,7 @@ mod screens;
 mod session;
 mod route_service;
 mod state;
+mod steering;
 mod system;
 mod telemetry;
 mod transceivers;

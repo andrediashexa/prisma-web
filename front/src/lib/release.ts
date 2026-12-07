@@ -25,6 +25,12 @@ export const DHCP_FROM: [number, number, number] = [0, 156, 14]
 /** A tunnel's path quality: `quality ...` and the prober's figures (Prisma 0.156.16, #105). */
 export const QUALITY_FROM: [number, number, number] = [0, 156, 16]
 
+/** Steering by prefix and DSCP: `traffic-steering` and ListSteeringRules (Prisma 0.157.4, #109). */
+export const STEERING_FROM: [number, number, number] = [0, 157, 4]
+
+/** A WAN that dials by PPPoE: `ipv4 address pppoe` and `Interface.pppoe` (Prisma 0.157.5, #109). */
+export const PPPOE_CLIENT_FROM: [number, number, number] = [0, 157, 5]
+
 /** `show cgnat ha peer <file>` through GetHaStatus (Prisma 0.152.11, #95). */
 export const HA_PEER_PATH_FROM: [number, number, number] = [0, 152, 11]
 

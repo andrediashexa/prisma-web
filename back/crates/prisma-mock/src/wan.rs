@@ -1,7 +1,12 @@
 //! A branch's WAN (Prisma 0.156.14, #631; prisma-web #104): `ipv4 address dhcp` and `dhcp
 //! default-route distance` on a dataplane interface, the lease the dataplane's client holds
-//! (`Interface.dhcp`), and what `commit check` refuses of them. A PPPoE client is refused
-//! (`ipv4 address pppoe`, docs/sdwan.md 2.3).
+//! (`Interface.dhcp`), and what `commit check` refuses of them. A PPPoE client is refused until
+//! 0.157.5 (`ipv4 address pppoe`, docs/sdwan.md 2.3).
+//!
+//! A WAN by PPPoE (0.157.5, #643; prisma-web #109): `ipv4 address pppoe`, `pppoe username`,
+//! `pppoe password` (write-only), `pppoe service-name` and `pppoe default-route distance`; the
+//! session the box dials (`Interface.pppoe`) comes up at once on a port that is up, from
+//! documentation addresses.
 //!
 //! BGP listen ranges (0.156.13, #629): `bgp listen range <prefix> peer-group <group>` and `bgp
 //! listen limit <n>` in `router bgp`, the sessions a range accepts (`BgpNeighbor.dynamic`), and
@@ -19,6 +24,11 @@ use crate::config::{Config, Iface};
 /// `ipv4 address dhcp`, `dhcp default-route distance` and `tunnel source <interface>` from 0.156.14.
 pub fn dhcp() -> bool {
     cfg!(test) || crate::operational::release_at_least((0, 156, 14))
+}
+
+/// A PPPoE client on a WAN from 0.157.5 (#643).
+pub fn pppoe() -> bool {
+    cfg!(test) || crate::operational::release_at_least((0, 157, 5))
 }
 
 /// `bgp listen range` and `bgp listen limit` from 0.156.13.
@@ -45,6 +55,103 @@ pub fn is_dhcp(i: &Iface) -> bool {
     i.extra.iter().any(|l| l == "ipv4 address dhcp")
 }
 
+pub fn is_pppoe(i: &Iface) -> bool {
+    i.extra.iter().any(|l| l == "ipv4 address pppoe")
+}
+
+/// The value of a `pppoe <word>` statement.
+pub fn pppoe_value<'a>(i: &'a Iface, word: &str) -> Option<&'a str> {
+    i.extra.iter().find_map(|l| l.strip_prefix(&format!("pppoe {word} "))).map(str::trim)
+}
+
+/// `pppoe default-route distance <n>`, 0 when not stated.
+pub fn pppoe_distance(i: &Iface) -> u32 {
+    pppoe_value(i, "default-route distance").and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+/// The default route's distance when none is stated, a lease's and a session's.
+const DEFAULT_DISTANCE: u32 = 254;
+
+fn effective(n: u32) -> u32 {
+    if n == 0 { DEFAULT_DISTANCE } else { n }
+}
+
+/// Every default route a lease or a session gives, as (interface, distance), the ports that are up.
+fn default_routes(c: &Config) -> Vec<(String, u32)> {
+    c.interfaces
+        .iter()
+        .filter(|x| !x.shutdown)
+        .filter_map(|x| {
+            if is_dhcp(x) {
+                Some((x.name.clone(), effective(distance(x))))
+            } else if is_pppoe(x) && pppoe() && pppoe_value(x, "username").is_some() {
+                Some((x.name.clone(), effective(pppoe_distance(x))))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Whether `name`'s default route wins among the leases' and the sessions': the lowest distance,
+/// the first on a tie.
+fn preferred(c: &Config, name: &str) -> bool {
+    default_routes(c).iter().min_by_key(|(_, d)| *d).is_some_and(|(n, _)| n == name)
+}
+
+fn followers(c: &Config, i: &Iface) -> Vec<String> {
+    c.interfaces
+        .iter()
+        .filter(|t| crate::tunnels::is_tunnel(&t.name) && crate::tunnels::source_interface(t) == Some(i.name.as_str()))
+        .map(|t| t.name.clone())
+        .collect()
+}
+
+/// The session a PPPoE WAN dials: up at once on a port that is up, one documentation address per
+/// interface; failed while it is shut down, as the box says it.
+pub fn session(c: &Config, i: &Iface, uptime: u64) -> Option<PppoeClient> {
+    if !pppoe() || !is_pppoe(i) {
+        return None;
+    }
+    let dialled: Vec<&Iface> = c.interfaces.iter().filter(|x| is_pppoe(x)).collect();
+    let k = dialled.iter().position(|x| x.name == i.name).unwrap_or(0) as u32;
+    let base = PppoeClient {
+        username: pppoe_value(i, "username").unwrap_or_default().into(),
+        service_name: pppoe_value(i, "service-name").unwrap_or_default().into(),
+        distance: effective(pppoe_distance(i)),
+        session_interface: format!("pppoe-client{k}"),
+        followed_by: followers(c, i),
+        last_failure_seconds: -1,
+        ..Default::default()
+    };
+    // A WAN left shut never dials (#645).
+    if i.shutdown {
+        return Some(PppoeClient {
+            state: "failed".into(),
+            last_failure: "Unable to complete PPPoE Discovery".into(),
+            last_failure_seconds: (uptime % 30) as i64,
+            ..base
+        });
+    }
+    Some(PppoeClient {
+        state: "up".into(),
+        session_id: 0x1a00 + k,
+        concentrator: format!("02:00:5e:00:53:{:02x}", 1 + k),
+        address: format!("203.0.113.{}", 201 + k),
+        peer: "203.0.113.254".into(),
+        dns: vec!["203.0.113.253".into()],
+        uptime_seconds: uptime as u32,
+        preferred: preferred(c, &i.name),
+        ..base
+    })
+}
+
+/// The address an interface follows a tunnel's source to when none is typed: its lease's, or
+/// its PPPoE session's (as a /32).
+pub fn dynamic_address(c: &Config, i: &Iface) -> Option<String> {
+    leased(c, i).or_else(|| session(c, i, 0).filter(|s| s.state == "up").map(|s| format!("{}/32", s.address)))
+}
+
 /// `dhcp default-route distance <n>`, 0 when not stated.
 pub fn distance(i: &Iface) -> u32 {
     i.extra.iter().find_map(|l| l.strip_prefix("dhcp default-route distance ")).and_then(|v| v.parse().ok()).unwrap_or(0)
@@ -59,17 +166,11 @@ pub fn lease(c: &Config, i: &Iface, uptime: u64) -> Option<DhcpLease> {
     let dhcps: Vec<&Iface> = c.interfaces.iter().filter(|x| is_dhcp(x)).collect();
     let k = dhcps.iter().position(|x| x.name == i.name).unwrap_or(0) as u32;
     let base = 64 + 64 * (k % 3);
-    let effective = |x: &Iface| if distance(x) == 0 { 254 } else { distance(x) };
-    // The lowest distance among the leases held wins the default route; the first on a tie.
-    let preferred = dhcps.iter().filter(|x| !x.shutdown).min_by_key(|x| effective(x)).is_some_and(|x| x.name == i.name);
-    let followed_by = c
-        .interfaces
-        .iter()
-        .filter(|t| crate::tunnels::is_tunnel(&t.name) && crate::tunnels::source_interface(t) == Some(i.name.as_str()))
-        .map(|t| t.name.clone())
-        .collect();
+    // The lowest distance among the leases held and the sessions up wins the default route.
+    let preferred = preferred(c, &i.name);
+    let followed_by = followers(c, i);
     if i.shutdown {
-        return Some(DhcpLease { state: "discover".into(), distance: effective(i), followed_by, ..Default::default() });
+        return Some(DhcpLease { state: "discover".into(), distance: effective(distance(i)), followed_by, ..Default::default() });
     }
     let (lease, renewal) = (86_400u32, 43_200u32);
     Some(DhcpLease {
@@ -81,7 +182,7 @@ pub fn lease(c: &Config, i: &Iface, uptime: u64) -> Option<DhcpLease> {
         lease_seconds: lease,
         renewal_seconds: renewal,
         expires_in_seconds: lease - (uptime % u64::from(renewal)) as u32,
-        distance: effective(i),
+        distance: effective(distance(i)),
         preferred,
         followed_by,
     })
@@ -99,11 +200,35 @@ pub fn refusals(c: &Config) -> Vec<(Vec<String>, String, String)> {
     for i in &c.interfaces {
         let path = vec![format!("interface {}", i.name)];
         let mut say = |line: &str, m: String| out.push((path.clone(), line.to_string(), format!("error: interface {}: {m}", i.name)));
-        if i.extra.iter().any(|l| l == "ipv4 address pppoe") {
+        if is_pppoe(i) && !pppoe() {
             say(
                 "ipv4 address pppoe",
                 "a PPPoE client is not supported: the dataplane's pppoe plugin, which the PPPoE server needs, keeps its discovery from leaving the box (docs/sdwan.md 2.3)".into(),
             );
+        }
+        // A WAN by PPPoE (0.157.5, #643).
+        if is_pppoe(i) && pppoe() {
+            let serving = c.block(&["pppoe"]).is_some_and(|b| b.lines.iter().any(|l| *l == format!("interface {}", i.name)));
+            if i.name == "lo" || crate::tunnels::is_tunnel(&i.name) {
+                say("ipv4 address pppoe", "PPPoE is a dataplane port's: not on a loopback or a tunnel".into());
+            } else if let Some(a) = i.v4.first() {
+                say("ipv4 address pppoe", format!("ipv4 address pppoe beside ipv4 address {a}: an IPv4 address is dialled, leased or typed - one of them"));
+            } else if is_dhcp(i) {
+                say("ipv4 address pppoe", "ipv4 address pppoe beside ipv4 address dhcp: an IPv4 address is dialled, leased or typed - one of them".into());
+            } else if serving {
+                say("ipv4 address pppoe", format!("{} serves PPPoE (pppoe > interface {}): it cannot dial too", i.name, i.name));
+            }
+            for word in ["username", "password"] {
+                if pppoe_value(i, word).is_none() {
+                    say(
+                        "ipv4 address pppoe",
+                        format!("no pppoe {word}: the concentrator asks for a username and a password; 'pppoe {word} <...>' gives it"),
+                    );
+                }
+            }
+            if let Some(v) = i.extra.iter().find_map(|l| l.strip_prefix("vrf ")) {
+                say("ipv4 address pppoe", format!("ipv4 address pppoe in vrf {v}: the session's interface does not follow a VRF's table in this release"));
+            }
         }
         if is_dhcp(i) {
             if i.name == "lo" || crate::tunnels::is_tunnel(&i.name) {
@@ -267,11 +392,42 @@ mod tests {
         let said: Vec<String> = refusals(&c).into_iter().map(|r| r.2).collect();
         assert!(said.contains(&"error: interface lo: DHCP is a dataplane port's: not on a loopback or a tunnel".to_string()), "{said:?}");
         assert!(said.contains(&"error: interface lan0: dhcp default-route distance without ipv4 address dhcp".to_string()), "{said:?}");
-        assert!(said.iter().any(|m| m.starts_with("error: interface lan0: a PPPoE client is not supported")), "{said:?}");
+        assert!(said.contains(&"error: interface lan0: ipv4 address pppoe beside ipv4 address 192.168.10.1/24: an IPv4 address is dialled, leased or typed - one of them".to_string()), "{said:?}");
         assert!(c.edit(&p(&["interface lan0"]), &p(&["dhcp default-route distance 256"])).is_err());
         c.edit(&p(&["interface lan0.20"]), &p(&["shutdown"])).ok().unwrap();
         let i = c.iface("lan0.20").unwrap().clone();
         assert_eq!(lease(&c, &i, 0).map(|l| (l.state, l.address)), Some(("discover".into(), String::new())), "a port that is down asks");
+    }
+
+    #[test]
+    fn a_wan_by_pppoe_dials_and_its_password_is_never_read() {
+        let mut c = Config::seed("x");
+        let wan = p(&["interface lan0.20"]);
+        assert!(c.edit(&wan, &p(&["pppoe username branch1"])).is_err(), "'ipv4 address pppoe' comes first");
+        c.edit(&wan, &p(&["no ipv4 address 192.168.20.1/24", "ipv4 address pppoe", "pppoe username branch1"])).ok().unwrap();
+        let said: Vec<String> = refusals(&c).into_iter().map(|r| r.2).collect();
+        assert_eq!(said, ["error: interface lan0.20: no pppoe password: the concentrator asks for a username and a password; 'pppoe password <...>' gives it"]);
+        c.edit(&wan, &p(&["pppoe password s3cret-dial", "pppoe default-route distance 10", "ipv4 address dhcp"])).ok().unwrap();
+        assert!(refusals(&c).iter().any(|r| r.2.ends_with("ipv4 address pppoe beside ipv4 address dhcp: an IPv4 address is dialled, leased or typed - one of them")));
+        c.edit(&wan, &p(&["no ipv4 address dhcp"])).ok().unwrap();
+        assert!(refusals(&c).is_empty(), "{:?}", refusals(&c));
+
+        let i = c.iface("lan0.20").unwrap().clone();
+        let s = session(&c, &i, 40).unwrap();
+        assert_eq!((s.state.as_str(), s.username.as_str(), s.distance, s.preferred, s.session_interface.as_str()), ("up", "branch1", 10, true, "pppoe-client0"));
+        assert_eq!(dynamic_address(&c, &i).as_deref(), Some("203.0.113.201/32"), "a tunnel follows the session's address");
+        let t = crate::typed::read(&c, &p(&["interfaces"])).ok().unwrap();
+        let x = t.interfaces.iter().find(|x| x.name == "lan0.20").unwrap();
+        assert_eq!((x.ipv4_pppoe, x.pppoe_username.as_str(), x.pppoe_password.as_str(), x.pppoe_password_set, x.pppoe_distance), (true, "branch1", "", true, 10));
+        assert!(!c.masked().contains("s3cret-dial") && c.masked().contains("pppoe password <set, not shown>"));
+
+        c.edit(&wan, &p(&["shutdown"])).ok().unwrap();
+        let i = c.iface("lan0.20").unwrap().clone();
+        assert_eq!(session(&c, &i, 0).map(|s| (s.state, s.last_failure)), Some(("failed".into(), "Unable to complete PPPoE Discovery".into())), "a WAN left shut never dials");
+        c.edit(&wan, &p(&["no ipv4 address pppoe"])).ok().unwrap();
+        assert!(!c.iface("lan0.20").unwrap().extra.iter().any(|l| l.starts_with("pppoe ")), "no ipv4 address pppoe takes every pppoe statement");
+        c.edit(&p(&["interface lo"]), &p(&["ipv4 address pppoe", "pppoe username u", "pppoe password p"])).ok().unwrap();
+        assert!(refusals(&c).iter().any(|r| r.2 == "error: interface lo: PPPoE is a dataplane port's: not on a loopback or a tunnel"));
     }
 
     #[test]

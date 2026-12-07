@@ -45,6 +45,7 @@ export function InterfaceForm({
   typedBox = false,
   mss = false,
   dhcp = false,
+  pppoe = false,
 }: {
   routerId: string
   /** The box answers SetConfig for interfaces (#46): the form sends fields, not lines. */
@@ -53,6 +54,8 @@ export function InterfaceForm({
   mss?: boolean
   /** The box takes `ipv4 address dhcp` (Prisma 0.156.14, #104). */
   dhcp?: boolean
+  /** The box dials by PPPoE on a WAN (Prisma 0.157.5, #109). */
+  pppoe?: boolean
   editing: InterfaceEditing | null
   /** Every interface, for overlaps and bundle members. */
   all: InterfaceConfig[]
@@ -74,7 +77,8 @@ export function InterfaceForm({
   const set = (p: Partial<InterfaceConfig>) => setCur({ ...cur, ...p })
   const problems = fieldProblems(cur)
   const change = interfaceChange(editing.running, cur, typedBox)
-  const lines = [...change.lines, ...(change.summary ?? [])]
+  // As the staged list shows them: a password never.
+  const lines = [...(change.shown ?? change.lines), ...(change.summary ?? [])]
   const pendingTyped = typed.ipv4.trim() || typed.ipv6.trim() || pref64.trim()
   const blocked = Object.keys(problems).length > 0 || !!pendingTyped
   // Ports that can join this bundle: not a bundle, the loopback or a VLAN, nor in another bundle.
@@ -143,7 +147,7 @@ export function InterfaceForm({
             {((dhcp && dhcpCapable(cur.name)) || cur.dhcp || cur.dhcpDistance) && (
               <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_12rem]" data-dhcp-fields>
                 <Field orientation="horizontal" data-invalid={!!problems.dhcp}>
-                  <Switch id="if-dhcp" checked={cur.dhcp} onCheckedChange={(v) => set({ dhcp: v })} aria-label="IPv4 by DHCP" />
+                  <Switch id="if-dhcp" checked={cur.dhcp} onCheckedChange={(v) => set(v ? { dhcp: v, pppoe: false } : { dhcp: v })} aria-label="IPv4 by DHCP" />
                   <div>
                     <FieldLabel htmlFor="if-dhcp">IPv4 by DHCP</FieldLabel>
                     {problems.dhcp ? (
@@ -171,8 +175,88 @@ export function InterfaceForm({
                 </Field>
               </div>
             )}
+            {((pppoe && dhcpCapable(cur.name)) || cur.pppoe) && (
+              <div className="mb-4 space-y-4" data-pppoe-fields>
+                <Field orientation="horizontal" data-invalid={!!problems.pppoe}>
+                  <Switch id="if-pppoe" checked={cur.pppoe} onCheckedChange={(v) => set(v ? { pppoe: v, dhcp: false } : { pppoe: v })} aria-label="IPv4 by PPPoE" />
+                  <div>
+                    <FieldLabel htmlFor="if-pppoe">IPv4 by PPPoE</FieldLabel>
+                    {problems.pppoe ? (
+                      <FieldError>{problems.pppoe}</FieldError>
+                    ) : (
+                      <FieldDescription>The router dials a concentrator: the address, the default route and the resolvers come from the session; a tunnel may follow the address.</FieldDescription>
+                    )}
+                  </div>
+                </Field>
+                {cur.pppoe && (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Field data-invalid={!!problems.pppoeUsername}>
+                      <FieldLabel htmlFor="if-pppoe-username">Username</FieldLabel>
+                      <Input
+                        id="if-pppoe-username"
+                        value={cur.pppoeUsername}
+                        autoComplete="off"
+                        onChange={(e) => set({ pppoeUsername: e.target.value })}
+                        aria-invalid={!!problems.pppoeUsername}
+                      />
+                      {problems.pppoeUsername && <FieldError>{problems.pppoeUsername}</FieldError>}
+                    </Field>
+                    <Field data-invalid={!!problems.pppoePassword}>
+                      <FieldLabel htmlFor="if-pppoe-password">Password</FieldLabel>
+                      <Input
+                        id="if-pppoe-password"
+                        type="password"
+                        autoComplete="new-password"
+                        value={cur.pppoePassword}
+                        placeholder={cur.pppoePasswordSet ? "unchanged" : ""}
+                        onChange={(e) => set({ pppoePassword: e.target.value })}
+                        aria-invalid={!!problems.pppoePassword}
+                      />
+                      {problems.pppoePassword ? (
+                        <FieldError>{problems.pppoePassword}</FieldError>
+                      ) : (
+                        <FieldDescription>
+                          {cur.pppoePasswordSet ? "A password is set. The router never shows it; type one to replace it, leave empty to keep it." : "The router never shows it back."}
+                        </FieldDescription>
+                      )}
+                    </Field>
+                    <Field data-invalid={!!problems.pppoeServiceName}>
+                      <FieldLabel htmlFor="if-pppoe-service">Service name</FieldLabel>
+                      <Input
+                        id="if-pppoe-service"
+                        value={cur.pppoeServiceName}
+                        placeholder="any"
+                        onChange={(e) => set({ pppoeServiceName: e.target.value })}
+                        aria-invalid={!!problems.pppoeServiceName}
+                      />
+                      {problems.pppoeServiceName ? (
+                        <FieldError>{problems.pppoeServiceName}</FieldError>
+                      ) : (
+                        <FieldDescription>Dial only a concentrator offering it.</FieldDescription>
+                      )}
+                    </Field>
+                    <Field data-invalid={!!problems.pppoeDistance}>
+                      <FieldLabel htmlFor="if-pppoe-distance">Default route distance</FieldLabel>
+                      <Input
+                        id="if-pppoe-distance"
+                        inputMode="numeric"
+                        value={cur.pppoeDistance}
+                        placeholder={String(DHCP_DEFAULT_DISTANCE)}
+                        onChange={(e) => set({ pppoeDistance: e.target.value.trim() })}
+                        aria-invalid={!!problems.pppoeDistance}
+                      />
+                      {problems.pppoeDistance ? (
+                        <FieldError>{problems.pppoeDistance}</FieldError>
+                      ) : (
+                        <FieldDescription>1-255; empty is {DHCP_DEFAULT_DISTANCE}, as a lease&apos;s.</FieldDescription>
+                      )}
+                    </Field>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {(["ipv4", "ipv6"] as const).filter((fam) => !(fam === "ipv4" && cur.dhcp && cur.ipv4.length === 0)).map((fam) => (
+              {(["ipv4", "ipv6"] as const).filter((fam) => !(fam === "ipv4" && (cur.dhcp || cur.pppoe) && cur.ipv4.length === 0)).map((fam) => (
                 <AddressEditor
                   key={fam}
                   family={fam}
