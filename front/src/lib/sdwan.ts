@@ -4,6 +4,7 @@
  * reads. Pure, so the unit tests load it: relative imports only.
  */
 
+import type { SteeringRule } from "./steering.ts"
 import type { TunnelState } from "./tunnel-config.ts"
 
 export type Role = "hub" | "branch" | "none" | "external"
@@ -33,6 +34,10 @@ export interface Side {
   node: string
   tunnel: TunnelState
   bgp: Session[]
+  /** The box's steering rules that send traffic over this tunnel (Prisma 0.157.4, #110). */
+  steering: SteeringRule[]
+  /** Why their state could not be read; "" when it was. */
+  steering_unreadable: string
 }
 
 export interface MapEdge {
@@ -138,4 +143,17 @@ export function counts(edges: MapEdge[]): Record<PathStatus, number> {
   const out: Record<PathStatus, number> = { good: 0, demoted: 0, down: 0, unmeasured: 0 }
   for (const e of edges) out[e.status] += 1
   return out
+}
+
+/** The steering rules an edge carries, from either end, with the end that steers each. */
+export function steered(e: MapEdge): { side: Side; rule: SteeringRule }[] {
+  return [e.a, e.b].flatMap((side) => (side ? (side.steering ?? []).map((rule) => ({ side, rule })) : []))
+}
+
+/** What the map says of an edge's rules: "steers 2 rules · 1 fallen back", or "" with none. */
+export function steeringLabel(e: MapEdge): { text: string; fallen: number } {
+  const all = steered(e)
+  if (!all.length) return { text: "", fallen: 0 }
+  const fallen = all.filter((x) => x.rule.state === "fallen back").length
+  return { text: `steers ${all.length} rule${all.length === 1 ? "" : "s"}${fallen ? ` · ${fallen} fallen back` : ""}`, fallen }
 }

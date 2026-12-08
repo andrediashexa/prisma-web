@@ -7,6 +7,8 @@
 //! because it survives NAT; then by their underlay, one's destination being the other's source.
 //! Each tunnel is joined once at most. A box is asked at most every 3 s, whatever the number of
 //! pages open.
+//!
+//! Each side also carries the steering rules (Prisma 0.157.4, #110) whose `via` is its tunnel.
 
 use std::collections::{BTreeSet, HashMap};
 use std::net::IpAddr;
@@ -28,11 +30,15 @@ use crate::AppState;
 const FRESH: Duration = Duration::from_secs(3);
 const ASK_TIMEOUT: Duration = Duration::from_secs(4);
 
-/// What one box answered: its tunnels (None before Prisma 0.156.10) and its BGP sessions.
-#[derive(Clone)]
+/// What one box answered: its tunnels (None before Prisma 0.156.10), its BGP sessions and its
+/// steering rules (none before Prisma 0.157.4).
+#[derive(Clone, Default)]
 pub struct Reading {
     pub tunnels: Option<Vec<Tunnel>>,
     pub bgp: Vec<BgpNeighbor>,
+    pub steering: Vec<SteeringRule>,
+    /// Why the box could not read its prober's state for the rules; "" when it could.
+    pub steering_unreadable: String,
     pub error: Option<String>,
 }
 
@@ -79,6 +85,10 @@ pub struct Side {
     pub tunnel: Tunnel,
     /// The BGP sessions whose peer is on this tunnel's overlay.
     pub bgp: Vec<Session>,
+    /// The box's steering rules that send traffic over this tunnel.
+    pub steering: Vec<SteeringRule>,
+    /// Why their state could not be read; "" when it was, or when there are none.
+    pub steering_unreadable: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -213,7 +223,12 @@ pub fn build(routers: &[RouterInput]) -> Topology {
     let mut edges = vec![];
     let mut externals: Vec<Node> = vec![];
     let mut far: Vec<BTreeSet<String>> = vec![BTreeSet::new(); routers.len()];
-    let side = |(r, t): (usize, usize)| Side { node: routers[r].id.to_string(), tunnel: tun((r, t)).clone(), bgp: sessions(tun((r, t)), &routers[r].reading.bgp) };
+    let side = |(r, t): (usize, usize)| {
+        let (tunnel, reading) = (tun((r, t)), &routers[r].reading);
+        let steering: Vec<SteeringRule> = reading.steering.iter().filter(|s| s.via == tunnel.name).cloned().collect();
+        let steering_unreadable = if steering.is_empty() { String::new() } else { reading.steering_unreadable.clone() };
+        Side { node: routers[r].id.to_string(), tunnel: tunnel.clone(), bgp: sessions(tunnel, &reading.bgp), steering, steering_unreadable }
+    };
     for &a in &all {
         match partner.get(&a) {
             Some(&(b, _)) if b < a => continue,
@@ -274,11 +289,15 @@ async fn read(st: &AppState, id: Uuid) -> Reading {
         }
     }
     let reading = match st.routers.get(id).await {
-        Err(e) => Reading { tunnels: None, bgp: vec![], error: Some(e.to_string()) },
+        Err(e) => Reading { error: Some(e.to_string()), ..Default::default() },
         Ok(h) => {
             let mut ops = h.ops();
             let tunnels = tokio::time::timeout(ASK_TIMEOUT, ops.list_tunnels(req(ListTunnelsRequest::default()))).await;
             let bgp = tokio::time::timeout(ASK_TIMEOUT, ops.list_bgp_neighbors(req(ListBgpNeighborsRequest {}))).await;
+            let steering = match tunnels {
+                Ok(Ok(_)) => tokio::time::timeout(ASK_TIMEOUT, ops.list_steering_rules(req(ListSteeringRulesRequest {}))).await.ok().and_then(Result::ok).map(|r| r.into_inner()),
+                _ => None,
+            };
             let (tunnels, error) = match tunnels {
                 Ok(Ok(r)) => (Some(r.into_inner().tunnels), None),
                 // A box before 0.156.10 has no tunnels: not an error.
@@ -290,7 +309,9 @@ async fn read(st: &AppState, id: Uuid) -> Reading {
                 Ok(Ok(r)) => r.into_inner().neighbors,
                 _ => vec![],
             };
-            Reading { tunnels, bgp, error }
+            // Before 0.157.4, or a read that failed: no rules, the map stands.
+            let steering = steering.unwrap_or_default();
+            Reading { tunnels, bgp, steering: steering.rules, steering_unreadable: steering.unreadable, error }
         }
     };
     st.sdwan.0.lock().unwrap().insert(id, (Instant::now(), reading.clone()));
@@ -319,7 +340,7 @@ pub async fn topology(State(st): State<AppState>, user: CurrentUser) -> AppResul
             hostname: r.version.as_ref().map(|v| v.hostname.clone()).unwrap_or_default(),
             release: r.version.as_ref().map(|v| v.release.clone()).unwrap_or_default(),
             online: r.online,
-            reading: readings.remove(&r.id).unwrap_or(Reading { tunnels: None, bgp: vec![], error: r.error }),
+            reading: readings.remove(&r.id).unwrap_or(Reading { error: r.error, ..Default::default() }),
         })
         .collect();
     Ok(Json(build(&inputs)))
@@ -334,7 +355,7 @@ mod tests {
     }
 
     fn router(n: u128, name: &str, tunnels: Vec<Tunnel>, bgp: Vec<BgpNeighbor>) -> RouterInput {
-        RouterInput { id: Uuid::from_u128(n), name: name.into(), hostname: name.into(), release: "0.157.3".into(), online: true, reading: Reading { tunnels: Some(tunnels), bgp, error: None } }
+        RouterInput { id: Uuid::from_u128(n), name: name.into(), hostname: name.into(), release: "0.157.3".into(), online: true, reading: Reading { tunnels: Some(tunnels), bgp, ..Default::default() } }
     }
 
     #[test]
@@ -379,13 +400,39 @@ mod tests {
         old.reading.tunnels = None;
         let mut gone = router(3, "gone", vec![], vec![]);
         gone.online = false;
-        gone.reading = Reading { tunnels: None, bgp: vec![], error: Some("the router did not answer in time".into()) };
+        gone.reading = Reading { error: Some("the router did not answer in time".into()), ..Default::default() };
         let g = build(&[hub, old, gone]);
         let n = |id: u128| g.nodes.iter().find(|n| n.id == Uuid::from_u128(id).to_string()).unwrap().clone();
         assert_eq!(n(1).role, "hub");
         assert_eq!((n(2).role, n(3).role, n(3).online), ("none", "none", false));
         assert_eq!(n(3).error.as_deref(), Some("the router did not answer in time"));
         assert!(g.nodes.iter().any(|x| x.name == "any peer that authenticates"));
+    }
+
+    fn names(s: &Side) -> Vec<(&str, &str)> {
+        s.steering.iter().map(|r| (r.name.as_str(), r.state.as_str())).collect()
+    }
+
+    #[test]
+    fn a_steering_rule_is_on_the_side_whose_tunnel_it_names() {
+        let rule = |name: &str, via: &str, state: &str| SteeringRule { name: name.into(), via: via.into(), dscp: "ef".into(), state: state.into(), packets: -1, ..Default::default() };
+        let mut hub = router(1, "hub", vec![t("tun1", "203.0.113.10", "198.51.100.9", "172.16.255.1/30", "good"), t("tun2", "203.0.113.10", "198.51.100.30", "172.16.255.9/30", "demoted")], vec![]);
+        hub.reading.steering = vec![rule("BRANCH-NET", "tun1", "steering"), rule("VOICE", "tun2", "fallen back"), rule("GONE", "tun9", "not applied")];
+        let branch = router(2, "branch", vec![t("tun0", "198.51.100.9", "203.0.113.10", "172.16.255.2/30", "good")], vec![]);
+        let g = build(&[hub, branch]);
+        let joined = g.edges.iter().find(|e| e.b.is_some()).unwrap();
+        let (h, b) = if joined.a.tunnel.name == "tun1" { (&joined.a, joined.b.as_ref().unwrap()) } else { (joined.b.as_ref().unwrap(), &joined.a) };
+        assert_eq!((names(h), names(b)), (vec![("BRANCH-NET", "steering")], vec![]), "on the hub's end only");
+        let ext = g.edges.iter().find(|e| e.a.tunnel.name == "tun2").unwrap();
+        assert_eq!(names(&ext.a), [("VOICE", "fallen back")]);
+        assert!(g.edges.iter().all(|e| !names(&e.a).contains(&("GONE", "not applied"))), "a rule over no tunnel of the map is on no edge");
+
+        let mut blind = router(1, "hub", vec![t("tun1", "", "", "172.16.255.1/30", "")], vec![]);
+        blind.reading.steering = vec![rule("BRANCH-NET", "tun1", "")];
+        blind.reading.steering_unreadable = "the path prober is not running".into();
+        let g = build(&[blind, router(3, "bare", vec![t("tun0", "", "", "10.0.0.1/30", "")], vec![])]);
+        let unreadable: Vec<&str> = g.edges.iter().map(|e| e.a.steering_unreadable.as_str()).collect();
+        assert!(unreadable.contains(&"the path prober is not running") && unreadable.contains(&""), "said where a rule is, not elsewhere: {unreadable:?}");
     }
 
     #[test]
