@@ -1,15 +1,16 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { bends, counts, curve, edgeLabel, inClear, layout, measured, onMap, type MapEdge, type MapNode } from "./sdwan.ts"
+import { bends, counts, curve, edgeLabel, inClear, layout, measured, onMap, steered, steeringLabel, type MapEdge, type MapNode } from "./sdwan.ts"
+import type { SteeringRule } from "./steering.ts"
 import type { TunnelState } from "./tunnel-config.ts"
 
 const node = (id: string, role: MapNode["role"], kind: MapNode["kind"] = "router"): MapNode => ({ id, kind, name: id, hostname: id, release: "0.157.3", online: true, role, tunnels: 1, error: null })
 const tunnel = (p: Partial<TunnelState>): TunnelState => ({ name: "tun0", mode: "gre", encrypted: false, state: "up", ...p }) as TunnelState
 const edge = (id: string, a: string, b: string | null, p: Partial<MapEdge> = {}, t: Partial<TunnelState> = {}): MapEdge => ({
   id,
-  a: { node: a, tunnel: tunnel(t), bgp: [] },
-  b: b && !b.startsWith("ext:") ? { node: b, tunnel: tunnel({}), bgp: [] } : null,
+  a: { node: a, tunnel: tunnel(t), bgp: [], steering: [], steering_unreadable: "" },
+  b: b && !b.startsWith("ext:") ? { node: b, tunnel: tunnel({}), bgp: [], steering: [], steering_unreadable: "" } : null,
   external: b?.startsWith("ext:") ? b : null,
   joined_by: b && !b.startsWith("ext:") ? "overlay" : "",
   status: "good",
@@ -44,4 +45,19 @@ test("a path's label: its latency and loss as the prober measures them, or why t
   assert.ok(inClear(edge("e", "hub", "b1")))
   assert.ok(!inClear(edge("e", "hub", "b1", {}, { encrypted: true })))
   assert.deepEqual(counts([edge("a", "x", "y"), edge("b", "x", "y", { status: "demoted" })]), { good: 1, demoted: 1, down: 0, unmeasured: 0 })
+})
+
+test("an edge says how many steering rules it carries and how many fell back (#110)", () => {
+  const rule = (name: string, state: string): SteeringRule => ({ name, destination: "", dscp: "ef", via: "tun0", state, reason: "", state_seconds: 0, packets: -1 })
+  const e = edge("e", "hub", "b1")
+  assert.deepEqual(steeringLabel(e), { text: "", fallen: 0 })
+  e.a.steering = [rule("VOICE", "steering")]
+  assert.deepEqual(steeringLabel(e), { text: "steers 1 rule", fallen: 0 })
+  e.b!.steering = [rule("BACK", "fallen back"), rule("X", "")]
+  assert.deepEqual(steeringLabel(e), { text: "steers 3 rules · 1 fallen back", fallen: 1 })
+  assert.deepEqual(
+    steered(e).map((x) => [x.side.node, x.rule.name]),
+    [["hub", "VOICE"], ["b1", "BACK"], ["b1", "X"]],
+    "each with the end that steers it",
+  )
 })

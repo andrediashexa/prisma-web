@@ -16,6 +16,15 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.59.0 - Steering on the SD-WAN map — 2026-12-07
+
+### Added
+- **The SD-WAN map shows the steering rules** (#110) of routers on Prisma 0.157.4 or newer, on the paths whose tunnel they name.
+  - A path that carries rules says so on the map ("⇢ steers 2 rules"), in the demoted colour with how many fell back when any did.
+  - Selecting a path lists, under the end that steers them, each rule with its match, its state (steering, fallen back, or unknown when the router could not read its prober), for how long, the packets it matched, and the router's reason for a fall back.
+  - The paths table has a Steering column with each path's rules, a fallen back one in red.
+  - A router before 0.157.4, or one whose rules cannot be read, is drawn as before.
+
 ## 0.58.0 - Steering and a WAN by PPPoE — 2026-12-07
 
 ### Added

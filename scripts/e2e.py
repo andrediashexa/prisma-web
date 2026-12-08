@@ -1052,7 +1052,8 @@ def quality_checks(admin, R):
 def sdwan_checks(admin, args, router_id):
     """The SD-WAN map (#108): the hub (prisma-mock) and its branch (prisma-mock-sdwan) joined end to end -
     GRE by the overlay /30, measured; WireGuard, encrypted - the hub's IPsec tunnel to a far end no router
-    answers for, demoted; the BGP session over the GRE; and only the routers a user may see."""
+    answers for, demoted; the BGP session over the GRE; the hub's steering rules on the paths they use
+    (#110); and only the routers a user may see."""
     st, b = admin.post("/routers", {"name": f"e2e-branch-{uuid.uuid4().hex[:6]}", "api_url": "http://prisma-mock-sdwan:50051"})
     check(st == 201, "the simulated branch is registered", b)
     branch = b["id"]
@@ -1080,6 +1081,12 @@ def sdwan_checks(admin, args, router_id):
         check(len(ext) == 1 and ext[0]["external"] == "ext:198.51.100.30" and ext[0]["status"] == "demoted" and not ext[0]["b"]
               and any(n["id"] == "ext:198.51.100.30" and n["kind"] == "external" for n in g["nodes"]),
               "a tunnel to a far end no router answers for goes to an external node, demoted", ext)
+        rules = lambda e, mine_=False: [(r["name"], r["state"]) for r in (side(e, mine_) or {}).get("steering", [])]
+        check(rules(wg) == [("BRANCH-NET", "steering")] and rules(wg, True) == [] and rules(gre) == [],
+              "the hub's rule over its WireGuard is on the hub's end of that path only (#110)", (rules(wg), rules(wg, True), rules(gre)))
+        voice = ext[0]["a"]["steering"] if ext else []
+        check([(r["name"], r["dscp"], r["state"]) for r in voice] == [("VOICE", "ef", "fallen back")] and voice[0]["reason"].startswith("tun2 demoted: "),
+              "the rule over the demoted tun2 is on its path, fallen back with the box's reason", voice)
 
         name, pw = f"e2e-sdwan-{uuid.uuid4().hex[:6]}", uuid.uuid4().hex
         st, u = admin.post("/users", {"username": name, "password": pw, "role": "viewer"})

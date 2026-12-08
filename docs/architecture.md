@@ -434,7 +434,11 @@ sequenceDiagram
   good, not measured). The page draws it as an SVG (`lib/sdwan.ts`: the hubs in the centre, the
   others on a ring, parallel tunnels bent apart), with no graph library, and reads it every 5 s.
   The mock's `prisma-mock-sdwan` (`MOCK_SDWAN=branch`) is the far end of `prisma-mock`'s GRE and
-  WireGuard tunnels, with BGP over the GRE.
+  WireGuard tunnels, with BGP over the GRE. Since #110 the same read asks `ListSteeringRules`
+  (UNIMPLEMENTED before Prisma 0.157.4, or a failed read, is no rules), and each side carries the
+  rules whose `via` is its tunnel, with the box's `unreadable` sentence; the map marks a path that
+  steers rules, in the demoted colour when one fell back, and the path panel lists them with
+  their state and the box's reason.
 - **prisma-web's own update (#103):** the `updater` service (`back/crates/updater`) is the only
   container with the Docker socket; it has no port, and its networks reach the database, `back`'s
   `/api/health` and the internet. The back end never touches Docker: `routes/system_update.rs`

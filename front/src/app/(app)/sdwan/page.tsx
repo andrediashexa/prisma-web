@@ -6,10 +6,12 @@ import useSWR from "swr"
 import { LockIcon, LockOpenIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
+import { TONE } from "@/components/tunnels/steering"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { errorMessage, fetcher } from "@/lib/api"
+import { formatNumber, formatUptime } from "@/lib/format"
 import { figure, PROBE_LABEL, qualityState } from "@/lib/quality"
 import {
   bends,
@@ -23,19 +25,24 @@ import {
   REFRESH_MS,
   STATUS_COLOR,
   STATUS_LABEL,
+  steered,
+  steeringLabel,
   type MapEdge,
   type MapNode,
   type PathStatus,
   type Side,
   type Topology,
 } from "@/lib/sdwan"
+import { matchText, ruleState } from "@/lib/steering"
 import { MODE_LABEL } from "@/lib/tunnel-config"
+import { cn } from "@/lib/utils"
 
 const SIZE = 1000
 
 /**
  * The SD-WAN map of the fleet (#108): every router the user can see, its tunnels joined end to end
- * by the back end, each path coloured by the quality its prober measures, read every 5 s.
+ * by the back end, each path coloured by the quality its prober measures, read every 5 s. A path
+ * that carries steering rules says so, and which of them fell back (#110).
  */
 export default function SdwanPage() {
   const { data, error } = useSWR<Topology>("/sdwan/topology", fetcher, { refreshInterval: REFRESH_MS })
@@ -127,6 +134,7 @@ function MapSvg({ data, selected, onSelect }: { data: Topology; selected: { kind
         if (!p || !q) return null
         const { d, mid } = curve(p, q, bend[e.id] ?? 0)
         const chosen = selected?.kind === "edge" && selected.id === e.id
+        const steering = steeringLabel(e)
         return (
           <g key={e.id} data-sdwan-edge={e.id} data-status={e.status} className="cursor-pointer" onClick={() => onSelect({ kind: "edge", id: e.id })}>
             <path d={d} fill="none" stroke="transparent" strokeWidth={24} />
@@ -135,6 +143,21 @@ function MapSvg({ data, selected, onSelect }: { data: Topology; selected: { kind
               {inClear(e) ? "⚠ " : ""}
               {edgeLabel(e)}
             </text>
+            {steering.text && (
+              <text
+                x={mid.x}
+                y={mid.y + 20}
+                textAnchor="middle"
+                className="text-[18px]"
+                fill={steering.fallen ? STATUS_COLOR.demoted : "currentColor"}
+                paintOrder="stroke"
+                stroke="var(--background)"
+                strokeWidth={6}
+                data-sdwan-steering={steering.text}
+              >
+                ⇢ {steering.text}
+              </text>
+            )}
           </g>
         )
       })}
@@ -200,6 +223,33 @@ function SideCard({ s, nodes }: { s: Side; nodes: Record<string, MapNode> }) {
         <p className="text-destructive text-xs" data-sdwan-reason>
           {t.quality_reason} — routes learned over it: local-preference {t.quality_local_preference}; announced: prepended {t.quality_prepend}x
         </p>
+      )}
+      {(s.steering ?? []).length > 0 && (
+        <div className="space-y-1 pt-1" data-sdwan-steering-side>
+          <p className="text-xs font-medium">
+            Steers over it
+            {s.steering_unreadable && <span className="text-muted-foreground font-normal"> · state unknown: {s.steering_unreadable}</span>}
+          </p>
+          {s.steering.map((r) => {
+            const st = ruleState(r, s.steering_unreadable)
+            return (
+              <div key={r.name} className="flex flex-wrap items-center gap-x-2 text-xs" data-sdwan-steering-rule={r.name} data-state={r.state}>
+                <span className="font-mono">{r.name}</span>
+                <span className="text-muted-foreground">{matchText(r)}</span>
+                <Badge variant="outline" className={cn(TONE[st.tone])}>
+                  {st.label}
+                </Badge>
+                {r.state_seconds > 0 && <span className="text-muted-foreground">for {formatUptime(r.state_seconds)}</span>}
+                {r.packets >= 0 && <span className="text-muted-foreground tabular-nums">{formatNumber(r.packets)} packets</span>}
+                {r.reason && (
+                  <span className="text-destructive basis-full" data-sdwan-steering-reason>
+                    {r.reason}: its traffic follows the routing table
+                  </span>
+                )}
+              </div>
+            )
+          })}
+        </div>
       )}
       {s.bgp.length > 0 ? (
         <p className="text-xs" data-sdwan-bgp>
@@ -292,7 +342,8 @@ function PathsTable({ edges, nodes, onSelect }: { edges: MapEdge[]; nodes: Recor
               <th className="py-1 pr-3 font-normal">Tunnel</th>
               <th className="py-1 pr-3 font-normal">State</th>
               <th className="py-1 pr-3 font-normal">Measured</th>
-              <th className="py-1 font-normal">BGP</th>
+              <th className="py-1 pr-3 font-normal">BGP</th>
+              <th className="py-1 font-normal">Steering</th>
             </tr>
           </thead>
           <tbody>
@@ -312,7 +363,17 @@ function PathsTable({ edges, nodes, onSelect }: { edges: MapEdge[]; nodes: Recor
                   </span>
                 </td>
                 <td className="py-1 pr-3 tabular-nums">{edgeLabel(e)}</td>
-                <td className="py-1 text-xs">{[...e.a.bgp, ...(e.b?.bgp ?? [])].map((b) => `${b.peer} ${b.state}`).join(", ") || "—"}</td>
+                <td className="py-1 pr-3 text-xs">{[...e.a.bgp, ...(e.b?.bgp ?? [])].map((b) => `${b.peer} ${b.state}`).join(", ") || "—"}</td>
+                <td className="py-1 text-xs" data-sdwan-path-steering>
+                  {steered(e).length
+                    ? steered(e).map(({ side, rule }) => (
+                        <span key={`${side.node}/${rule.name}`} className={cn("mr-2 font-mono", rule.state === "fallen back" && "text-destructive")} data-state={rule.state}>
+                          {rule.name}
+                          {rule.state === "fallen back" ? " (fallen back)" : ""}
+                        </span>
+                      ))
+                    : "—"}
+                </td>
               </tr>
             ))}
           </tbody>

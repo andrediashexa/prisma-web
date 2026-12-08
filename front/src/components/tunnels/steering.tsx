@@ -34,7 +34,7 @@ import { networkOf, isSessionInterface } from "@/lib/wan"
 
 type Stage = (c: ConfigChange) => void
 
-const TONE = { good: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400", bad: "bg-red-500/15 text-red-700 dark:text-red-400", muted: "" }
+export const TONE = { good: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400", bad: "bg-red-500/15 text-red-700 dark:text-red-400", muted: "" }
 
 /** What a rule's checks need: each tunnel's families, and every subnet the box is connected to. */
 function context(tunnels: TypedTunnel[], interfaces: TypedInterface[]): SteeringContext {
