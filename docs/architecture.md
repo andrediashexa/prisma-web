@@ -423,6 +423,11 @@ sequenceDiagram
   configuration, from every text it hands over (`mask_text`) and from GetConfig. The mock leases
   addresses from documentation prefixes, follows them in its tunnels, accepts two sessions per
   range, and lists the session interfaces between 0.156.10 and 0.156.14 (`prisma-mock/src/wan.rs`).
+- **A router's latency (#112):** the status poll (`registry.rs`) times each call apart. `latency_ms`
+  is the round trip of the grpc.health.v1 check of `OperationalService`, which the box answers
+  without work (the fastest status call on a box with no health service); `status_read_ms` is the
+  whole read and `slowest_call` the call that answered last. The badge shows the round trip and
+  its title the rest, so a box's slow `GetSystem` is not read as a slow link.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

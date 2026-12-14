@@ -87,7 +87,13 @@ pub struct RouterStatus {
     pub system: Option<SystemInfo>,
     pub sessions: Option<SessionsSummary>,
     pub error: Option<String>,
+    /// The round trip: the health check of `OperationalService`, which the box answers without
+    /// work, or the fastest status call on a box with no health service (#112).
     pub latency_ms: Option<u64>,
+    /// The whole status read, ended by its slowest call (#112).
+    pub status_read_ms: Option<u64>,
+    /// The call that took longest: "GetSystem", "GetVersion" or "GetSessionsSummary".
+    pub slowest_call: Option<&'static str>,
     pub checked_at: chrono::DateTime<chrono::Utc>,
     /// Prisma did not answer because a console command is holding the
     /// account's process; the data is from the last query (issue #14).
@@ -393,6 +399,8 @@ impl Registry {
                         sessions: None,
                         error: Some(why.clone()),
                         latency_ms: None,
+                        status_read_ms: None,
+                        slowest_call: None,
                         checked_at: chrono::Utc::now(),
                         busy: false,
                         access: None,
@@ -404,21 +412,25 @@ impl Registry {
                     };
                 }
                 let started = Instant::now();
-                let (health, log_export, system_service, configuration, res) = tokio::join!(
-                    health(&h, "prisma.v1.OperationalService"),
+                let ((health, health_ms), log_export, system_service, configuration, res) = tokio::join!(
+                    async {
+                        let t = Instant::now();
+                        let answer = health(&h, "prisma.v1.OperationalService").await;
+                        (answer, answer.map(|_| t.elapsed().as_millis() as u64))
+                    },
                     health(&h, "prisma.v1.LogExport"),
                     health(&h, "prisma.v1.SystemService"),
                     health(&h, "prisma.v1.Configuration"),
                     tokio::time::timeout(STATUS_TIMEOUT, async {
                         let (mut a, mut b, mut c) = (h.ops(), h.ops(), h.ops());
                         tokio::try_join!(
-                            a.get_version(GetVersionRequest {}),
-                            b.get_system(GetSystemRequest {}),
-                            c.get_sessions_summary(GetSessionsSummaryRequest {}),
+                            timed(a.get_version(GetVersionRequest {})),
+                            timed(b.get_system(GetSystemRequest {})),
+                            timed(c.get_sessions_summary(GetSessionsSummaryRequest {})),
                         )
                     })
                 );
-                let latency = started.elapsed().as_millis() as u64;
+                let read_ms = started.elapsed().as_millis() as u64;
                 let mut st = RouterStatus {
                     id: h.id,
                     name: h.name.clone(),
@@ -428,6 +440,8 @@ impl Registry {
                     sessions: None,
                     error: None,
                     latency_ms: None,
+                    status_read_ms: None,
+                    slowest_call: None,
                     checked_at: chrono::Utc::now(),
                     busy: false,
                     access: None,
@@ -438,9 +452,10 @@ impl Registry {
                     maintenance: None,
                 };
                 match res {
-                    Ok(Ok((v, s, ss))) => {
+                    Ok(Ok(((v, v_ms), (s, s_ms), (ss, ss_ms)))) => {
                         st.online = true;
-                        st.latency_ms = Some(latency);
+                        let (latency, slowest) = round_trip(health_ms, &[("GetVersion", v_ms), ("GetSystem", s_ms), ("GetSessionsSummary", ss_ms)]);
+                        (st.latency_ms, st.status_read_ms, st.slowest_call) = (Some(latency), Some(read_ms), Some(slowest));
                         let (mut v, mut s) = (v.into_inner(), s.into_inner());
                         if v.hostname.is_empty() || s.hostname.is_empty() {
                             if let Some(name) = hostname_fallback(&h, &hostnames).await {
@@ -559,6 +574,20 @@ async fn health(h: &RouterHandle, service: &str) -> Option<&'static str> {
     health_word(resp.status)
 }
 
+/// A call's answer with how long it took.
+async fn timed<T, E>(f: impl std::future::Future<Output = Result<T, E>>) -> Result<(T, u64), E> {
+    let t = Instant::now();
+    f.await.map(|v| (v, t.elapsed().as_millis() as u64))
+}
+
+/// The round trip and the slowest status call (#112): the health check's time when the box
+/// answered it, else the fastest status call's; the slowest is the first of the longest.
+fn round_trip(health_ms: Option<u64>, calls: &[(&'static str, u64)]) -> (u64, &'static str) {
+    let fastest = calls.iter().map(|c| c.1).min().unwrap_or_default();
+    let slowest = calls.iter().fold(None::<(&'static str, u64)>, |m, &c| if m.is_some_and(|m| m.1 >= c.1) { m } else { Some(c) });
+    (health_ms.unwrap_or(fastest), slowest.map_or("", |c| c.0))
+}
+
 fn health_word(status: i32) -> Option<&'static str> {
     match ServingStatus::try_from(status).ok()? {
         ServingStatus::Serving => Some("serving"),
@@ -645,6 +674,20 @@ pub fn validate_api_url(raw: &str) -> AppResult<String> {
 
 fn valid_port(p: &str) -> bool {
     p.parse::<u16>().is_ok_and(|n| n > 0)
+}
+
+#[cfg(test)]
+mod round_trip_tests {
+    use super::round_trip;
+
+    #[test]
+    fn the_latency_is_the_round_trip_not_the_slowest_call() {
+        // A box 12 ms away whose GetSystem takes 640 ms of its own work (#112).
+        let calls = [("GetVersion", 310), ("GetSystem", 642), ("GetSessionsSummary", 40)];
+        assert_eq!(round_trip(Some(13), &calls), (13, "GetSystem"));
+        assert_eq!(round_trip(None, &calls), (40, "GetSystem"), "no health service: the fastest call");
+        assert_eq!(round_trip(Some(5), &[("GetVersion", 9), ("GetSystem", 9)]), (5, "GetVersion"), "a tie: the first");
+    }
 }
 
 #[cfg(test)]

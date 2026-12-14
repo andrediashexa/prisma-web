@@ -44,6 +44,7 @@ import { useMe } from "@/hooks/use-me"
 import { useFleetStatus, useRouters } from "@/hooks/use-routers"
 import { api, errorMessage, fetcher } from "@/lib/api"
 import { formatUptime } from "@/lib/format"
+import { latencyTitle } from "@/lib/latency"
 import { hasRole, isReadOnly, type RouterView, type TlsProfile, type VersionInfo, type WhoAmI } from "@/lib/types"
 
 type Dialogs = { kind: "edit"; router: RouterView | null } | { kind: "delete"; router: RouterView } | null
@@ -136,7 +137,7 @@ export default function RoutersPage() {
                           not serving
                         </Badge>
                       ) : s.online ? (
-                        <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+                        <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-300" title={latencyTitle(s)} data-latency>
                           online · {s.latency_ms} ms
                         </Badge>
                       ) : (
