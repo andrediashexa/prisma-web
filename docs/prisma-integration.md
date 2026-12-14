@@ -14,7 +14,7 @@ The key words MUST, SHOULD and MAY follow [RFC 2119](https://www.rfc-editor.org/
 | **Why** | The integration was built against the proto and a mock. What the mock assumes needs to be confirmed by the Prisma. |
 | **Who** | Whoever maintains the Prisma's management server. |
 | **Where** | `back/proto/prisma/v1/prisma.proto` (fetched by `scripts/fetch-contract.sh`, pinned in `prisma-contract.lock`, #91) and the Prisma's gRPC server. |
-| **When** | Before registering the first real device, reviewed on 2026-10-01 with the API guide (issue #9); kept up to each Prisma release since (section 4, now up to 0.157.7). |
+| **When** | Before registering the first real device, reviewed on 2026-10-01 with the API guide (issue #9); kept up to each Prisma release since (section 4, now up to 0.158.3). |
 | **How** | Answer section 1. The fields in section 2 go in as additions to `prisma.v1`. |
 | **How much** | 5 questions, all answered, and 6 suggestions, accepted as prismarouting #533. None requires `prisma.v2`. |
 
@@ -187,13 +187,13 @@ prisma-web compares it with the release recorded below and follows every entry.
 
 | Fetched to | From prismarouting | sha256 (`prisma-contract.lock`) |
 |---|---|---|
-| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.157.7 | `dfc628c47b307b1972c5a2142599a9cf83dd192deaec2b2a14608723570fb5b1` |
-| `docs/prisma-api.md` | `docs/api.md` at v0.157.7 | `8b8ba3e6d2b6ee87aaa31f9ff6372cd2f8d120bf332b07bbb6e2381b9ff321ea` |
-| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.157.7 | `7f048f006d813c1cf800ea7162c6c7b6a549855711939569f8a42420fb6205f0` |
+| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.158.3 | `dfc628c47b307b1972c5a2142599a9cf83dd192deaec2b2a14608723570fb5b1` |
+| `docs/prisma-api.md` | `docs/api.md` at v0.158.3 | `8b8ba3e6d2b6ee87aaa31f9ff6372cd2f8d120bf332b07bbb6e2381b9ff321ea` |
+| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.158.3 | `7f048f006d813c1cf800ea7162c6c7b6a549855711939569f8a42420fb6205f0` |
 
-0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15); 0.156.8 to 0.156.11 (#101) all three (the proto at 0.156.10 and 0.156.11); 0.156.12 to 0.156.16 (#102) all three (the proto at 0.156.12, 0.156.13, 0.156.14 and 0.156.16); 0.156.17 to 0.157.3 (#107) none; 0.157.4 to 0.157.7 (#109) all three (the proto at 0.157.4 and 0.157.5).
+0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15); 0.156.8 to 0.156.11 (#101) all three (the proto at 0.156.10 and 0.156.11); 0.156.12 to 0.156.16 (#102) all three (the proto at 0.156.12, 0.156.13, 0.156.14 and 0.156.16); 0.156.17 to 0.157.3 (#107) none; 0.157.4 to 0.157.7 (#109) all three (the proto at 0.157.4 and 0.157.5); 0.157.8 to 0.158.3 (#111) none.
 
-Read up to 0.157.7 in `clients.md` and the release notes; handled up to 0.157.7:
+Read up to 0.158.3 in `clients.md` and the release notes; handled up to 0.158.3:
 - 0.149.3 made an unknown `speed_bps` 0; prisma-web still treats 4294967295000 as unknown for
   0.149.2 boxes (#25).
 - 0.149.4: after an upgrade the API can refuse connections for a while on older boxes; the monitor
@@ -876,7 +876,16 @@ Read up to 0.157.7 in `clients.md` and the release notes; handled up to 0.157.7:
   offers nothing to edit on the session's own `pppoe-client<n>` row.
 - 0.157.7 (contract unchanged): a tunnel sourced from a DHCP or PPPoE WAN gets a /32 to its far
   end through that WAN (#646), and `show route` names a tunnel route's hop right (#647). Nothing
-  for prisma-web to change. The mock reports 0.157.7.
+  for prisma-web to change.
+- 0.157.8 to 0.158.3 (contract unchanged, #111): fixes inside the box, nothing for prisma-web to
+  change. 0.157.8: `exit` after a commit that touched FRR no longer says the change was discarded
+  (#648), which the console showed in the box's words; a tunnel made again under its name gets its
+  STAMP sockets back, so its quality is measured again instead of "no probe answered" (#649).
+  0.157.9, 0.158.1 and 0.158.2: IPsec against IOS-XE after a rekey collision or a deleted IKE SA,
+  and behind a NAT whose address changed (#650, #654, #655); the tunnel's SAs read the same.
+  0.158.0, a Y release: the medium's installer carries the PPPoE client (#644), and the MIB's
+  PPPoE group has its own OID (#653). 0.157.10 and 0.158.3 are documentation only. The main mock
+  and the SD-WAN branch mock report 0.158.3.
 - On 0.151.5 (seen 2026-10-05 on 192.0.2.166, #92) GetSchema states the static route's
   `<next-hop>` as kind `address` with `source: next_hops`, though its help says "an address, an
   interface, blackhole, Null0 or reject" and the box's own configuration holds

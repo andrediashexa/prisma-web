@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.59.1 - Prisma 0.158 — 2026-12-14
+
+### Changed
+- prisma-web follows Prisma up to 0.158.3 (#111). The API contract is the same as 0.157.7, byte for byte, so nothing in the interface changes. The fixes are inside the router: on 0.157.8 the console no longer says "uncommitted changes were discarded" on `exit` after a commit that touched routing, and a rebuilt tunnel's quality is measured again; later releases fix IPsec against Cisco IOS-XE and behind a NAT whose address changes.
+
+### Internal
+- The contract is pinned at v0.158.3, and the main mock and the SD-WAN branch mock report 0.158.3 (#111).
+
 ## 0.59.0 - Steering on the SD-WAN map — 2026-12-07
 
 ### Added
