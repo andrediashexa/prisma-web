@@ -576,6 +576,10 @@ def clear_checks(admin, R, router_id):
     the box's words, and every clear is in the change log."""
     status = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
     check(status.get("system_service") == "serving", "the fleet status says the box has SystemService (and Clear)", status)
+    check(isinstance(status.get("latency_ms"), int) and isinstance(status.get("status_read_ms"), int) and status["latency_ms"] <= status["status_read_ms"]
+          and status.get("slowest_call") in ("GetVersion", "GetSystem", "GetSessionsSummary"),
+          "the latency is the round trip, apart from the status read and the call that answered last (#112)",
+          {k: status.get(k) for k in ("latency_ms", "status_read_ms", "slowest_call")})
     peer = admin.get(f"{R}/bgp")[1]["neighbors"][0]["peer"]
     st, b = admin.post(f"{R}/clear", {"target": "bgp", "name": peer, "bgp": "soft_in"})
     check(st == 200 and b["command"] == f"clear ip bgp {peer} soft in", "a soft-in BGP clear reaches the box, which says the command", b)

@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.59.2 - The round trip as latency — 2026-12-14
+
+### Fixed
+- A router's latency on the Routers page and the fleet widget is the round trip again (#112). It was the time of the whole status read, ended by its slowest call: a box 12 ms away showed "online · 642 ms" because its GetSystem takes over half a second of its own work. The badge now shows the round trip (the gRPC health check), and its title says how long the status read took and which call answered last.
+
 ## 0.59.1 - Prisma 0.158 — 2026-12-14
 
 ### Changed

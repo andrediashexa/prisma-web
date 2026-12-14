@@ -437,7 +437,11 @@ export interface RouterStatus {
   /** No response because a console command holds the account; data from the last poll. */
   busy: boolean
   error: string | null
+  /** The round trip: the health check, or the fastest status call on a box without one (#112). */
   latency_ms: number | null
+  /** The whole status read, and the call that answered last (#112). */
+  status_read_ms: number | null
+  slowest_call: string | null
   /** Account and role the box gives prisma-web (WhoAmI); null when unknown (box older than 0.149.2). */
   access: WhoAmI | null
   /** grpc.health.v1: "not-serving" while the dataplane's statistics do not answer; null when the box cannot tell. */
