@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.59.3 - Prisma 0.158.6 — 2026-12-16
+
+### Changed
+- prisma-web follows Prisma up to 0.158.6 (#113). The API is the same as 0.158.3; the coverage map gains the console's `show system load`, `show interface drops` and `show running-config interface <name>`. Inside the router, `commit`, `rollback` and `save` are offered at every configuration level and `save` no longer warns right after a commit; 0.158.5 counts the CGNAT blocks left per pool and per worker, which prisma-web shows from its own reading (#114).
+
+### Internal
+- The contract is pinned at v0.158.6, and the main mock and the SD-WAN branch mock report 0.158.6 (#113).
+
 ## 0.59.2 - The round trip as latency — 2026-12-14
 
 ### Fixed
