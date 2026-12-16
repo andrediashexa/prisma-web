@@ -428,6 +428,13 @@ sequenceDiagram
   without work (the fastest status call on a box with no health service); `status_read_ms` is the
   whole read and `slowest_call` the call that answered last. The badge shows the round trip and
   its title the rest, so a box's slow `GetSystem` is not read as a slow link.
+- **The CGNAT blocks left to hand out (#114):** the blocks screen (`routes/cgnat_screens.rs`,
+  `blocks_json`) adds `free` to each worker of `ListBlocks` (its blocks less those in use and
+  those lent to another worker, never below 0) and to each pool, and `tightest`: the worker of a
+  dynamic pool with the fewest free, the one that refuses first since a subscriber draws only from
+  its own worker's slice; `low` under 10% of its slice. It is the figure Prisma 0.158.5 gives the
+  MIB (#661), computed from the reading the screen already makes; the status poll gains no call.
+  The table marks that worker and the screen says it (`lib/cgnat-blocks.ts`).
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

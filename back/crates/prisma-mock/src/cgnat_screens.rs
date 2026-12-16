@@ -92,13 +92,27 @@ pub fn memory(st: &State) -> CgnatMemory {
 }
 
 pub fn blocks() -> ListBlocksResponse {
-    let counts = |k: u64| BlockCounts { in_use: 1_200 * k, blocks: 2_048 * k, allocations: 51_000 * k, extensions: 900 * k, releases: 49_800 * k, refusals: k - 1, pinned: 0, ..Default::default() };
-    let workers: Vec<WorkerBlocks> = (1..=4).map(|t| WorkerBlocks { thread: t, counts: Some(counts(1)), lent: 0, ..Default::default() }).collect();
-    let pool = PoolBlocks { pool: "RFC6598".into(), holddown_seconds: 60, workers, total: Some(counts(4)), stride: 1, ..Default::default() };
-    let mut text = String::from("Pool RFC6598 (holddown 60 s)\n  thread  in use  blocks  allocations  releases  refusals\n");
+    // Worker 3 is nearly out, with 64 of its blocks lent to worker 1 (#114): 84 of 2048 free.
+    let counts = |in_use: u64, refusals: u64| BlockCounts { in_use, blocks: 2_048, allocations: 51_000, extensions: 900, releases: 49_800, refusals, pinned: 0, ..Default::default() };
+    let workers: Vec<WorkerBlocks> = [(1, 1_200, 0, 0), (2, 1_300, 0, 0), (3, 1_900, 64, 2), (4, 1_250, 0, 0)]
+        .into_iter()
+        .map(|(t, in_use, lent, refusals)| WorkerBlocks { thread: t, counts: Some(counts(in_use, refusals)), lent, ..Default::default() })
+        .collect();
+    let mut total = BlockCounts::default();
+    for c in workers.iter().filter_map(|w| w.counts) {
+        total.in_use += c.in_use;
+        total.blocks += c.blocks;
+        total.allocations += c.allocations;
+        total.extensions += c.extensions;
+        total.releases += c.releases;
+        total.refusals += c.refusals;
+    }
+    let pool = PoolBlocks { pool: "RFC6598".into(), holddown_seconds: 60, workers, total: Some(total), stride: 1, ..Default::default() };
+    let mut text = String::from("Pool RFC6598 (holddown 60 s)\n  thread  in use  blocks  free  allocations  releases  refusals\n");
     for w in &pool.workers {
         let c = w.counts.unwrap_or_default();
-        text += &format!("  {:>6}  {:>6}  {:>6}  {:>11}  {:>8}  {:>8}\n", w.thread, c.in_use, c.blocks, c.allocations, c.releases, c.refusals);
+        let free = c.blocks.saturating_sub(c.in_use).saturating_sub(u64::from(w.lent));
+        text += &format!("  {:>6}  {:>6}  {:>6}  {:>4}  {:>11}  {:>8}  {:>8}\n", w.thread, c.in_use, c.blocks, free, c.allocations, c.releases, c.refusals);
     }
     ListBlocksResponse { pools: vec![pool], text, ..Default::default() }
 }

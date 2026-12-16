@@ -35,6 +35,41 @@ fn translation_request(q: &HashMap<String, String>) -> Result<LookupTranslationR
     Ok(LookupTranslationRequest { public_address: address.to_string(), port, ..Default::default() })
 }
 
+/// Blocks a worker's slice can still hand out (#114): its blocks less those in use and those lent
+/// to another worker, the figure Prisma 0.158.5 gives the MIB (#661). Never below 0.
+fn free_blocks(c: &BlockCounts, lent: u32) -> u64 {
+    c.blocks.saturating_sub(c.in_use).saturating_sub(u64::from(lent))
+}
+
+/// `show cgnat blocks` with what is left to hand out (#114): `free` on each worker and pool, and
+/// `tightest`, the worker of a dynamic pool with the fewest blocks free - the one that refuses
+/// first, since a subscriber draws only from its own worker's slice. `low` under 10% of its slice.
+fn blocks_json(b: &ListBlocksResponse) -> Value {
+    let mut v = to_json(b);
+    let mut tightest: Option<(&str, u32, u64, u64)> = None;
+    for (i, p) in b.pools.iter().enumerate() {
+        let mut pool_free = 0;
+        for (j, w) in p.workers.iter().enumerate() {
+            let c = w.counts.unwrap_or_default();
+            let free = free_blocks(&c, w.lent);
+            pool_free += free;
+            v["pools"][i]["workers"][j]["free"] = json!(free);
+            if !p.reserve && c.blocks > 0 && tightest.is_none_or(|t| free < t.2) {
+                tightest = Some((&p.pool, w.thread, free, c.blocks));
+            }
+        }
+        if p.workers.is_empty() {
+            pool_free = free_blocks(&p.total.unwrap_or_default(), 0);
+        }
+        v["pools"][i]["free"] = json!(pool_free);
+    }
+    v["tightest"] = match tightest {
+        Some((pool, thread, free, blocks)) => json!({ "pool": pool, "thread": thread, "free": free, "blocks": blocks, "low": free * 10 < blocks }),
+        None => Value::Null,
+    };
+    v
+}
+
 /// `show cgnat ha peer <file>` through GetHaStatus (Prisma 0.152.11, #95).
 const PEER_PATH_SINCE: (u32, u32, u32) = (0, 152, 11);
 
@@ -80,7 +115,7 @@ pub async fn screen(
         }
         "drops" => to_json(&ops.get_drops(req(GetDropsRequest {})).await?.into_inner()),
         "memory" => to_json(&ops.get_cgnat_memory(req(GetCgnatMemoryRequest {})).await?.into_inner()),
-        "blocks" => to_json(&ops.list_blocks(req(ListBlocksRequest {})).await?.into_inner()),
+        "blocks" => blocks_json(&ops.list_blocks(req(ListBlocksRequest {})).await?.into_inner()),
         "identity" => to_json(&ops.get_identity(req(GetIdentityRequest {})).await?.into_inner()),
         "history" => {
             let h = ops.verify_history(req(VerifyHistoryRequest {})).await?.into_inner();
@@ -135,6 +170,21 @@ mod tests {
         assert!(translation_request(&q(&[("address", "nope"), ("port", "1")])).is_err());
         assert!(translation_request(&q(&[("address", "203.0.113.7"), ("port", "0")])).is_err());
         assert!(translation_request(&q(&[("address", "203.0.113.7")])).is_err());
+    }
+
+    #[test]
+    fn free_blocks_leave_out_the_lent_and_the_tightest_worker_is_named() {
+        let w = |thread, in_use, blocks, lent| WorkerBlocks { thread, counts: Some(BlockCounts { in_use, blocks, ..Default::default() }), lent };
+        let dynamic = PoolBlocks { pool: "RFC6598".into(), workers: vec![w(1, 1_200, 2_048, 0), w(2, 1_900, 2_048, 64), w(3, 2_100, 2_048, 0)], ..Default::default() };
+        let reserve = PoolBlocks { pool: "DET".into(), reserve: true, workers: vec![w(1, 99, 100, 0)], ..Default::default() };
+        let v = blocks_json(&ListBlocksResponse { pools: vec![dynamic, reserve], ..Default::default() });
+        let free: Vec<u64> = (0..3).map(|j| v["pools"][0]["workers"][j]["free"].as_u64().unwrap()).collect();
+        assert_eq!(free, [848, 84, 0], "less in use and lent, never below 0");
+        assert_eq!(v["pools"][0]["free"], 932);
+        assert_eq!(v["tightest"], json!({ "pool": "RFC6598", "thread": 3, "free": 0, "blocks": 2048, "low": true }), "a reserve is never the tightest");
+        let roomy = PoolBlocks { pool: "P".into(), workers: vec![w(1, 100, 1_000, 0)], ..Default::default() };
+        assert_eq!(blocks_json(&ListBlocksResponse { pools: vec![roomy], ..Default::default() })["tightest"]["low"], false);
+        assert_eq!(blocks_json(&ListBlocksResponse::default())["tightest"], Value::Null);
     }
 
     #[test]
