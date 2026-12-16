@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useFleetStatus } from "@/hooks/use-routers"
 import { api, ApiError, errorMessage, fetcher } from "@/lib/api"
+import { isTightest, tightestLabel } from "@/lib/cgnat-blocks"
 import { formatBytes, formatNumber } from "@/lib/format"
 import { HA_PEER_PATH_FROM, peerPathError, releaseAtLeast, vrFamily, vrKey } from "@/lib/release"
 import { routerApi } from "@/lib/types"
@@ -92,6 +93,16 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
     case "blocks":
       return (
         <>
+          {s.tightest && (
+            <p
+              data-blocks-tightest
+              data-low={s.tightest.low ? "true" : "false"}
+              role={s.tightest.low ? "alert" : undefined}
+              className={s.tightest.low ? "text-destructive text-sm" : "text-muted-foreground text-sm"}
+            >
+              {tightestLabel(s.tightest)}
+            </p>
+          )}
           {(s.pools ?? []).map((p: any) => (
             <div key={p.pool} className="space-y-2">
               <h4 className="text-sm font-medium">
@@ -103,22 +114,41 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
                     <TableHead>Worker</TableHead>
                     <TableHead className="text-right">In use</TableHead>
                     <TableHead className="text-right">Blocks</TableHead>
+                    <TableHead className="text-right">Lent</TableHead>
+                    <TableHead className="text-right">Free</TableHead>
                     <TableHead className="text-right">Allocations</TableHead>
                     <TableHead className="text-right">Releases</TableHead>
                     <TableHead className="text-right">Refusals</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {[...(p.workers ?? []).map((w: any) => [`thread ${w.thread}`, w.counts]), ["total", p.total]].map(([k, c]: any) => (
-                    <TableRow key={k}>
-                      <TableCell>{k}</TableCell>
-                      {["in_use", "blocks", "allocations", "releases", "refusals"].map((f) => (
-                        <TableCell key={f} className="text-right tabular-nums">
-                          {formatNumber(c?.[f] ?? 0)}
+                  {[
+                    ...(p.workers ?? []).map((w: any) => ({ k: `thread ${w.thread}`, c: w.counts, lent: w.lent ?? 0, free: w.free, thread: w.thread })),
+                    { k: "total", c: p.total, lent: (p.workers ?? []).reduce((n: number, w: any) => n + (w.lent ?? 0), 0), free: p.free },
+                  ].map(({ k, c, lent, free, thread }: any) => {
+                    const tight = thread !== undefined && isTightest(s.tightest, p.pool, thread)
+                    return (
+                      <TableRow key={k} data-blocks-row={k} data-tightest={tight ? "true" : undefined}>
+                        <TableCell>
+                          {k} {tight && <Badge variant={s.tightest.low ? "destructive" : "secondary"}>runs out first</Badge>}
                         </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
+                        {["in_use", "blocks"].map((f) => (
+                          <TableCell key={f} className="text-right tabular-nums">
+                            {formatNumber(c?.[f] ?? 0)}
+                          </TableCell>
+                        ))}
+                        <TableCell className="text-right tabular-nums">{formatNumber(lent)}</TableCell>
+                        <TableCell className="text-right tabular-nums" data-blocks-free>
+                          {free === undefined ? "—" : formatNumber(free)}
+                        </TableCell>
+                        {["allocations", "releases", "refusals"].map((f) => (
+                          <TableCell key={f} className="text-right tabular-nums">
+                            {formatNumber(c?.[f] ?? 0)}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
             </div>

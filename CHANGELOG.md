@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.60.0 - The CGNAT blocks left to hand out — 2026-12-16
+
+### Added
+- The CGNAT blocks screen shows how many blocks each worker and each pool still has free, leaving out those lent to another worker, and names the worker that runs out first, in red under 10% of its slice (#114). A subscriber draws blocks only from its own worker's slice, so a pool refuses there first even when its total looks healthy. It is the figure Prisma 0.158.5 adds to its MIB, read from what the router already answers.
+
 ## 0.59.3 - Prisma 0.158.6 — 2026-12-16
 
 ### Changed
