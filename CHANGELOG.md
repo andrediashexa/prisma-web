@@ -16,6 +16,12 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.65.0 - What exactly was done — 2026-12-17
+
+### Added
+- Clicking an entry of Recent activity opens what exactly was done (#119): one sentence in plain words ("admin applied a change to prisma-hq, to be confirmed within 5 min", "admin ran `show ip route` on prisma-hq", "admin scheduled a reboot of prisma-hq for tomorrow 03:00"), then who, when, from which address, on which router and whether it worked, with the error when it did not; the change's diff, its comment and revision, an edit's before and after, the router's refusal, and everything else the change log recorded. The widget's entries say the sentence too. The change log page's expanded rows show the same.
+- Every action prisma-web records has a label in the change log (scheduled commits and reboots, certificates, PPPoE history searches, router access, prisma-web's own updates).
+
 ## 0.64.1 - A router's latency is its ping — 2026-12-17
 
 ### Fixed

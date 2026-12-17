@@ -4,8 +4,8 @@ import { Fragment, useState } from "react"
 import useSWRInfinite from "swr/infinite"
 import { ChevronRightIcon, Loader2Icon } from "lucide-react"
 
-import { ACTION_LABEL, AuditActionBadge } from "@/components/audit-action"
-import { DiffView } from "@/components/config/diff-view"
+import { AuditActionBadge } from "@/components/audit-action"
+import { AuditEntryBody } from "@/components/audit-entry"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { fetcher } from "@/lib/api"
 import { formatDateTime } from "@/lib/format"
-import type { AuditEntry, AuditPage } from "@/lib/types"
+import type { AuditPage } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const FILTERS = [
@@ -108,7 +108,7 @@ export default function AuditPageView() {
                     <TableRow className="hover:bg-transparent">
                       <TableCell />
                       <TableCell colSpan={5}>
-                        <AuditDetails entry={e} />
+                        <AuditEntryBody entry={e} />
                       </TableCell>
                     </TableRow>
                   )}
@@ -128,41 +128,5 @@ export default function AuditPageView() {
         </div>
       )}
     </>
-  )
-}
-
-/** Shows `{field: {from, to}}` changes as a diff; everything else as JSON. */
-function AuditDetails({ entry }: { entry: AuditEntry }) {
-  const changes = Object.entries(entry.details).filter(
-    ([, v]) => v && typeof v === "object" && "from" in (v as object) && "to" in (v as object),
-  ) as [string, { from: unknown; to: unknown }][]
-  const diff = typeof entry.details.diff === "string" ? entry.details.diff : null
-  const rest = Object.fromEntries(
-    Object.entries(entry.details).filter(([k]) => k !== "diff" && !changes.some(([c]) => c === k)),
-  )
-  const show = (v: unknown) => (v === null || v === undefined || v === "" ? "∅" : String(v))
-
-  return (
-    <div className="space-y-3 py-1 text-sm">
-      <div className="text-muted-foreground text-xs">
-        #{entry.id} · {ACTION_LABEL[entry.action] ? entry.action : "event"}
-      </div>
-      {changes.length > 0 && (
-        <div className="grid gap-1.5">
-          {changes.map(([field, { from, to }]) => (
-            <div key={field} className="flex flex-wrap items-center gap-2 font-mono text-xs">
-              <span className="text-muted-foreground w-28">{field}</span>
-              <span className="bg-destructive/10 text-destructive rounded px-1.5 py-0.5 line-through">{show(from)}</span>
-              <span className="text-muted-foreground">→</span>
-              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">{show(to)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      {diff && <DiffView diff={diff} />}
-      {Object.keys(rest).length > 0 && (
-        <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs">{JSON.stringify(rest, null, 2)}</pre>
-      )}
-    </div>
   )
 }

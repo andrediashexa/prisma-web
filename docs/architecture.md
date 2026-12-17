@@ -479,6 +479,14 @@ sequenceDiagram
   not recorded. A peer is an address or an interface name, checked before the box; one with no
   session is 404. Clicking a session on the BGP page or in the BGP widget opens
   `components/routing/bgp-neighbor-sheet.tsx`.
+- **What exactly was done (#119):** an entry of the change log reads as a sentence
+  (`lib/audit-describe.ts`: "admin applied a change to prisma-hq, to be confirmed within 5 min"),
+  one per action prisma-web records, then the facts it recorded, labelled. `components/audit-entry.tsx`
+  shows who, when (exact and relative), from which address, on which router (a link), whether it
+  worked and the error when it did not, an edit's before and after, a change's diff, the router's
+  diagnostics, and everything else recorded that the description did not say, so nothing is
+  hidden. Clicking an entry of the Recent activity widget opens it in a dialog; the change log's
+  expanded rows use the same body. Front end only: each entry already carries its details.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their
