@@ -2,6 +2,7 @@ mod audit;
 mod access;
 mod auth;
 mod config;
+mod contents;
 mod config_model;
 mod error;
 mod grpc;
@@ -67,6 +68,9 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(auth::purge_expired_sessions(db.clone()));
     tokio::spawn(routers.clone().monitor());
     tokio::spawn(routes::system_update::audit_outcomes(db.clone(), cfg.updater_spool.clone()));
+    // Whose content an address is (#130): the shipped catalog, refreshed daily.
+    contents::seed(&db).await?;
+    tokio::spawn(contents::refresher(db.clone(), cfg.content_refresh));
 
     let state = AppState {
         db,

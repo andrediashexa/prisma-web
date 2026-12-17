@@ -517,6 +517,19 @@ sequenceDiagram
   90%, red when full) and the connections it was refused for want of a port (`lib/cgnat-top.ts`).
   On the CGNAT page, the router's dashboard and as the "Top port users" widget; not on a box before
   0.150.3 (501).
+- **Whose content an address is (#130):** `contents.rs` ships a catalog (Google/YouTube, Google
+  Cloud, Meta, Netflix, Microsoft, Apple, TikTok/ByteDance, Globo, Valve, Riot, and the shared
+  CDNs Akamai, Cloudflare, Amazon CloudFront and Fastly; each AS checked against its holder) and
+  refreshes it daily (`CONTENT_REFRESH`): the ranges a provider publishes (`goog.json`,
+  `cloud.json`, Cloudflare's lists, AWS's CloudFront ranges) as source `list`, and the prefixes
+  its ASes announce (RIPEstat) as `asn`; a source that fails or answers nothing keeps its last
+  set. Administrators add contents and their own prefixes (`manual`); `dns` is for phase 2.
+  Prefixes are `cidr` with a GiST index; an address or a route is matched by `>>=`, the more
+  trusted source first (manual, dns, list, asn), then the longest prefix, then a shared CDN, so
+  Google Cloud's customers (more specific in `cloud.json`) are not called Google. `routes/contents.rs`:
+  the catalog, `lookup`, `classify` (a table's addresses in one query) and the edits, each in the
+  change log. The front's `/contents` page, and `ContentTag` beside BGP peers and routes
+  (`hooks/use-content-labels.ts`). No subscriber data.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

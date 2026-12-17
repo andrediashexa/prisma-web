@@ -55,6 +55,8 @@ import {
 import type { BgpNeighbor } from "@/lib/types"
 import { LISTEN_LIMIT_DEFAULT } from "@/lib/wan"
 import { useT } from "@/components/i18n-provider"
+import { ContentTag } from "@/components/content-tag"
+import { useContentLabels } from "@/hooks/use-content-labels"
 
 type Stage = (...e: StagedEdit[]) => void
 
@@ -95,6 +97,8 @@ export function BgpPanel({
   const configured = bgp?.neighbors ?? []
   // Sessions the box reports that the configuration does not name (another VRF) are listed, read-only.
   const others = (live ?? []).filter((l) => !configured.some((n) => n.address === l.peer))
+  // Whose content each peer's address is (#130).
+  const contentOf = useContentLabels([...configured.map((n) => n.address), ...others.map((l) => l.peer)])
   const liveOf = (address: string) => live?.find((l) => l.peer === address && l.vrf === "default") ?? live?.find((l) => l.peer === address)
 
   return (
@@ -162,6 +166,7 @@ export function BgpPanel({
                         ) : (
                           n.address
                         )}
+                        <ContentTag match={contentOf.get(n.address)} className="ml-2" />
                         {n.typed?.is_peer_group && (
                           <Badge variant="outline" className="ml-2 font-sans text-[10px]">
                             {t("peer group")}
@@ -245,6 +250,7 @@ export function BgpPanel({
                       ) : (
                         n.peer
                       )}
+                      <ContentTag match={contentOf.get(n.peer)} className="ml-2" />
                     </div>
                     {/* Under the address, so a phone keeps the state in sight. */}
                     {n.dynamic && (
