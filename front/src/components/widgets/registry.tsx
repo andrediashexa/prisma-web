@@ -2,8 +2,9 @@
 
 import { tx } from "@/lib/i18n"
 import { useT } from "@/components/i18n-provider"
-import { ActivityIcon, BarChart3Icon, CpuIcon, GaugeIcon, NetworkIcon, ServerIcon, ShareIcon, TrendingUpIcon, TimerIcon, UnplugIcon, UsersIcon } from "lucide-react"
+import { TrophyIcon, ActivityIcon, BarChart3Icon, CpuIcon, GaugeIcon, NetworkIcon, ServerIcon, ShareIcon, TrendingUpIcon, TimerIcon, UnplugIcon, UsersIcon } from "lucide-react"
 
+import { TopPortsCard } from "@/components/cgnat/top-ports-card"
 import { TrafficChart } from "@/components/traffic-chart"
 import { Card, CardContent } from "@/components/ui/card"
 import type { RouterView } from "@/lib/types"
@@ -82,6 +83,14 @@ export const WIDGETS: Record<WidgetType, WidgetDef> = {
     title: tx("CGNAT"),
     description: tx("Chart of sessions and subscribers over time"),
     icon: UsersIcon,
+    defaultSize: 2,
+    perRouter: true,
+  },
+  // The subscribers using the most CGNAT ports (#128).
+  "cgnat-top": {
+    title: tx("Top port users"),
+    description: tx("The CGNAT subscribers using the most ports, ranked, with how full their blocks are"),
+    icon: TrophyIcon,
     defaultSize: 2,
     perRouter: true,
   },
@@ -238,6 +247,8 @@ export function WidgetView({ widget, routers }: { widget: Widget; routers: Route
       return routerId ? <LoadWidget routerId={routerId} title={router ? `${t("Dataplane load")} · ${router.name}` : undefined} /> : null
     case "activity":
       return <ActivityWidget routerId={router?.id} />
+    case "cgnat-top":
+      return routerId ? <TopPortsCard routerId={routerId} compact title={router ? `${t("Top port users")} · ${router.name}` : undefined} /> : null
   }
 }
 

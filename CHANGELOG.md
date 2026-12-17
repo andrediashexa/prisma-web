@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.72.0 - The heaviest port users — 2026-12-17
+
+### Added
+- The CGNAT subscribers using the most ports, ranked (#128): each one's inside address, pool and blocks, a bar of how full its blocks are, the ports in use of the total, and the connections it was refused for want of a port; 10, 25 or 50 of them, out of every subscriber holding blocks. On the CGNAT page, on the router's dashboard, and as the "Top port users" widget for the home page.
+
 ## 0.71.0 - A BGP session, easy to read — 2026-12-17
 
 ### Changed

@@ -9,6 +9,7 @@ import { ClearAction, useClears } from "@/components/clear-action"
 import { GlobalDialog } from "@/components/cgnat/global-dialog"
 import { LOG_KIND_LABEL, LoggingDialog } from "@/components/cgnat/logging-dialog"
 import { CgnatDiagnostics } from "@/components/cgnat/diagnostics"
+import { TopPortsCard } from "@/components/cgnat/top-ports-card"
 import { LiveLog } from "@/components/cgnat/live-log"
 import { PoolDialog } from "@/components/cgnat/pool-dialog"
 import { ChangeReview } from "@/components/config/change-review"
@@ -94,6 +95,8 @@ export default function CgnatPage() {
       {typed.error && <p className="text-destructive text-sm">Could not read the typed configuration: {typed.error.message}</p>}
       <StagedChanges cc={cc} />
       <CgnatWidget routerId={id} title={t("Sessions and subscribers")} />
+      {/* The subscribers using the most ports (#128). */}
+      <TopPortsCard routerId={id} />
 
       {config ? (
         <GlobalCard config={config} canChange={canChange} staged={staged("cgnat-global")} onEdit={() => setEditing("global")} />
