@@ -25,6 +25,7 @@ import {
   type RouteSummary,
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 /** Output of a VTY `show` command: the route view of boxes without RouteService. */
 function useShow(routerId: string, command: string) {
@@ -42,13 +43,14 @@ export default function RoutingTablePage() {
 }
 
 function RouteTables({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const v4 = useShow(routerId, "show ip route")
   const v6 = useShow(routerId, "show ipv6 route")
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Routing table</CardTitle>
-        <CardDescription>VTY output: this router predates RouteService (Prisma 0.149.2)</CardDescription>
+        <CardTitle>{t("Routing table")}</CardTitle>
+        <CardDescription>{t("VTY output: this router predates RouteService (Prisma 0.149.2)")}</CardDescription>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="v4">
@@ -125,6 +127,7 @@ function routesPath(routerId: string, f: Filters, token: string) {
  * the pages already read.
  */
 function Routes({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const summary = useSWR<RouteSummary>(routerApi(routerId, "/routes/summary"), fetcher, {
     refreshInterval: 30_000,
     shouldRetryOnError: false,
@@ -173,15 +176,15 @@ function Routes({ routerId }: { routerId: string }) {
 
       <Card className="py-0">
         <CardHeader className="pt-6">
-          <CardTitle>Routing table</CardTitle>
+          <CardTitle>{t("Routing table")}</CardTitle>
           <CardDescription>
-            <span className="font-mono">&gt;</span> selected, <span className="font-mono">*</span> in the FIB
+            <span className="font-mono">&gt;</span> {t("selected,")} <span className="font-mono">*</span> in the FIB
             {data?.snapshot_at && <> · snapshot taken {formatDateTime(data.snapshot_at)}</>}
           </CardDescription>
           <CardAction>
             <Button variant="outline" size="sm" onClick={() => apply({})} disabled={list.isLoading}>
               <RefreshCwIcon className={cn(list.isValidating && "animate-spin")} />
-              New snapshot
+              {t("New snapshot")}
             </Button>
           </CardAction>
         </CardHeader>
@@ -197,11 +200,11 @@ function Routes({ routerId }: { routerId: string }) {
             <Input
               value={prefixDraft}
               onChange={(e) => setPrefixDraft(e.target.value)}
-              placeholder="Prefix, e.g. 10.0.0.0/8"
-              aria-label="Prefix (and the prefixes inside it)"
+              placeholder={t("Prefix, e.g. 10.0.0.0/8")}
+              aria-label={t("Prefix (and the prefixes inside it)")}
               className="w-56 font-mono"
             />
-            <Button type="submit" variant="secondary" size="icon" aria-label="Search">
+            <Button type="submit" variant="secondary" size="icon" aria-label={t("Search")}>
               <SearchIcon />
             </Button>
             {filters.prefix && (
@@ -209,7 +212,7 @@ function Routes({ routerId }: { routerId: string }) {
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Clear prefix"
+                aria-label={t("Clear prefix")}
                 onClick={() => {
                   setPrefixDraft("")
                   apply({ prefix: "" })
@@ -221,7 +224,7 @@ function Routes({ routerId }: { routerId: string }) {
           </form>
           <FilterSelect label="VRF" value={filters.vrf} onChange={(vrf) => apply({ vrf })} options={vrfs.map((v) => [v, v])} />
           <FilterSelect
-            label="Family"
+            label={t("Family")}
             value={filters.family}
             onChange={(family) => apply({ family })}
             options={[
@@ -230,14 +233,14 @@ function Routes({ routerId }: { routerId: string }) {
             ]}
           />
           <FilterSelect
-            label="Protocol"
+            label={t("Protocol")}
             value={filters.protocol}
             onChange={(protocol) => apply({ protocol })}
             options={protocols.map((p) => [p, p])}
           />
           <div className="flex items-center gap-2 pb-2">
             <Switch id="routes-selected" checked={filters.selected} onCheckedChange={(selected) => apply({ selected })} />
-            <Label htmlFor="routes-selected">Selected only</Label>
+            <Label htmlFor="routes-selected">{t("Selected only")}</Label>
           </div>
         </CardContent>
 
@@ -250,7 +253,7 @@ function Routes({ routerId }: { routerId: string }) {
             </p>
             {expired && (
               <Button variant="outline" size="sm" onClick={() => apply({})}>
-                New snapshot
+                {t("New snapshot")}
               </Button>
             )}
           </CardContent>
@@ -259,18 +262,18 @@ function Routes({ routerId }: { routerId: string }) {
             <Skeleton className="h-64 w-full" />
           </CardContent>
         ) : data.routes.length === 0 ? (
-          <CardContent className="text-muted-foreground pb-6 text-sm">No route matches these filters.</CardContent>
+          <CardContent className="text-muted-foreground pb-6 text-sm">{t("No route matches these filters.")}</CardContent>
         ) : (
           <div className={cn("max-h-[70vh] overflow-auto", list.isValidating && "opacity-60")}>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-6">Prefix</TableHead>
-                  <TableHead>Protocol</TableHead>
+                  <TableHead className="pl-6">{t("Prefix")}</TableHead>
+                  <TableHead>{t("Protocol")}</TableHead>
                   <TableHead>VRF</TableHead>
-                  <TableHead className="text-right">Distance/metric</TableHead>
-                  <TableHead>Next hops</TableHead>
-                  <TableHead className="pr-6 text-right">Age</TableHead>
+                  <TableHead className="text-right">{t("Distance/metric")}</TableHead>
+                  <TableHead>{t("Next hops")}</TableHead>
+                  <TableHead className="pr-6 text-right">{t("Age")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -293,7 +296,7 @@ function Routes({ routerId }: { routerId: string }) {
           </p>
           <div className="flex items-center gap-2">
             <Select value={filters.pageSize} onValueChange={(pageSize) => apply({ pageSize })}>
-              <SelectTrigger size="sm" className="w-32" aria-label="Routes per page">
+              <SelectTrigger size="sm" className="w-32" aria-label={t("Routes per page")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -306,7 +309,7 @@ function Routes({ routerId }: { routerId: string }) {
             </Select>
             <Button variant="outline" size="sm" disabled={pages.length < 2} onClick={() => setPages((p) => p.slice(0, -1))}>
               <ChevronLeftIcon />
-              Back
+              {t("Back")}
             </Button>
             <Button
               variant="outline"
@@ -316,7 +319,7 @@ function Routes({ routerId }: { routerId: string }) {
                 data && setPages((p) => [...p, { token: data.next_page_token, offset: page.offset + data.routes.length }])
               }
             >
-              Next
+              {t("Next")}
               <ChevronRightIcon />
             </Button>
           </div>
@@ -337,6 +340,7 @@ function FilterSelect({
   onChange: (v: string) => void
   options: [string, string][]
 }) {
+  const { t } = useT()
   return (
     <div className="grid gap-1">
       <Label className="text-muted-foreground text-xs">{label}</Label>
@@ -345,7 +349,7 @@ function FilterSelect({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ALL}>Any</SelectItem>
+          <SelectItem value={ALL}>{t("Any")}</SelectItem>
           {options.map(([v, text]) => (
             <SelectItem key={v} value={v}>
               {text}
@@ -403,12 +407,13 @@ function RouteSummaryCard({
   error?: unknown
   onPick: (vrf: string, family: number, protocol: string) => void
 }) {
+  const { t: tr } = useT()
   const totals = summary?.counts.reduce((t, c) => ({ rib: t.rib + c.rib, fib: t.fib + c.fib }), { rib: 0, fib: 0 })
   return (
     <Card className="py-0">
       <CardHeader className="pt-6">
-        <CardTitle>Route summary</CardTitle>
-        <CardDescription>Routes in the RIB and in the FIB, as zebra counts them. Pick a row to list its routes.</CardDescription>
+        <CardTitle>{tr("Route summary")}</CardTitle>
+        <CardDescription>{tr("Routes in the RIB and in the FIB, as zebra counts them. Pick a row to list its routes.")}</CardDescription>
       </CardHeader>
       {error ? (
         <CardContent className="text-destructive pb-6 text-sm">{errorMessage(error)}</CardContent>
@@ -417,15 +422,15 @@ function RouteSummaryCard({
           <Skeleton className="h-24 w-full" />
         </CardContent>
       ) : summary.counts.length === 0 ? (
-        <CardContent className="text-muted-foreground pb-6 text-sm">The router holds no routes.</CardContent>
+        <CardContent className="text-muted-foreground pb-6 text-sm">{tr("The router holds no routes.")}</CardContent>
       ) : (
         <div className="overflow-x-auto pb-2">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-6">VRF</TableHead>
-                <TableHead>Family</TableHead>
-                <TableHead>Protocol</TableHead>
+                <TableHead>{tr("Family")}</TableHead>
+                <TableHead>{tr("Protocol")}</TableHead>
                 <TableHead className="text-right">RIB</TableHead>
                 <TableHead className="pr-6 text-right">FIB</TableHead>
               </TableRow>
@@ -447,7 +452,7 @@ function RouteSummaryCard({
               {totals && (
                 <TableRow className="font-medium">
                   <TableCell className="pl-6" colSpan={3}>
-                    Total
+                    {tr("Total")}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatNumber(totals.rib)}</TableCell>
                   <TableCell className="pr-6 text-right tabular-nums">{formatNumber(totals.fib)}</TableCell>

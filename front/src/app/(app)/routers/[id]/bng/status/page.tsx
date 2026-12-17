@@ -11,9 +11,11 @@ import { fetcher } from "@/lib/api"
 import { formatPlan } from "@/lib/bng"
 import { formatNumber } from "@/lib/format"
 import { routerApi, type PppoeSummary } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /** `show pppoe summary` (Prisma 0.155.7, #98): the control plane, its RADIUS servers and what it runs on. */
 export default function BngStatusPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const { data: s, error } = useSWR<PppoeSummary>(routerApi(id, "/pppoe/summary"), fetcher, { refreshInterval: 15_000 })
   if (error) return <BngError error={error} />
@@ -23,22 +25,22 @@ export default function BngStatusPage() {
       <Section title="PPPoE" loading={!s} empty={!!s && !s.configured}>
         {s?.configured && (
           <dl className="grid gap-x-6 gap-y-3 px-6 pb-4 text-sm sm:grid-cols-2 lg:grid-cols-3" data-pppoe-summary>
-            <Item label="Control plane">
+            <Item label={t("Control plane")}>
               <Badge variant={running ? "secondary" : "destructive"} data-control-plane={s.control_plane}>
                 {s.control_plane}
               </Badge>
             </Item>
-            <Item label="Sessions">
+            <Item label={t("Sessions")}>
               {formatNumber(s.sessions_active)} active, {formatNumber(s.sessions_starting)} starting, {formatNumber(s.sessions_finishing)} finishing
               <span className="text-muted-foreground"> of {s.session_limit ? formatNumber(s.session_limit) : "no limit"}</span>
             </Item>
-            <Item label="Access interfaces">
+            <Item label={t("Access interfaces")}>
               <span className="font-mono">{s.access_interfaces.join(", ") || "—"}</span>
             </Item>
-            <Item label="Gateway">
+            <Item label={t("Gateway")}>
               <span className="font-mono">{s.gateway || "—"}</span>
             </Item>
-            <Item label="Address pools">
+            <Item label={t("Address pools")}>
               <span className="font-mono">{s.address_pools.join(", ") || "from RADIUS only"}</span>
             </Item>
             <Item label="IPv6">
@@ -53,26 +55,26 @@ export default function BngStatusPage() {
                 "from RADIUS only"
               )}
             </Item>
-            <Item label="Default plan">{formatPlan(s.rate_limit_default_down_kbit, s.rate_limit_default_up_kbit)}</Item>
-            <Item label="Enforced by">
+            <Item label={t("Default plan")}>{formatPlan(s.rate_limit_default_down_kbit, s.rate_limit_default_up_kbit)}</Item>
+            <Item label={t("Enforced by")}>
               download {s.rate_limit_download || "—"}, upload {s.rate_limit_upload || "—"}
             </Item>
-            <Item label="Refused before the control plane">
+            <Item label={t("Refused before the control plane")}>
               {s.refusals_known ? (
                 <>
                   {formatNumber(s.refused_not_access)} not on an access interface, {formatNumber(s.refused_mac_held)} MAC held on another port
                 </>
               ) : (
-                <span className="text-muted-foreground">not reported</span>
+                <span className="text-muted-foreground">{t("not reported")}</span>
               )}
             </Item>
-            <Item label="Session trail">
+            <Item label={t("Session trail")}>
               {s.trail_known ? (
                 <span className={s.trail_failed ? "text-destructive" : undefined}>
                   {formatNumber(s.trail_written)} written, {formatNumber(s.trail_failed)} failed, last #{s.trail_seq}
                 </span>
               ) : (
-                <span className="text-muted-foreground">not read</span>
+                <span className="text-muted-foreground">{t("not read")}</span>
               )}
             </Item>
           </dl>
@@ -80,7 +82,7 @@ export default function BngStatusPage() {
       </Section>
       {s?.configured && (
         <Section
-          title="Authentication"
+          title={t("Authentication")}
           description={
             s.radius
               ? `RADIUS, ${s.radius_mode || "failover"}${s.accounting ? "" : "; no server takes accounting, so accounting is off"}`
@@ -93,10 +95,10 @@ export default function BngStatusPage() {
               <Table data-radius-servers>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="pl-6">Server</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Priority</TableHead>
-                    <TableHead className="pr-6">State</TableHead>
+                    <TableHead className="pl-6">{t("Server")}</TableHead>
+                    <TableHead>{t("Role")}</TableHead>
+                    <TableHead>{t("Priority")}</TableHead>
+                    <TableHead className="pr-6">{t("State")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

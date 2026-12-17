@@ -11,14 +11,16 @@ import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { fetcher } from "@/lib/api"
 import { routerApi, type OspfNeighbor } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 export default function OspfPage() {
+  const { t } = useT()
   const { routerId: id, routing, editable, stage, clears } = useRouting()
   const { data: ospf } = useSWR<{ neighbors: OspfNeighbor[] }>(routerApi(id, "/ospf"), fetcher, { refreshInterval: 15_000 })
   return (
     <>
       <Section
-        title="OSPF / OSPFv3 neighbors"
+        title={t("OSPF / OSPFv3 neighbors")}
         loading={!ospf}
         empty={ospf?.neighbors.length === 0}
         action={
@@ -26,9 +28,9 @@ export default function OspfPage() {
             <ClearAction
               routerId={id}
               target="ospf_process"
-              title="the OSPF process"
-              label="Restart OSPF"
-              disrupts="Every OSPF adjacency is torn down and the process starts again; OSPF routes are withdrawn until the adjacencies are full again."
+              title={t("the OSPF process")}
+              label={t("Restart OSPF")}
+              disrupts={t("Every OSPF adjacency is torn down and the process starts again; OSPF routes are withdrawn until the adjacencies are full again.")}
             />
           )
         }
@@ -36,10 +38,10 @@ export default function OspfPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-6">Router ID</TableHead>
-              <TableHead>Address</TableHead>
-              <TableHead>Interface</TableHead>
-              <TableHead className={clears ? undefined : "pr-6"}>State</TableHead>
+              <TableHead className="pl-6">{t("Router ID")}</TableHead>
+              <TableHead>{t("Address")}</TableHead>
+              <TableHead>{t("Interface")}</TableHead>
+              <TableHead className={clears ? undefined : "pr-6"}>{t("State")}</TableHead>
               {clears && <TableHead className="pr-6" />}
             </TableRow>
           </TableHeader>
@@ -63,7 +65,7 @@ export default function OspfPage() {
                         target="ospf_neighbor"
                         name={n.router_id}
                         title={`the OSPF neighbor ${n.router_id}`}
-                        disrupts="The adjacency is torn down and formed again; the routes through it are withdrawn meanwhile."
+                        disrupts={t("The adjacency is torn down and formed again; the routes through it are withdrawn meanwhile.")}
                       />
                     )}
                   </TableCell>

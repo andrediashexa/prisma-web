@@ -21,6 +21,7 @@ import {
   type StagedEdit,
   type StaticRoute,
 } from "@/lib/routing-config"
+import { useT } from "@/components/i18n-provider"
 
 type Stage = (...e: StagedEdit[]) => void
 
@@ -42,11 +43,12 @@ export function StaticRoutesPanel({
   stage: Stage
   typed?: boolean
 }) {
+  const { t } = useT()
   const [editing, setEditing] = useState<{ route?: StaticRoute } | null>(null)
   return (
     <Card className="py-0">
       <CardHeader className="pt-6">
-        <CardTitle>Static routes</CardTitle>
+        <CardTitle>{t("Static routes")}</CardTitle>
         <CardDescription className="font-mono">{STATIC_PATH[0]}</CardDescription>
         {editable && (
           <CardAction>
@@ -57,17 +59,17 @@ export function StaticRoutesPanel({
         )}
       </CardHeader>
       {routes.length === 0 ? (
-        <CardContent className="text-muted-foreground pb-6 text-sm">No static route.</CardContent>
+        <CardContent className="text-muted-foreground pb-6 text-sm">{t("No static route.")}</CardContent>
       ) : (
         <div className="overflow-x-auto pb-2">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">Prefix</TableHead>
-                <TableHead>Next hop</TableHead>
-                <TableHead className="text-right">Distance</TableHead>
-                <TableHead className="text-right">Tag</TableHead>
-                <TableHead>Description</TableHead>
+                <TableHead className="pl-6">{t("Prefix")}</TableHead>
+                <TableHead>{t("Next hop")}</TableHead>
+                <TableHead className="text-right">{t("Distance")}</TableHead>
+                <TableHead className="text-right">{t("Tag")}</TableHead>
+                <TableHead>{t("Description")}</TableHead>
                 <TableHead className="pr-6" />
               </TableRow>
             </TableHeader>
@@ -80,7 +82,7 @@ export function StaticRoutesPanel({
                       IPv{r.family}
                     </Badge>
                     {r.vrf && (
-                      <Badge variant="secondary" className="ml-1 text-[10px]" title="A VRF's route: a line of its vrf block, edited on the Settings page">
+                      <Badge variant="secondary" className="ml-1 text-[10px]" title={t("A VRF's route: a line of its vrf block, edited on the Settings page")}>
                         VRF {r.vrf}
                       </Badge>
                     )}
@@ -143,6 +145,7 @@ function RouteDialog({
   onClose: () => void
   onSave: (e: StagedEdit[]) => void
 }) {
+  const { t } = useT()
   const empty = { prefix: "", nextHop: "", distance: "", tag: "", description: "" }
   const [s, setS] = useState(empty)
   const [shownFor, setShownFor] = useState<typeof editing>(null)
@@ -179,21 +182,21 @@ function RouteDialog({
           <DialogDescription>IPv4 or IPv6; the next hop is an address of the same family or an interface.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <TextField label="Prefix" value={s.prefix} onChange={(prefix) => setS({ ...s, prefix })} placeholder="192.0.2.0/24 or 2001:db8::/32" error={why.prefix} />
-          <TextField label="Next hop" value={s.nextHop} onChange={(nextHop) => setS({ ...s, nextHop })} placeholder="203.0.113.1 or wan0" error={why.nextHop} list={listId} />
+          <TextField label={t("Prefix")} value={s.prefix} onChange={(prefix) => setS({ ...s, prefix })} placeholder="192.0.2.0/24 or 2001:db8::/32" error={why.prefix} />
+          <TextField label={t("Next hop")} value={s.nextHop} onChange={(nextHop) => setS({ ...s, nextHop })} placeholder={t("203.0.113.1 or wan0")} error={why.nextHop} list={listId} />
           <datalist id={listId}>
             {interfaces.map((i) => (
               <option key={i} value={i} />
             ))}
           </datalist>
-          <TextField label="Distance" value={s.distance} onChange={(distance) => setS({ ...s, distance })} placeholder="1-255" error={why.distance} />
-          <TextField label="Tag" value={s.tag} onChange={(tag) => setS({ ...s, tag })} error={why.tag} />
-          <TextField label="Description" value={s.description} onChange={(description) => setS({ ...s, description })} className="sm:col-span-2" />
+          <TextField label={t("Distance")} value={s.distance} onChange={(distance) => setS({ ...s, distance })} placeholder="1-255" error={why.distance} />
+          <TextField label={t("Tag")} value={s.tag} onChange={(tag) => setS({ ...s, tag })} error={why.tag} />
+          <TextField label={t("Description")} value={s.description} onChange={(description) => setS({ ...s, description })} className="sm:col-span-2" />
         </div>
         {!problem && <p className="rounded-md border px-3 py-2 font-mono text-sm">{line}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             disabled={!!problem || line === editing?.route?.line}
@@ -211,7 +214,7 @@ function RouteDialog({
               )
             }
           >
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>

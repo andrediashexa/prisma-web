@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { ConfigChange } from "@/hooks/use-config-changes"
 import { invalid } from "@/lib/config-model"
 import { describeSet, typedSet, useTypedConfig, type TypedBfdPeer, type TypedBfdProfile, type TypedBfdTimers } from "@/lib/typed-config"
+import { useT } from "@/components/i18n-provider"
 
 // BFD's configuration as fields (Prisma 0.150.12, #67): sessions and profiles, staged
 // and reviewed like every change. A box before 0.150.12 edits BFD in Settings.
@@ -87,6 +88,7 @@ const peerKey = (p: Pick<TypedBfdPeer, "address" | "multihop" | "local_address" 
 type PeerForm = { address: string; multihop: boolean; local_address: string; interface: string; vrf: string; profile: string; timers: TimerForm }
 
 export function BfdConfig({ routerId, editable, onStage }: { routerId: string; editable: boolean; onStage: (c: ConfigChange) => void }) {
+  const { t } = useT()
   const { config } = useTypedConfig(routerId, ["bfd"])
   const [peer, setPeer] = useState<{ before?: TypedBfdPeer } | null>(null)
   const [profile, setProfile] = useState<{ before?: TypedBfdProfile } | null>(null)
@@ -105,13 +107,13 @@ export function BfdConfig({ routerId, editable, onStage }: { routerId: string; e
   return (
     <Card data-bfd-config>
       <CardHeader>
-        <CardTitle>BFD configuration</CardTitle>
+        <CardTitle>{t("BFD configuration")}</CardTitle>
         <CardDescription>Sessions and timer profiles; a BGP neighbor or a static route names a profile to use one.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Sessions</h3>
+            <h3 className="text-sm font-medium">{t("Sessions")}</h3>
             {editable && (
               <Button variant="outline" size="sm" onClick={() => setPeer({})}>
                 <PlusIcon /> Add a session
@@ -119,14 +121,14 @@ export function BfdConfig({ routerId, editable, onStage }: { routerId: string; e
             )}
           </div>
           {peers.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No BFD session is configured.</p>
+            <p className="text-muted-foreground text-sm">{t("No BFD session is configured.")}</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Peer</TableHead>
-                  <TableHead>Profile</TableHead>
-                  <TableHead>Timers</TableHead>
+                  <TableHead>{t("Peer")}</TableHead>
+                  <TableHead>{t("Profile")}</TableHead>
+                  <TableHead>{t("Timers")}</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -160,7 +162,7 @@ export function BfdConfig({ routerId, editable, onStage }: { routerId: string; e
         </section>
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Profiles</h3>
+            <h3 className="text-sm font-medium">{t("Profiles")}</h3>
             {editable && (
               <Button variant="outline" size="sm" onClick={() => setProfile({})}>
                 <PlusIcon /> Add a profile
@@ -168,7 +170,7 @@ export function BfdConfig({ routerId, editable, onStage }: { routerId: string; e
             )}
           </div>
           {profiles.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No BFD profile.</p>
+            <p className="text-muted-foreground text-sm">{t("No BFD profile.")}</p>
           ) : (
             <ul className="space-y-1 text-sm">
               {profiles.map((p) => (
@@ -208,6 +210,7 @@ function PeerDialog({
   onClose: () => void
   onStage: (c: ConfigChange) => void
 }) {
+  const { t: tr } = useT()
   const start = (b?: TypedBfdPeer): PeerForm => ({
     address: b?.address ?? "",
     multihop: !!b?.multihop,
@@ -253,19 +256,19 @@ function PeerDialog({
           <DialogDescription>Empty timers keep FRR&apos;s defaults; a profile&apos;s timers apply where these are empty.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <TextField label="Peer address" value={s.address} onChange={(address) => setS({ ...s, address })} error={isNew ? why.address : null} placeholder="192.0.2.1" />
-          <TextField label="Interface" value={s.interface} onChange={(i) => setS({ ...s, interface: i })} placeholder="optional" />
-          <TextField label="Local address" value={s.local_address} onChange={(v) => setS({ ...s, local_address: v })} error={why.local_address} placeholder="optional" />
+          <TextField label={tr("Peer address")} value={s.address} onChange={(address) => setS({ ...s, address })} error={isNew ? why.address : null} placeholder="192.0.2.1" />
+          <TextField label={tr("Interface")} value={s.interface} onChange={(i) => setS({ ...s, interface: i })} placeholder="optional" />
+          <TextField label={tr("Local address")} value={s.local_address} onChange={(v) => setS({ ...s, local_address: v })} error={why.local_address} placeholder="optional" />
           <TextField label="VRF" value={s.vrf} onChange={(vrf) => setS({ ...s, vrf })} placeholder="default" />
-          <TextField label="Profile" value={s.profile} onChange={(p) => setS({ ...s, profile: p })} error={why.profile} placeholder={profiles.length ? profiles.join(", ") : "none"} />
+          <TextField label={tr("Profile")} value={s.profile} onChange={(p) => setS({ ...s, profile: p })} error={why.profile} placeholder={profiles.length ? profiles.join(", ") : "none"} />
           <div className="flex items-end pb-1">
-            <SwitchField label="Multi-hop" checked={s.multihop} onChange={(multihop) => setS({ ...s, multihop })} />
+            <SwitchField label={tr("Multi-hop")} checked={s.multihop} onChange={(multihop) => setS({ ...s, multihop })} />
           </div>
         </div>
         <Timers t={s.timers} set={(patch) => setS({ ...s, timers: { ...s.timers, ...patch } })} why={why} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             disabled={blocked || (!isNew && fields.length === 0)}
@@ -281,7 +284,7 @@ function PeerDialog({
               onClose()
             }}
           >
-            Add to the changes
+            {tr("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -300,6 +303,7 @@ function ProfileDialog({
   onClose: () => void
   onStage: (c: ConfigChange) => void
 }) {
+  const { t: tr } = useT()
   const [name, setName] = useState("")
   const [t, setT] = useState<TimerForm>(timerForm(null))
   const [shownFor, setShownFor] = useState<typeof editing>(null)
@@ -320,13 +324,13 @@ function ProfileDialog({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{isNew ? "Add a BFD profile" : `BFD profile ${editing?.before?.name}`}</DialogTitle>
-          <DialogDescription>A set of timers sessions, BGP neighbors and static routes can name.</DialogDescription>
+          <DialogDescription>{tr("A set of timers sessions, BGP neighbors and static routes can name.")}</DialogDescription>
         </DialogHeader>
-        {isNew && <TextField label="Name" value={name} onChange={setName} error={name ? why.name : null} placeholder="fast" />}
+        {isNew && <TextField label={tr("Name")} value={name} onChange={setName} error={name ? why.name : null} placeholder="fast" />}
         <Timers t={t} set={(patch) => setT({ ...t, ...patch })} why={why} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             disabled={Object.values(why).some(Boolean) || (!isNew && fields.length === 0)}
@@ -343,7 +347,7 @@ function ProfileDialog({
               onClose()
             }}
           >
-            Add to the changes
+            {tr("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>

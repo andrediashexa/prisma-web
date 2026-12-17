@@ -9,8 +9,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { fetcher } from "@/lib/api"
 import { vrFamily, vrKey } from "@/lib/release"
 import { routerApi, type VrrpRouter } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 export default function VrrpPage() {
+  const { t } = useT()
   const { routerId: id } = useRouting()
   const { data: vrrp } = useSWR<{ routers: VrrpRouter[] }>(routerApi(id, "/vrrp"), fetcher, { refreshInterval: 15_000 })
   return (
@@ -19,10 +21,10 @@ export default function VrrpPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-6">Interface</TableHead>
+              <TableHead className="pl-6">{t("Interface")}</TableHead>
               <TableHead>VR</TableHead>
-              <TableHead>State</TableHead>
-              <TableHead className="pr-6">Addresses</TableHead>
+              <TableHead>{t("State")}</TableHead>
+              <TableHead className="pr-6">{t("Addresses")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

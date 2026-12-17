@@ -24,6 +24,7 @@ import {
   type PoolScalar,
   type Side,
 } from "@/lib/cgnat-config"
+import { useT } from "@/components/i18n-provider"
 
 /**
  * A pool's frequent statements (#41): prefixes, block size, mode, policy,
@@ -56,6 +57,7 @@ export function PoolDialog({
   onClose: () => void
   onStage: (changes: ConfigChange[]) => void
 }) {
+  const { t } = useT()
   const [form, setForm] = useState<PoolConfig>(pool ?? emptyPool())
   // Reset when opened for another pool, not when a refresh hands the same pool again.
   const [shownFor, setShownFor] = useState<string | undefined>(undefined)
@@ -164,7 +166,7 @@ export function PoolDialog({
         </DialogHeader>
 
         {!pool && (
-          <TextField label="Name" value={form.name} error={form.name ? errors.name : undefined} placeholder="BUSINESS" onChange={(name) => setForm((f) => ({ ...f, name }))} />
+          <TextField label={t("Name")} value={form.name} error={form.name ? errors.name : undefined} placeholder="BUSINESS" onChange={(name) => setForm((f) => ({ ...f, name }))} />
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -181,7 +183,7 @@ export function PoolDialog({
         {nat64 && (
           <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-nat64>
             <TextField
-              label="Subscriber prefix length"
+              label={t("Subscriber prefix length")}
               value={scalar("subscriber-length")}
               numeric
               placeholder="56"
@@ -189,9 +191,9 @@ export function PoolDialog({
               onChange={(v) => setScalar("subscriber-length", v)}
             />
             <TextField
-              label="NAT64 prefix"
+              label={t("NAT64 prefix")}
               value={scalar("nat64-prefix")}
-              placeholder="64:ff9b::/96 (well known)"
+              placeholder={t("64:ff9b::/96 (well known)")}
               error={errors["nat64-prefix"]}
               onChange={(v) => setScalar("nat64-prefix", v)}
             />
@@ -200,7 +202,7 @@ export function PoolDialog({
 
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <TextField
-            label="Block size (ports)"
+            label={t("Block size (ports)")}
             value={scalar("block-size")}
             numeric
             placeholder="default"
@@ -208,7 +210,7 @@ export function PoolDialog({
             onChange={(v) => setScalar("block-size", v)}
           />
           <ChoiceField
-            label="Mode"
+            label={t("Mode")}
             value={scalar("mode")}
             onChange={(v) => setScalar("mode", v)}
             // `mode dynamic` is `mode bpa` from Prisma 0.151.0 (#68).
@@ -219,14 +221,14 @@ export function PoolDialog({
             ]}
           />
           <ChoiceField
-            label="Policy"
+            label={t("Policy")}
             value={scalar("policy")}
             onChange={(v) => setScalar("policy", v)}
             options={[...(pool?.scalars.policy ? [] : ([["", "Default"]] as [string, string][])), ["interleaved", "Interleaved"], ["blocked", "Blocked"]]}
           />
-          <TextField label="Max blocks a subscriber" value={scalar("max-blocks")} numeric placeholder="default" error={errors["max-blocks"]} onChange={(v) => setScalar("max-blocks", v)} />
+          <TextField label={t("Max blocks a subscriber")} value={scalar("max-blocks")} numeric placeholder="default" error={errors["max-blocks"]} onChange={(v) => setScalar("max-blocks", v)} />
           <TextField
-            label="Initial allocation (ports)"
+            label={t("Initial allocation (ports)")}
             value={scalar("initial-allocation")}
             numeric
             placeholder="default"
@@ -235,45 +237,45 @@ export function PoolDialog({
           />
           <div className="space-y-1.5">
             <div className="flex gap-2">
-              <TextField label="Ports from" value={lo} numeric placeholder="1024" onChange={(v) => setPorts(v, hi)} className="flex-1" />
+              <TextField label={t("Ports from")} value={lo} numeric placeholder="1024" onChange={(v) => setPorts(v, hi)} className="flex-1" />
               <TextField label="to" value={hi} numeric placeholder="65535" onChange={(v) => setPorts(lo, v)} className="flex-1" />
             </div>
             {errors.ports && <p className="text-destructive text-xs">{errors.ports}</p>}
           </div>
           <TextField
-            label="Utilisation alarm (%)"
+            label={t("Utilisation alarm (%)")}
             value={scalar("utilisation-alarm")}
             numeric
             placeholder="off"
             error={errors["utilisation-alarm"]}
             onChange={(v) => setScalar("utilisation-alarm", v)}
           />
-          <TextField label="Max sessions a subscriber" value={scalar("max-sessions")} numeric placeholder="no limit" error={errors["max-sessions"]} onChange={(v) => setScalar("max-sessions", v)} />
+          <TextField label={t("Max sessions a subscriber")} value={scalar("max-sessions")} numeric placeholder={t("no limit")} error={errors["max-sessions"]} onChange={(v) => setScalar("max-sessions", v)} />
           <TextField
-            label="Max new sessions a second"
+            label={t("Max new sessions a second")}
             value={scalar("max-session-rate")}
             numeric
-            placeholder="no limit"
+            placeholder={t("no limit")}
             error={errors["max-session-rate"]}
             onChange={(v) => setScalar("max-session-rate", v)}
           />
           <ChoiceField
-            label="Filtering"
+            label={t("Filtering")}
             value={scalar("filter")}
             onChange={(v) => setScalar("filter", v)}
             options={[["", "Default"], ["endpoint-independent", "Endpoint independent"], ["address-dependent", "Address dependent"]]}
           />
           <div className="flex items-center gap-3 pt-6">
             <Switch id="pool-tcp-mss" checked={scalar("tcp-mss") === "auto"} onCheckedChange={(c) => setScalar("tcp-mss", c ? "auto" : "")} />
-            <Label htmlFor="pool-tcp-mss">Clamp TCP MSS (auto)</Label>
+            <Label htmlFor="pool-tcp-mss">{t("Clamp TCP MSS (auto)")}</Label>
           </div>
         </section>
 
         <section className="space-y-2">
-          <h3 className="text-sm font-medium">Application gateways (ALG)</h3>
+          <h3 className="text-sm font-medium">{t("Application gateways (ALG)")}</h3>
           {nat64 && (
             <p className={errors.algs ? "text-destructive text-xs" : "text-muted-foreground text-xs"}>
-              A NAT64 pool takes the FTP gateway only, and no bypass: the router refuses the others.
+              {t("A NAT64 pool takes the FTP gateway only, and no bypass: the router refuses the others.")}
               {errors.algs && " Turn the other gateways off first, with IPv4 inside prefixes, or in Settings."}
             </p>
           )}
@@ -292,7 +294,7 @@ export function PoolDialog({
 
         {pool && (
           <section className="space-y-1 text-sm">
-            <h3 className="font-medium">Other statements of this pool</h3>
+            <h3 className="font-medium">{t("Other statements of this pool")}</h3>
             {pool.other.length > 0 ? (
               <ul className="text-muted-foreground font-mono text-xs">
                 {pool.other.map((l) => (
@@ -300,7 +302,7 @@ export function PoolDialog({
                 ))}
               </ul>
             ) : (
-              <p className="text-muted-foreground text-xs">None. Timeouts, bypasses, port forwards and VRFs are set in Settings.</p>
+              <p className="text-muted-foreground text-xs">{t("None. Timeouts, bypasses, port forwards and VRFs are set in Settings.")}</p>
             )}
             <Link href={`/routers/${routerId}/settings?at=${encodeURIComponent(poolKey(pool.name, pool.level))}`} className="text-primary inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline">
               Every statement of the pool in Settings <ExternalLinkIcon className="size-3" />
@@ -312,7 +314,7 @@ export function PoolDialog({
         <LinesPreview typed={typed} lines={changes.flatMap((c) => [...c.lines, ...(c.summary ?? [])])} empty={Object.keys(errors).length ? "Fix the fields above first." : "Nothing changes yet."} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             disabled={changes.length === 0}
@@ -321,7 +323,7 @@ export function PoolDialog({
               onClose()
             }}
           >
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -10,8 +10,10 @@ import { useRouting } from "@/components/routing/routing-context"
 import { fetcher } from "@/lib/api"
 import { LISTEN_FROM, releaseAtLeast } from "@/lib/release"
 import { routerApi, type BgpNeighbor } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 export default function BgpPage() {
+  const { t } = useT()
   const { routerId: id, routing, editable, stage, release, clears } = useRouting()
   const [open, setOpen] = useState<string | null>(null)
   const { data: bgp, mutate: mutateBgp } = useSWR<{ neighbors: BgpNeighbor[] }>(routerApi(id, "/bgp"), fetcher, { refreshInterval: 15_000 })
@@ -33,7 +35,7 @@ export default function BgpPage() {
                   target="bgp"
                   name={peer}
                   title={`the BGP session with ${peer}`}
-                  disrupts="A soft clear asks for or resends the routes and keeps the session up; a hard clear drops the session and its routes until it comes back."
+                  disrupts={t("A soft clear asks for or resends the routes and keeps the session up; a hard clear drops the session and its routes until it comes back.")}
                   onDone={() => mutateBgp()}
                 />
               )

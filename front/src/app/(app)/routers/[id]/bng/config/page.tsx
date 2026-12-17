@@ -15,12 +15,14 @@ import { fetcher } from "@/lib/api"
 import { boxAllows, type Grammar } from "@/lib/config-model"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /**
  * The BNG's configuration as fields (Prisma 0.155.7, #99): the `pppoe` block and RADIUS under
  * `aaa`, staged and reviewed like every change. The secrets are write only.
  */
 export default function BngConfigPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const typed = useTypedConfig(id, ["pppoe", "aaa"])
   const cc = useConfigChanges(id)
@@ -36,7 +38,7 @@ export default function BngConfigPage() {
     return (
       <Card data-bng-error>
         <CardContent className="text-muted-foreground text-sm">
-          This router has no BNG configuration through its API: it needs Prisma 0.155.7. Its configuration is in Configuration, as lines.
+          {t("This router has no BNG configuration through its API: it needs Prisma 0.155.7. Its configuration is in Configuration, as lines.")}
         </CardContent>
       </Card>
     )
@@ -57,7 +59,7 @@ export default function BngConfigPage() {
       <ChangeReview
         routerId={id}
         candidateId={cc.candidateId}
-        title="Apply BNG changes"
+        title={t("Apply BNG changes")}
         defaultComment={cc.reviewed.map((x) => x.label).join("; ")}
         onClose={cc.closeReview}
         onStale={cc.reopen}

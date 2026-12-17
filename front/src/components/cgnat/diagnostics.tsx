@@ -16,6 +16,7 @@ import { isTightest, tightestLabel } from "@/lib/cgnat-blocks"
 import { formatBytes, formatNumber } from "@/lib/format"
 import { HA_PEER_PATH_FROM, peerPathError, releaseAtLeast, vrFamily, vrKey } from "@/lib/release"
 import { routerApi } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the screens are shown as the router gives them */
 type Screen = Record<string, any> & { text?: string }
@@ -57,6 +58,7 @@ function Kv({ items }: { items: [string, React.ReactNode][] }) {
 }
 
 function ScreenView({ name, s }: { name: string; s: Screen }) {
+  const { t: tr } = useT()
   switch (name) {
     case "top":
       return (
@@ -65,12 +67,12 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Subscriber</TableHead>
-                <TableHead>Pool</TableHead>
-                <TableHead className="text-right">Ports used</TableHead>
-                <TableHead className="text-right">Full</TableHead>
-                <TableHead className="text-right">Blocks</TableHead>
-                <TableHead className="text-right">Refusals</TableHead>
+                <TableHead>{tr("Subscriber")}</TableHead>
+                <TableHead>{tr("Pool")}</TableHead>
+                <TableHead className="text-right">{tr("Ports used")}</TableHead>
+                <TableHead className="text-right">{tr("Full")}</TableHead>
+                <TableHead className="text-right">{tr("Blocks")}</TableHead>
+                <TableHead className="text-right">{tr("Refusals")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -111,14 +113,14 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Worker</TableHead>
-                    <TableHead className="text-right">In use</TableHead>
-                    <TableHead className="text-right">Blocks</TableHead>
-                    <TableHead className="text-right">Lent</TableHead>
-                    <TableHead className="text-right">Free</TableHead>
-                    <TableHead className="text-right">Allocations</TableHead>
-                    <TableHead className="text-right">Releases</TableHead>
-                    <TableHead className="text-right">Refusals</TableHead>
+                    <TableHead>{tr("Worker")}</TableHead>
+                    <TableHead className="text-right">{tr("In use")}</TableHead>
+                    <TableHead className="text-right">{tr("Blocks")}</TableHead>
+                    <TableHead className="text-right">{tr("Lent")}</TableHead>
+                    <TableHead className="text-right">{tr("Free")}</TableHead>
+                    <TableHead className="text-right">{tr("Allocations")}</TableHead>
+                    <TableHead className="text-right">{tr("Releases")}</TableHead>
+                    <TableHead className="text-right">{tr("Refusals")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -130,7 +132,7 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
                     return (
                       <TableRow key={k} data-blocks-row={k} data-tightest={tight ? "true" : undefined}>
                         <TableCell>
-                          {k} {tight && <Badge variant={s.tightest.low ? "destructive" : "secondary"}>runs out first</Badge>}
+                          {k} {tight && <Badge variant={s.tightest.low ? "destructive" : "secondary"}>{tr("runs out first")}</Badge>}
                         </TableCell>
                         {["in_use", "blocks"].map((f) => (
                           <TableCell key={f} className="text-right tabular-nums">
@@ -160,9 +162,9 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Node</TableHead>
-              <TableHead>Reason</TableHead>
-              <TableHead className="text-right">Count</TableHead>
+              <TableHead>{tr("Node")}</TableHead>
+              <TableHead>{tr("Reason")}</TableHead>
+              <TableHead className="text-right">{tr("Count")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -196,8 +198,8 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Pool</TableHead>
-              <TableHead>Gateways</TableHead>
+              <TableHead>{tr("Pool")}</TableHead>
+              <TableHead>{tr("Gateways")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -218,15 +220,15 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
       )
     case "forwards":
       return (s.forwards ?? []).length === 0 ? (
-        <p className="text-muted-foreground text-sm">No port forward.</p>
+        <p className="text-muted-foreground text-sm">{tr("No port forward.")}</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Pool</TableHead>
-              <TableHead>Protocol</TableHead>
-              <TableHead>Public</TableHead>
-              <TableHead>Private</TableHead>
+              <TableHead>{tr("Pool")}</TableHead>
+              <TableHead>{tr("Protocol")}</TableHead>
+              <TableHead>{tr("Public")}</TableHead>
+              <TableHead>{tr("Private")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -302,6 +304,7 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
  * peer <file>` (#95). What cannot be read is not an error: the box says why.
  */
 function HaTab({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const release = useFleetStatus().data?.find((r) => r.id === routerId)?.version?.release
   const offered = releaseAtLeast(release, HA_PEER_PATH_FROM)
   const [draft, setDraft] = useState("")
@@ -321,10 +324,10 @@ function HaTab({ routerId }: { routerId: string }) {
         >
           <div className="min-w-0 flex-1 sm:max-w-md">
             <Input
-              aria-label="Peer copy path"
+              aria-label={t("Peer copy path")}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="The default peer copy, or a path on the router"
+              placeholder={t("The default peer copy, or a path on the router")}
               className="font-mono text-xs"
               aria-invalid={!!error}
             />
@@ -362,6 +365,7 @@ function ScreenTab({ routerId, name }: { routerId: string; name: string }) {
 
 /** Public address and port to the subscriber that used it: an operator's, audited. */
 function Lookup({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const [address, setAddress] = useState("")
   const [port, setPort] = useState("")
   const [result, setResult] = useState<Screen | null>(null)
@@ -384,8 +388,8 @@ function Lookup({ routerId }: { routerId: string }) {
   return (
     <div className="space-y-3" data-screen="translation">
       <form onSubmit={look} className="flex flex-wrap items-end gap-2">
-        <Input aria-label="Public address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="203.0.113.7" className="w-40 font-mono" />
-        <Input aria-label="Public port" value={port} onChange={(e) => setPort(e.target.value)} placeholder="40000" className="w-24 font-mono" />
+        <Input aria-label={t("Public address")} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="203.0.113.7" className="w-40 font-mono" />
+        <Input aria-label={t("Public port")} value={port} onChange={(e) => setPort(e.target.value)} placeholder="40000" className="w-24 font-mono" />
         <Button type="submit" disabled={busy}>
           {busy ? <Loader2Icon className="animate-spin" /> : <SearchIcon />} Who used it
         </Button>
@@ -417,6 +421,7 @@ function Lookup({ routerId }: { routerId: string }) {
  * router's own screen. Not shown on a router without these calls.
  */
 export function CgnatDiagnostics({ routerId, canLookup }: { routerId: string; canLookup: boolean }) {
+  const { t } = useT()
   // One probe: a router before 0.150.3 answers unimplemented, and the card is left out.
   const probe = useSWR<Screen>(routerApi(routerId, "/cgnat/drops"), fetcher, { revalidateOnFocus: false, shouldRetryOnError: false })
   if (probe.error instanceof ApiError && probe.error.code === "router_unimplemented") return null
@@ -424,13 +429,13 @@ export function CgnatDiagnostics({ routerId, canLookup }: { routerId: string; ca
   return (
     <Card data-cgnat-diagnostics>
       <CardHeader>
-        <CardTitle>Diagnostics</CardTitle>
+        <CardTitle>{t("Diagnostics")}</CardTitle>
         <CardDescription>The router&apos;s CGNAT screens: who used a public address, the fullest subscribers, blocks, drops and the rest.</CardDescription>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue={canLookup ? "translation" : "top"}>
           <TabsList className="flex-wrap">
-            {canLookup && <TabsTrigger value="translation">Lookup</TabsTrigger>}
+            {canLookup && <TabsTrigger value="translation">{t("Lookup")}</TabsTrigger>}
             {SCREENS.map(([k, label]) => (
               <TabsTrigger key={k} value={k}>
                 {label}

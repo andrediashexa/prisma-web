@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatNumber } from "@/lib/format"
 import { readEvents } from "@/lib/sse"
 import { routerApi, type WatchedLogEvent } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /** Events kept on the page; older ones drop off. */
 const KEEP = 500
@@ -28,6 +29,7 @@ const EMPTY: Filters = { subscriber: "", public_address: "", port: "", event: ""
  * A watch ends by itself after 30 minutes; stopping or leaving the page ends it on the box.
  */
 export function LiveLog({ routerId, pools }: { routerId: string; pools: string[] }) {
+  const { t } = useT()
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [events, setEvents] = useState<WatchedLogEvent[]>([])
   const [state, setState] = useState<"idle" | "starting" | "watching">("idle")
@@ -84,7 +86,7 @@ export function LiveLog({ routerId, pools }: { routerId: string; pools: string[]
   return (
     <Card data-live-log>
       <CardHeader>
-        <CardTitle>Live log</CardTitle>
+        <CardTitle>{t("Live log")}</CardTitle>
         <CardDescription>
           The port blocks the router hands out and takes back, as it exports them, with what each log stream delivered. Recorded in the
           audit log; a watch lasts at most 30 minutes.
@@ -98,35 +100,35 @@ export function LiveLog({ routerId, pools }: { routerId: string; pools: string[]
             void start()
           }}
         >
-          <Field label="Subscriber">
-            <Input aria-label="Subscriber" value={filters.subscriber} onChange={(e) => set({ subscriber: e.target.value })} placeholder="100.64.0.1 or 2001:db8::1" className="w-44 font-mono" />
+          <Field label={t("Subscriber")}>
+            <Input aria-label={t("Subscriber")} value={filters.subscriber} onChange={(e) => set({ subscriber: e.target.value })} placeholder="100.64.0.1 or 2001:db8::1" className="w-44 font-mono" />
           </Field>
-          <Field label="Public address">
-            <Input aria-label="Public address" value={filters.public_address} onChange={(e) => set({ public_address: e.target.value })} placeholder="203.0.113.7" className="w-36 font-mono" />
+          <Field label={t("Public address")}>
+            <Input aria-label={t("Public address")} value={filters.public_address} onChange={(e) => set({ public_address: e.target.value })} placeholder="203.0.113.7" className="w-36 font-mono" />
           </Field>
-          <Field label="Port">
-            <Input aria-label="Port" value={filters.port} onChange={(e) => set({ port: e.target.value })} placeholder="40000" className="w-24 font-mono" />
+          <Field label={t("Port")}>
+            <Input aria-label={t("Port")} value={filters.port} onChange={(e) => set({ port: e.target.value })} placeholder="40000" className="w-24 font-mono" />
           </Field>
-          <Field label="Event">
+          <Field label={t("Event")}>
             <Select value={filters.event || "all"} onValueChange={(v) => set({ event: v === "all" ? "" : v })}>
-              <SelectTrigger className="h-9 w-32" aria-label="Event">
+              <SelectTrigger className="h-9 w-32" aria-label={t("Event")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">every event</SelectItem>
+                <SelectItem value="all">{t("every event")}</SelectItem>
                 <SelectItem value="alloc">allocations</SelectItem>
                 <SelectItem value="release">releases</SelectItem>
                 <SelectItem value="exhausted">exhaustion</SelectItem>
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Pool">
+          <Field label={t("Pool")}>
             <Select value={filters.pool || "all"} onValueChange={(v) => set({ pool: v === "all" ? "" : v })}>
-              <SelectTrigger className="h-9 w-36" aria-label="Pool">
+              <SelectTrigger className="h-9 w-36" aria-label={t("Pool")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">every pool</SelectItem>
+                <SelectItem value="all">{t("every pool")}</SelectItem>
                 {pools.map((p) => (
                   <SelectItem key={p} value={p}>
                     {p}
@@ -157,11 +159,11 @@ export function LiveLog({ routerId, pools }: { routerId: string; pools: string[]
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-4">Time</TableHead>
-                  <TableHead>Event</TableHead>
-                  <TableHead>Subscriber</TableHead>
-                  <TableHead>Public address and ports</TableHead>
-                  <TableHead className="pr-4">Pool</TableHead>
+                  <TableHead className="pl-4">{t("Time")}</TableHead>
+                  <TableHead>{t("Event")}</TableHead>
+                  <TableHead>{t("Subscriber")}</TableHead>
+                  <TableHead>{t("Public address and ports")}</TableHead>
+                  <TableHead className="pr-4">{t("Pool")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

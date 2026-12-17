@@ -20,6 +20,7 @@ import { api, errorMessage, fetcher } from "@/lib/api"
 import { formatNumber } from "@/lib/format"
 import { roleAtLeast, routerApi, type Policy, type PolicyUseCounters, type TestPolicyResponse } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 /** Attach points `test policy ... at` takes; the box refuses others with INVALID_ARGUMENT. */
 const ATTACH_POINTS = ["import", "export", "table", "vrf-import", "fib bgp", "fib static", "ospf static"]
@@ -41,6 +42,7 @@ function ThenBadge({ then }: { then: string }) {
 
 /** Routing policies of a Prisma (0.148.12, #21): definitions, per-term counters and a simulator. */
 export default function PoliciesPage() {
+  const { t: tr } = useT()
   const { id } = useParams<{ id: string }>()
   const myRole = useRouterRole(id)
   const { data, error } = useSWR<{ policies: Policy[] }>(routerApi(id, "/policies"), fetcher)
@@ -56,20 +58,20 @@ export default function PoliciesPage() {
     <>
       <Card className="py-0">
         <CardHeader className="pt-6">
-          <CardTitle>Policies</CardTitle>
-          <CardDescription>Every policy-statement under policy-options and where the running routing applies it</CardDescription>
+          <CardTitle>{tr("Policies")}</CardTitle>
+          <CardDescription>{tr("Every policy-statement under policy-options and where the running routing applies it")}</CardDescription>
         </CardHeader>
         {data.policies.length === 0 ? (
-          <CardContent className="text-muted-foreground pb-6 text-sm">This router has no routing policy configured.</CardContent>
+          <CardContent className="text-muted-foreground pb-6 text-sm">{tr("This router has no routing policy configured.")}</CardContent>
         ) : (
           <div className="overflow-x-auto pb-2">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-6">Policy</TableHead>
-                  <TableHead>Terms</TableHead>
-                  <TableHead>Default action</TableHead>
-                  <TableHead className="pr-6">Applied at</TableHead>
+                  <TableHead className="pl-6">{tr("Policy")}</TableHead>
+                  <TableHead>{tr("Terms")}</TableHead>
+                  <TableHead>{tr("Default action")}</TableHead>
+                  <TableHead className="pr-6">{tr("Applied at")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -92,7 +94,7 @@ export default function PoliciesPage() {
                         <ThenBadge then={p.default_action} />
                       </TableCell>
                       <TableCell className="pr-6 font-mono text-xs">
-                        {p.applied.length ? p.applied.map((a) => <div key={a}>{a}</div>) : <span className="text-muted-foreground">not applied</span>}
+                        {p.applied.length ? p.applied.map((a) => <div key={a}>{a}</div>) : <span className="text-muted-foreground">{tr("not applied")}</span>}
                       </TableCell>
                     </TableRow>
                     {open === p.name && (
@@ -117,12 +119,13 @@ export default function PoliciesPage() {
 }
 
 function CountersCard({ uses }: { uses: PolicyUseCounters[] | undefined }) {
+  const { t: tr } = useT()
   return (
     <Card className="py-0">
       <CardHeader className="pt-6">
-        <CardTitle>Counters</CardTitle>
+        <CardTitle>{tr("Counters")}</CardTitle>
         <CardDescription>
-          Routes each term matched at each place a policy is applied, counted by the daemon each time it runs the map
+          {tr("Routes each term matched at each place a policy is applied, counted by the daemon each time it runs the map")}
         </CardDescription>
       </CardHeader>
       {!uses ? (
@@ -130,15 +133,15 @@ function CountersCard({ uses }: { uses: PolicyUseCounters[] | undefined }) {
           <Skeleton className="h-24 w-full" />
         </CardContent>
       ) : uses.length === 0 ? (
-        <CardContent className="text-muted-foreground pb-6 text-sm">No policy is applied anywhere, so there is nothing to count.</CardContent>
+        <CardContent className="text-muted-foreground pb-6 text-sm">{tr("No policy is applied anywhere, so there is nothing to count.")}</CardContent>
       ) : (
         <div className="overflow-x-auto pb-2">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">Policy / use</TableHead>
-                <TableHead>Applied at</TableHead>
-                <TableHead className="pr-6">Hits per term</TableHead>
+                <TableHead className="pl-6">{tr("Policy / use")}</TableHead>
+                <TableHead>{tr("Applied at")}</TableHead>
+                <TableHead className="pr-6">{tr("Hits per term")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -158,8 +161,8 @@ function CountersCard({ uses }: { uses: PolicyUseCounters[] | undefined }) {
                   </TableCell>
                   <TableCell className="pr-6">
                     {!u.counted ? (
-                      <Badge variant="outline" title="The daemon reported no such map: there is no counter, which is not the same as zero.">
-                        no counter
+                      <Badge variant="outline" title={tr("The daemon reported no such map: there is no counter, which is not the same as zero.")}>
+                        {tr("no counter")}
                       </Badge>
                     ) : (
                       <div className="space-y-1">
@@ -169,8 +172,8 @@ function CountersCard({ uses }: { uses: PolicyUseCounters[] | undefined }) {
                             {t.compiled ? (
                               <span className="font-medium tabular-nums">{formatNumber(t.hits)}</span>
                             ) : (
-                              <Badge variant="outline" title="This term compiled to no clause at this use, so it can never match here.">
-                                not compiled here
+                              <Badge variant="outline" title={tr("This term compiled to no clause at this use, so it can never match here.")}>
+                                {tr("not compiled here")}
                               </Badge>
                             )}
                           </div>
@@ -189,6 +192,7 @@ function CountersCard({ uses }: { uses: PolicyUseCounters[] | undefined }) {
 }
 
 function TestCard({ routerId, policies }: { routerId: string; policies: Policy[] }) {
+  const { t } = useT()
   const [policy, setPolicy] = useState(policies[0]?.name ?? "")
   const [prefix, setPrefix] = useState("")
   const [at, setAt] = useState("import")
@@ -238,11 +242,11 @@ function TestCard({ routerId, policies }: { routerId: string; policies: Policy[]
       </CardHeader>
       <CardContent className="space-y-6">
         {policies.length === 0 ? (
-          <p className="text-muted-foreground text-sm">There is no policy to test on this router.</p>
+          <p className="text-muted-foreground text-sm">{t("There is no policy to test on this router.")}</p>
         ) : (
           <form onSubmit={run} className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
-              <FieldLabel>Policy</FieldLabel>
+              <FieldLabel>{t("Policy")}</FieldLabel>
               <Select value={policy} onValueChange={setPolicy}>
                 <SelectTrigger>
                   <SelectValue />
@@ -255,10 +259,10 @@ function TestCard({ routerId, policies }: { routerId: string; policies: Policy[]
                   ))}
                 </SelectContent>
               </Select>
-              <FieldDescription>Only the policies configured on this router are listed.</FieldDescription>
+              <FieldDescription>{t("Only the policies configured on this router are listed.")}</FieldDescription>
             </Field>
             <Field>
-              <FieldLabel>Use (attach point)</FieldLabel>
+              <FieldLabel>{t("Use (attach point)")}</FieldLabel>
               <Select value={at} onValueChange={setAt}>
                 <SelectTrigger>
                   <SelectValue />
@@ -273,23 +277,23 @@ function TestCard({ routerId, policies }: { routerId: string; policies: Policy[]
               </Select>
             </Field>
             <Field>
-              <FieldLabel htmlFor="tp-prefix">Prefix</FieldLabel>
+              <FieldLabel htmlFor="tp-prefix">{t("Prefix")}</FieldLabel>
               <Input id="tp-prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="203.0.113.0/24" className="font-mono" required />
             </Field>
             <Field>
-              <FieldLabel htmlFor="tp-neighbor">Neighbor</FieldLabel>
-              <Input id="tp-neighbor" value={neighbor} onChange={(e) => setNeighbor(e.target.value)} placeholder="optional: whose path, or where it goes" className="font-mono" />
+              <FieldLabel htmlFor="tp-neighbor">{t("Neighbor")}</FieldLabel>
+              <Input id="tp-neighbor" value={neighbor} onChange={(e) => setNeighbor(e.target.value)} placeholder={t("optional: whose path, or where it goes")} className="font-mono" />
             </Field>
             <Field className="md:col-span-2">
               <div className="flex items-center gap-3">
-                <Switch checked={rib} onCheckedChange={setRib} aria-label="Read the route from the RIB" />
+                <Switch checked={rib} onCheckedChange={setRib} aria-label={t("Read the route from the RIB")} />
                 <span className="text-sm">Read the route from the router&apos;s RIB instead of describing it</span>
-                {rib && <Input value={vrf} onChange={(e) => setVrf(e.target.value)} placeholder="vrf (default)" className="ml-auto max-w-48 font-mono" />}
+                {rib && <Input value={vrf} onChange={(e) => setVrf(e.target.value)} placeholder={t("vrf (default)")} className="ml-auto max-w-48 font-mono" />}
               </div>
             </Field>
             {!rib && (
               <Field className="md:col-span-2">
-                <FieldLabel>Route attributes</FieldLabel>
+                <FieldLabel>{t("Route attributes")}</FieldLabel>
                 <div className="space-y-2">
                   {attrs.map((a, i) => (
                     <div key={i} className="flex gap-2">
@@ -298,16 +302,16 @@ function TestCard({ routerId, policies }: { routerId: string; policies: Policy[]
                         onChange={(e) => setAttrs(attrs.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))}
                         placeholder="community"
                         className="max-w-48 font-mono"
-                        aria-label="Attribute"
+                        aria-label={t("Attribute")}
                       />
                       <Input
                         value={a.v}
                         onChange={(e) => setAttrs(attrs.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))}
                         placeholder="65001:10 65001:20"
                         className="font-mono"
-                        aria-label="Value"
+                        aria-label={t("Value")}
                       />
-                      <Button type="button" variant="ghost" size="icon" onClick={() => setAttrs(attrs.filter((_, j) => j !== i))} aria-label="Remove attribute">
+                      <Button type="button" variant="ghost" size="icon" onClick={() => setAttrs(attrs.filter((_, j) => j !== i))} aria-label={t("Remove attribute")}>
                         <Trash2Icon />
                       </Button>
                     </div>
@@ -325,7 +329,7 @@ function TestCard({ routerId, policies }: { routerId: string; policies: Policy[]
             <div className="md:col-span-2">
               <Button type="submit" disabled={pending}>
                 {pending && <Loader2Icon className="animate-spin" />}
-                Run test
+                {t("Run test")}
               </Button>
             </div>
           </form>
@@ -338,6 +342,7 @@ function TestCard({ routerId, policies }: { routerId: string; policies: Policy[]
 }
 
 function TestResult({ r }: { r: TestPolicyResponse }) {
+  const { t } = useT()
   const keys = Array.from(new Set([...Object.keys(r.route), ...Object.keys(r.route_after)])).sort()
   return (
     <div className="space-y-4 rounded-lg border p-4">
@@ -386,9 +391,9 @@ function TestResult({ r }: { r: TestPolicyResponse }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Attribute</TableHead>
-              <TableHead>Route</TableHead>
-              <TableHead>After the sets</TableHead>
+              <TableHead>{t("Attribute")}</TableHead>
+              <TableHead>{t("Route")}</TableHead>
+              <TableHead>{t("After the sets")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

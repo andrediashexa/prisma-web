@@ -256,7 +256,7 @@ function QualityDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
   return (
     <section className="space-y-3 rounded-md border p-3" data-quality={t.name}>
       <h3 className="flex items-center gap-2 text-sm font-medium">
-        Path quality {live?.quality_probe ? <QualityBadge s={live} /> : <Badge variant="secondary">{tr("not measured yet")}</Badge>}
+        {tr("Path quality")} {live?.quality_probe ? <QualityBadge s={live} /> : <Badge variant="secondary">{tr("not measured yet")}</Badge>}
         {live?.quality_since_seconds !== undefined && live.quality_since_seconds >= 0 && st !== "unreadable" && (
           <span className="text-muted-foreground text-xs font-normal">for {formatSpan(live.quality_since_seconds)}</span>
         )}

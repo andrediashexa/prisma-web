@@ -9,8 +9,10 @@ import { IsisInterfacesCard } from "@/components/screens"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { fetcher } from "@/lib/api"
 import { routerApi, type IsisAdjacency } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 export default function IsisPage() {
+  const { t } = useT()
   const { routerId: id, clears } = useRouting()
   const { data: isis } = useSWR<{ adjacencies: IsisAdjacency[] }>(routerApi(id, "/isis"), fetcher, { refreshInterval: 15_000 })
   return (
@@ -19,10 +21,10 @@ export default function IsisPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-6">System ID</TableHead>
-              <TableHead>Interface</TableHead>
-              <TableHead>Level</TableHead>
-              <TableHead className={clears ? undefined : "pr-6"}>State</TableHead>
+              <TableHead className="pl-6">{t("System ID")}</TableHead>
+              <TableHead>{t("Interface")}</TableHead>
+              <TableHead>{t("Level")}</TableHead>
+              <TableHead className={clears ? undefined : "pr-6"}>{t("State")}</TableHead>
               {clears && <TableHead className="pr-6" />}
             </TableRow>
           </TableHeader>
@@ -40,7 +42,7 @@ export default function IsisPage() {
                       target="isis_adjacency"
                       name={a.system_id}
                       title={`the IS-IS adjacency with ${a.system_id}`}
-                      disrupts="The adjacency is torn down and formed again; the routes through it are withdrawn meanwhile."
+                      disrupts={t("The adjacency is torn down and formed again; the routes through it are withdrawn meanwhile.")}
                     />
                   </TableCell>
                 )}

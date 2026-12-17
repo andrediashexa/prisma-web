@@ -16,12 +16,14 @@ import { api, errorMessage, fetcher } from "@/lib/api"
 import { historyErrors, historyQuery, NO_FILTERS, VERDICT_TEXT, type HistoryFilters } from "@/lib/bng"
 import { formatDateTime, formatNumber } from "@/lib/format"
 import { roleAtLeast, routerApi, type PppoeHistory, type PppoeHistoryVerification } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /**
  * `show pppoe history` (Prisma 0.155.7, #98): who held which inside address, from when to when,
  * from the box's own session trail. It answers for a subscriber, so it is an operator's and recorded.
  */
 export default function BngHistoryPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const operator = roleAtLeast(useRouterRole(id), "operator")
   return (
@@ -29,7 +31,7 @@ export default function BngHistoryPage() {
       {operator ? (
         <HistorySearch routerId={id} />
       ) : (
-        <Section title="Session trail" loading={false}>
+        <Section title={t("Session trail")} loading={false}>
           <p className="text-muted-foreground px-6 pb-4 text-sm">Looking up who held an address is an operator&apos;s.</p>
         </Section>
       )}
@@ -39,6 +41,7 @@ export default function BngHistoryPage() {
 }
 
 function HistorySearch({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const [f, setF] = useState<HistoryFilters>(NO_FILTERS)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -60,7 +63,7 @@ function HistorySearch({ routerId }: { routerId: string }) {
   }
 
   return (
-    <Section title="Session trail" description="Who held which inside address, and when, as the router recorded it." loading={false}>
+    <Section title={t("Session trail")} description={t("Who held which inside address, and when, as the router recorded it.")} loading={false}>
       <form
         className="grid gap-3 px-6 pb-4 sm:grid-cols-2 lg:grid-cols-3"
         data-history-form
@@ -69,11 +72,11 @@ function HistorySearch({ routerId }: { routerId: string }) {
           void search()
         }}
       >
-        <TextField label="User" value={f.user} onChange={set("user")} />
-        <TextField label="Address" value={f.address} onChange={set("address")} error={errors.address} placeholder="100.64.0.10 or an IPv6 address" />
-        <TextField label="Session id" value={f.session_id} onChange={set("session_id")} error={errors.session_id} />
+        <TextField label={t("User")} value={f.user} onChange={set("user")} />
+        <TextField label={t("Address")} value={f.address} onChange={set("address")} error={errors.address} placeholder={t("100.64.0.10 or an IPv6 address")} />
+        <TextField label={t("Session id")} value={f.session_id} onChange={set("session_id")} error={errors.session_id} />
         <ChoiceField
-          label="When"
+          label={t("When")}
           value={f.when}
           onChange={(v) => setF((x) => ({ ...x, when: (v || "since") as HistoryFilters["when"] }))}
           options={[
@@ -81,8 +84,8 @@ function HistorySearch({ routerId }: { routerId: string }) {
             ["at", "Held at the instant"],
           ]}
         />
-        <TextField label="Time" value={f.time} onChange={set("time")} error={errors.time} placeholder="30m, 2d or 2026-12-01T10:00Z" />
-        <TextField label="Last" value={f.last} onChange={set("last")} error={errors.last} hint="the newest n, 1 to 2000" numeric />
+        <TextField label={t("Time")} value={f.time} onChange={set("time")} error={errors.time} placeholder="30m, 2d or 2026-12-01T10:00Z" />
+        <TextField label={t("Last")} value={f.last} onChange={set("last")} error={errors.last} hint={t("the newest n, 1 to 2000")} numeric />
         <div className="sm:col-span-2 lg:col-span-3">
           <Button type="submit" disabled={busy || Object.keys(errors).length > 0}>
             {busy ? <Loader2Icon className="animate-spin" /> : <SearchIcon />} Search
@@ -96,18 +99,18 @@ function HistorySearch({ routerId }: { routerId: string }) {
       )}
       {result &&
         (result.sessions.length === 0 ? (
-          <p className="text-muted-foreground px-6 pb-4 text-sm">No session matches.</p>
+          <p className="text-muted-foreground px-6 pb-4 text-sm">{t("No session matches.")}</p>
         ) : (
           <>
             <Table data-history>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-6">User</TableHead>
-                  <TableHead>Address</TableHead>
-                  <TableHead>From</TableHead>
-                  <TableHead>To</TableHead>
+                  <TableHead className="pl-6">{t("User")}</TableHead>
+                  <TableHead>{t("Address")}</TableHead>
+                  <TableHead>{t("From")}</TableHead>
+                  <TableHead>{t("To")}</TableHead>
                   <TableHead>IPv6</TableHead>
-                  <TableHead className="pr-6">Session</TableHead>
+                  <TableHead className="pr-6">{t("Session")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -156,10 +159,11 @@ function HistorySearch({ routerId }: { routerId: string }) {
 
 /** `show pppoe history verify`: the trail's hash chain, and its head to compare with a copy kept off the box. */
 function Verification({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const { data: v, error } = useSWR<PppoeHistoryVerification>(routerApi(routerId, "/pppoe/verify"), fetcher)
   if (error) return <BngError error={error} />
   return (
-    <Section title="Trail integrity" loading={!v}>
+    <Section title={t("Trail integrity")} loading={!v}>
       {v && (
         <div className="space-y-2 px-6 pb-4 text-sm" data-trail-verdict={v.verdict}>
           <p>

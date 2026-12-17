@@ -12,6 +12,7 @@ import { boxAllows, type Grammar } from "@/lib/config-model"
 import { setMembers, type FrrLists, type ListKind, type PolicyLists } from "@/lib/policy-lists"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi, type Policy } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 interface PoliciesState {
   routerId: string
@@ -52,6 +53,7 @@ const RUNNING: Record<ListKind, keyof Pick<PolicyLists, "prefix_lists" | "commun
  * review, so lists changed on Prefix-list and BGP community are applied together.
  */
 export function PoliciesProvider({ routerId: id, children }: { routerId: string; children: React.ReactNode }) {
+  const { t } = useT()
   const typed = useTypedConfig(id, ["policy", "frr_lists"])
   const { data: pol, mutate: mutatePolicies } = useSWR<{ policies: Policy[] }>(routerApi(id, "/policies"), fetcher)
   const { data: grammar } = useSWR<Grammar>(routerApi(id, "/config/grammar"), fetcher, { revalidateOnFocus: false })
@@ -116,7 +118,7 @@ export function PoliciesProvider({ routerId: id, children }: { routerId: string;
       <ChangeReview
         routerId={id}
         candidateId={cc.candidateId}
-        title="Apply policy changes"
+        title={t("Apply policy changes")}
         defaultComment={cc.reviewed.map((c) => c.label).join("; ")}
         onClose={cc.closeReview}
         onStale={cc.reopen}

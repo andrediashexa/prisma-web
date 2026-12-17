@@ -16,6 +16,7 @@ import {
   type LogKind,
   type LogTarget,
 } from "@/lib/cgnat-config"
+import { useT } from "@/components/i18n-provider"
 
 export const LOG_KIND_LABEL: Record<LogKind, string> = {
   syslog: "Syslog (TCP)",
@@ -41,6 +42,7 @@ export function LoggingDialog({
   onClose: () => void
   onStage: (changes: ConfigChange[]) => void
 }) {
+  const { t: tr } = useT()
   const [form, setForm] = useState(current)
   const [shownFor, setShownFor] = useState(false)
   if (open !== shownFor) {
@@ -56,7 +58,7 @@ export function LoggingDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Log collectors</DialogTitle>
+          <DialogTitle>{tr("Log collectors")}</DialogTitle>
           <DialogDescription>Where the CGNAT sends its translation records. The VTY has no way to unset a collector; disable it instead.</DialogDescription>
         </DialogHeader>
 
@@ -78,10 +80,10 @@ export function LoggingDialog({
                 />
                 {t.state === "collector" && (
                   <>
-                    <TextField label="Collector" value={t.collector} placeholder="192.0.2.50" error={errors[`${k} collector`]} onChange={(collector) => setTarget(k, { collector })} />
+                    <TextField label={tr("Collector")} value={t.collector} placeholder="192.0.2.50" error={errors[`${k} collector`]} onChange={(collector) => setTarget(k, { collector })} />
                     {k === "syslog" ? (
                       <TextField
-                        label="Enterprise number"
+                        label={tr("Enterprise number")}
                         value={t.enterprise}
                         numeric
                         placeholder="32473"
@@ -89,13 +91,13 @@ export function LoggingDialog({
                         onChange={(enterprise) => setTarget(k, { enterprise })}
                       />
                     ) : (
-                      <TextField label="Port" value={t.port} numeric placeholder="4739" error={errors[`${k} port`]} onChange={(port) => setTarget(k, { port })} />
+                      <TextField label={tr("Port")} value={t.port} numeric placeholder="4739" error={errors[`${k} port`]} onChange={(port) => setTarget(k, { port })} />
                     )}
                     {k === "udp" && (
-                      <TextField label="Source address" value={t.source} placeholder="203.0.113.10" error={errors[`${k} source`]} onChange={(source) => setTarget(k, { source })} />
+                      <TextField label={tr("Source address")} value={t.source} placeholder="203.0.113.10" error={errors[`${k} source`]} onChange={(source) => setTarget(k, { source })} />
                     )}
                     {k === "syslog" && !typed && (
-                      <TextField label="Options" value={t.options} hint="The rest of the line, as the VTY takes it" onChange={(options) => setTarget(k, { options })} className="sm:col-span-2" />
+                      <TextField label={tr("Options")} value={t.options} hint={tr("The rest of the line, as the VTY takes it")} onChange={(options) => setTarget(k, { options })} className="sm:col-span-2" />
                     )}
                   </>
                 )}
@@ -105,7 +107,7 @@ export function LoggingDialog({
         })}
 
         <ChoiceField<"enable" | "disable">
-          label="Log export"
+          label={tr("Log export")}
           value={form.export}
           onChange={(v) => setForm((f) => ({ ...f, export: v }))}
           options={[...(current.export ? [] : ([["", "Not set"]] as ["" | "enable" | "disable", string][])), ["enable", "Enabled"], ["disable", "Disabled (no stream sends)"]]}
@@ -117,7 +119,7 @@ export function LoggingDialog({
         <LinesPreview typed={typed} lines={changes.flatMap((c) => [...c.lines, ...(c.summary ?? [])])} empty={Object.keys(errors).length ? "Fix the fields above first." : "Nothing changes yet."} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             disabled={changes.length === 0}
@@ -126,7 +128,7 @@ export function LoggingDialog({
               onClose()
             }}
           >
-            Add to the changes
+            {tr("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>

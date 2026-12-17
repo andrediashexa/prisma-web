@@ -13,6 +13,7 @@ import { boxAllows, type Grammar, type Instance } from "@/lib/config-model"
 import { readRouting, readRoutingTyped, toChange, type RoutingConfig, type StagedEdit } from "@/lib/routing-config"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 interface RoutingState {
   routerId: string
@@ -39,6 +40,7 @@ export function useRouting() {
  * with its review, so a change staged on one page stays staged on another and they are applied together.
  */
 export function RoutingProvider({ routerId: id, children }: { routerId: string; children: React.ReactNode }) {
+  const { t } = useT()
   const { mutate } = useSWRConfig()
   // The routing configuration (#42, #43), read from the running configuration's tree.
   const { data: tree, mutate: mutateTree } = useSWR<{ revision: string; instances: Instance[] }>(routerApi(id, "/config/tree"), fetcher)
@@ -79,7 +81,7 @@ export function RoutingProvider({ routerId: id, children }: { routerId: string; 
       <ChangeReview
         routerId={id}
         candidateId={cc.candidateId}
-        title="Apply routing changes"
+        title={t("Apply routing changes")}
         defaultComment={cc.reviewed.map((c) => c.label).join("; ")}
         onClose={cc.closeReview}
         onStale={cc.reopen}

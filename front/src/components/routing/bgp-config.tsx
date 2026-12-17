@@ -54,6 +54,7 @@ import {
 } from "@/lib/routing-config"
 import type { BgpNeighbor } from "@/lib/types"
 import { LISTEN_LIMIT_DEFAULT } from "@/lib/wan"
+import { useT } from "@/components/i18n-provider"
 
 type Stage = (...e: StagedEdit[]) => void
 
@@ -87,6 +88,7 @@ export function BgpPanel({
   /** The box has `bgp listen range` and `bgp listen limit` (Prisma 0.156.13, #104). */
   listen?: boolean
 }) {
+  const { t } = useT()
   const [editing, setEditing] = useState<{ neighbor?: BgpNeighborConfig } | null>(null)
   const [global, setGlobal] = useState(false)
 
@@ -129,19 +131,19 @@ export function BgpPanel({
           <Skeleton className="h-16 w-full" />
         </CardContent>
       ) : configured.length + others.length === 0 ? (
-        bgp && <CardContent className="text-muted-foreground pb-6 text-sm">No neighbor configured.</CardContent>
+        bgp && <CardContent className="text-muted-foreground pb-6 text-sm">{t("No neighbor configured.")}</CardContent>
       ) : (
         <div className="overflow-x-auto pb-2">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">Neighbor</TableHead>
-                <TableHead>Remote AS</TableHead>
-                <TableHead className="hidden sm:table-cell">Families</TableHead>
-                <TableHead className="hidden sm:table-cell">Settings</TableHead>
-                <TableHead>State</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Uptime</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Prefixes</TableHead>
+                <TableHead className="pl-6">{t("Neighbor")}</TableHead>
+                <TableHead>{t("Remote AS")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Families")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Settings")}</TableHead>
+                <TableHead>{t("State")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Uptime")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Prefixes")}</TableHead>
                 <TableHead className="pr-6" />
               </TableRow>
             </TableHeader>
@@ -162,7 +164,7 @@ export function BgpPanel({
                         )}
                         {n.typed?.is_peer_group && (
                           <Badge variant="outline" className="ml-2 font-sans text-[10px]">
-                            peer group
+                            {t("peer group")}
                           </Badge>
                         )}
                       </div>
@@ -192,7 +194,7 @@ export function BgpPanel({
                           ))}
                       </div>
                     </TableCell>
-                    <TableCell>{l ? <BgpStateBadge state={l.state} /> : <span className="text-muted-foreground text-xs">not reported</span>}</TableCell>
+                    <TableCell>{l ? <BgpStateBadge state={l.state} /> : <span className="text-muted-foreground text-xs">{t("not reported")}</span>}</TableCell>
                     <TableCell className="hidden sm:table-cell text-right tabular-nums">{l?.uptime_seconds ? formatUptime(l.uptime_seconds) : "—"}</TableCell>
                     <TableCell className="hidden sm:table-cell text-right tabular-nums">{l ? formatNumber(l.prefixes_received) : "—"}</TableCell>
                     <TableCell className="pr-6">
@@ -341,6 +343,7 @@ export function BgpPanel({
  * accepted as a member of its peer-group, up to the limit; each line staged at `router bgp`.
  */
 function ListenRanges({ bgp, live, editable, stage }: { bgp: BgpConfig; live?: BgpNeighbor[]; editable: boolean; stage: Stage }) {
+  const { t } = useT()
   const [prefix, setPrefix] = useState("")
   const [group, setGroup] = useState("")
   const [limit, setLimit] = useState<string | null>(null)
@@ -353,17 +356,17 @@ function ListenRanges({ bgp, live, editable, stage }: { bgp: BgpConfig; live?: B
   return (
     <section className="space-y-3 rounded-md border p-3" data-listen>
       <div>
-        <h3 className="text-sm font-medium">Listen ranges</h3>
+        <h3 className="text-sm font-medium">{t("Listen ranges")}</h3>
         <p className="text-muted-foreground text-xs">
           A session from any address of a range is accepted as a member of its peer-group, which gives it its AS, BFD and policy. {accepted} accepted of{" "}
           {bgp.listenLimit || `${LISTEN_LIMIT_DEFAULT} (the default)`}.
         </p>
       </div>
-      {ranges.length === 0 && <p className="text-muted-foreground text-sm">No listen range: every neighbor is configured by its address.</p>}
+      {ranges.length === 0 && <p className="text-muted-foreground text-sm">{t("No listen range: every neighbor is configured by its address.")}</p>}
       {ranges.map((r) => (
         <div key={r.prefix} className="flex items-center gap-2 rounded-md border px-2 py-1 text-sm" data-listen-range={r.prefix}>
           <span className="font-mono">{r.prefix}</span>
-          <span className="text-muted-foreground">→ peer-group</span>
+          <span className="text-muted-foreground">{t("→ peer-group")}</span>
           <span className="font-mono">{r.group}</span>
           {editable && (
             <Button size="icon" variant="ghost" className="ml-auto size-6" aria-label={`Remove the listen range ${r.prefix}`} onClick={() => stage(...listenRangeRemoveEdits(bgp, r))}>
@@ -374,11 +377,11 @@ function ListenRanges({ bgp, live, editable, stage }: { bgp: BgpConfig; live?: B
       ))}
       {editable && (
         <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[1fr_12rem_auto]" data-listen-add>
-          <TextField label="Range" value={prefix} onChange={setPrefix} placeholder="10.255.0.0/16" error={why} />
+          <TextField label={t("Range")} value={prefix} onChange={setPrefix} placeholder="10.255.0.0/16" error={why} />
           <div className="grid gap-1">
-            <Label className="text-xs">Peer-group</Label>
+            <Label className="text-xs">{t("Peer-group")}</Label>
             <Select value={group} onValueChange={setGroup}>
-              <SelectTrigger className="h-8 w-full font-mono" aria-label="Peer-group">
+              <SelectTrigger className="h-8 w-full font-mono" aria-label={t("Peer-group")}>
                 <SelectValue placeholder={groups.length ? "a peer-group" : "no peer-group"} />
               </SelectTrigger>
               <SelectContent>
@@ -407,7 +410,7 @@ function ListenRanges({ bgp, live, editable, stage }: { bgp: BgpConfig; live?: B
       )}
       {editable && (
         <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[12rem_auto]" data-listen-limit>
-          <TextField label="Limit" value={shownLimit} onChange={setLimit} placeholder={String(LISTEN_LIMIT_DEFAULT)} error={limitWhy} hint="1-65535 sessions over every range" />
+          <TextField label={t("Limit")} value={shownLimit} onChange={setLimit} placeholder={String(LISTEN_LIMIT_DEFAULT)} error={limitWhy} hint={t("1-65535 sessions over every range")} />
           <Button
             variant="outline"
             size="sm"
@@ -418,7 +421,7 @@ function ListenRanges({ bgp, live, editable, stage }: { bgp: BgpConfig; live?: B
               setLimit(null)
             }}
           >
-            Set the limit
+            {t("Set the limit")}
           </Button>
         </div>
       )}
@@ -427,6 +430,7 @@ function ListenRanges({ bgp, live, editable, stage }: { bgp: BgpConfig; live?: B
 }
 
 function CreateBgp({ stage }: { stage: Stage }) {
+  const { t } = useT()
   const [asn, setAsn] = useState("")
   const [routerId, setRouterId] = useState("")
   const problem = firstProblem([
@@ -435,8 +439,8 @@ function CreateBgp({ stage }: { stage: Stage }) {
   ])
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <TextField label="AS number" value={asn} onChange={setAsn} placeholder="65000" error={invalidInt(asn, 1, 4294967295)} />
-      <TextField label="Router ID" value={routerId} onChange={setRouterId} placeholder="192.0.2.1" error={invalid({ k: "ipv4" }, routerId)} />
+      <TextField label={t("AS number")} value={asn} onChange={setAsn} placeholder="65000" error={invalidInt(asn, 1, 4294967295)} />
+      <TextField label={t("Router ID")} value={routerId} onChange={setRouterId} placeholder="192.0.2.1" error={invalid({ k: "ipv4" }, routerId)} />
       <Button
         disabled={!!problem}
         title={problem ?? undefined}
@@ -463,6 +467,7 @@ function GlobalDialog({
   onClose: () => void
   onSave: (e: StagedEdit[]) => void
 }) {
+  const { t } = useT()
   const [routerId, setRouterId] = useState("")
   const [flags, setFlags] = useState<Set<string>>(new Set())
   const [shownFor, setShownFor] = useState(false)
@@ -477,11 +482,11 @@ function GlobalDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>BGP global settings</DialogTitle>
+          <DialogTitle>{t("BGP global settings")}</DialogTitle>
           <DialogDescription className="font-mono">{bgp.path[0]}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          <TextField label="Router ID" value={routerId} onChange={setRouterId} placeholder="192.0.2.1" error={why} hint="Empty: the router picks one" />
+          <TextField label={t("Router ID")} value={routerId} onChange={setRouterId} placeholder="192.0.2.1" error={why} hint={t("Empty: the router picks one")} />
           {BGP_FLAGS.map(([line, text]) => (
             <SwitchField
               key={line}
@@ -498,10 +503,10 @@ function GlobalDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button disabled={!!why || edits[0].lines.length === 0} onClick={() => onSave(edits)}>
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -593,6 +598,7 @@ function NeighborDialog({
   onClose: () => void
   onSave: (e: StagedEdit[]) => void
 }) {
+  const { t } = useT()
   const [s, setS] = useState<NeighborState>(stateOf())
   const [shownFor, setShownFor] = useState<typeof editing>(null)
   if (editing !== shownFor) {
@@ -651,7 +657,7 @@ function NeighborDialog({
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <TextField
-            label="Address"
+            label={t("Address")}
             value={s.address}
             onChange={(address) => {
               // A new neighbor is activated in its own address's family by default.
@@ -668,20 +674,20 @@ function NeighborDialog({
             error={why.Address}
             disabled={!isNew}
           />
-          <TextField label="Remote AS" value={s.remoteAs} onChange={(remoteAs) => set({ remoteAs })} placeholder="64500, internal, external" error={why["Remote AS"]} />
-          <TextField label="Peer group" value={s.peerGroup} onChange={(peerGroup) => set({ peerGroup })} />
-          <TextField label="Description" value={s.description} onChange={(description) => set({ description })} className="sm:col-span-2" />
-          <TextField label="Password" type="password" value={s.password} onChange={(password) => set({ password })} hint="TCP MD5" />
-          <TextField label="Update source" value={s.updateSource} onChange={(updateSource) => set({ updateSource })} placeholder="lo or an address" />
-          <TextField label="eBGP multihop" value={s.ebgpMultihop} onChange={(ebgpMultihop) => set({ ebgpMultihop })} placeholder="1-255" error={why["eBGP multihop"]} />
-          <TextField label="Maximum prefixes" value={s.maximumPrefix} onChange={(maximumPrefix) => set({ maximumPrefix })} placeholder="1000 90 restart 5" error={why["Maximum prefixes"]} />
-          <TextField label="Keepalive (s)" value={s.keepalive} onChange={(keepalive) => set({ keepalive })} placeholder="60" error={why.Keepalive} />
-          <TextField label="Hold time (s)" value={s.hold} onChange={(hold) => set({ hold })} placeholder="180" error={why["Hold time"]} />
+          <TextField label={t("Remote AS")} value={s.remoteAs} onChange={(remoteAs) => set({ remoteAs })} placeholder={t("64500, internal, external")} error={why["Remote AS"]} />
+          <TextField label={t("Peer group")} value={s.peerGroup} onChange={(peerGroup) => set({ peerGroup })} />
+          <TextField label={t("Description")} value={s.description} onChange={(description) => set({ description })} className="sm:col-span-2" />
+          <TextField label={t("Password")} type="password" value={s.password} onChange={(password) => set({ password })} hint={t("TCP MD5")} />
+          <TextField label={t("Update source")} value={s.updateSource} onChange={(updateSource) => set({ updateSource })} placeholder={t("lo or an address")} />
+          <TextField label={t("eBGP multihop")} value={s.ebgpMultihop} onChange={(ebgpMultihop) => set({ ebgpMultihop })} placeholder="1-255" error={why["eBGP multihop"]} />
+          <TextField label={t("Maximum prefixes")} value={s.maximumPrefix} onChange={(maximumPrefix) => set({ maximumPrefix })} placeholder={t("1000 90 restart 5")} error={why["Maximum prefixes"]} />
+          <TextField label={t("Keepalive (s)")} value={s.keepalive} onChange={(keepalive) => set({ keepalive })} placeholder="60" error={why.Keepalive} />
+          <TextField label={t("Hold time (s)")} value={s.hold} onChange={(hold) => set({ hold })} placeholder="180" error={why["Hold time"]} />
         </div>
         <div className="flex flex-wrap gap-6">
-          <SwitchField label="Next hop self" checked={s.nextHopSelf} onChange={(nextHopSelf) => set({ nextHopSelf })} />
+          <SwitchField label={t("Next hop self")} checked={s.nextHopSelf} onChange={(nextHopSelf) => set({ nextHopSelf })} />
           <SwitchField label="BFD" checked={s.bfd} onChange={(bfd) => set({ bfd })} />
-          <SwitchField label="Shut down" checked={s.shutdown} onChange={(shutdown) => set({ shutdown })} />
+          <SwitchField label={t("Shut down")} checked={s.shutdown} onChange={(shutdown) => set({ shutdown })} />
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {AFIS.map((f) => (
@@ -689,21 +695,21 @@ function NeighborDialog({
               <div className="text-sm font-medium">{AFI_TITLE[f]}</div>
               <SwitchField label={`Activate in ${AFI_TITLE[f]}`} checked={s.families[f].activate} onChange={(activate) => setFam(f, { activate })} />
               <TextField
-                label="Route map"
+                label={t("Route map")}
                 value={s.families[f].routeMap}
                 onChange={(routeMap) => setFam(f, { routeMap })}
-                placeholder="NAME in"
+                placeholder={t("NAME in")}
                 error={why[`Route map (${f})`]}
               />
               <TextField
-                label="Prefix list"
+                label={t("Prefix list")}
                 value={s.families[f].prefixList}
                 onChange={(prefixList) => setFam(f, { prefixList })}
-                placeholder="NAME in"
+                placeholder={t("NAME in")}
                 error={why[`Prefix list (${f})`]}
               />
               <SwitchField
-                label="Soft reconfiguration inbound"
+                label={t("Soft reconfiguration inbound")}
                 checked={s.families[f].softReconfiguration}
                 onChange={(softReconfiguration) => setFam(f, { softReconfiguration })}
               />
@@ -713,10 +719,10 @@ function NeighborDialog({
         {problem && s.address && <p className="text-muted-foreground text-sm">{problem}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button disabled={!!problem || lines === 0} onClick={() => onSave(edits)}>
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -744,6 +750,7 @@ function TypedNeighborDialog({
   onClose: () => void
   onSave: (e: StagedEdit[]) => void
 }) {
+  const { t } = useT()
   const [s, setS] = useState<TypedNeighborForm>(typedNeighborForm(bgp))
   const [shownFor, setShownFor] = useState<typeof editing>(null)
   if (editing !== shownFor) {
@@ -797,7 +804,7 @@ function TypedNeighborDialog({
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <TextField
-            label="Address"
+            label={t("Address")}
             value={s.address}
             onChange={(address) => {
               const v6 = address.includes(":")
@@ -812,12 +819,12 @@ function TypedNeighborDialog({
             error={why.Address}
             disabled={!isNew}
           />
-          <TextField label="Remote AS" value={s.remoteAs} onChange={(remoteAs) => set({ remoteAs })} placeholder="64500, internal, external" error={why["Remote AS"]} />
-          <TextField label="Peer group" value={s.peerGroup} onChange={(peerGroup) => set({ peerGroup })} />
-          <TextField label="Description" value={s.description} onChange={(description) => set({ description })} className="sm:col-span-2" />
+          <TextField label={t("Remote AS")} value={s.remoteAs} onChange={(remoteAs) => set({ remoteAs })} placeholder={t("64500, internal, external")} error={why["Remote AS"]} />
+          <TextField label={t("Peer group")} value={s.peerGroup} onChange={(peerGroup) => set({ peerGroup })} />
+          <TextField label={t("Description")} value={s.description} onChange={(description) => set({ description })} className="sm:col-span-2" />
           <div className="space-y-1">
             <TextField
-              label="Password"
+              label={t("Password")}
               type="password"
               value={s.password}
               onChange={(password) => set({ password })}
@@ -826,18 +833,18 @@ function TypedNeighborDialog({
             />
             {n?.typed?.password_set && (
               <Badge variant="secondary" data-testid="password-set">
-                password set
+                {t("password set")}
               </Badge>
             )}
           </div>
-          <TextField label="Update source" value={s.updateSource} onChange={(updateSource) => set({ updateSource })} placeholder="lo or an address" />
-          <TextField label="eBGP multihop" value={s.ebgpMultihop} onChange={(ebgpMultihop) => set({ ebgpMultihop })} placeholder="1-255" error={why["eBGP multihop"]} />
-          <TextField label="Keepalive (s)" value={s.keepalive} onChange={(keepalive) => set({ keepalive })} placeholder="60" error={why.Keepalive} />
-          <TextField label="Hold time (s)" value={s.hold} onChange={(hold) => set({ hold })} placeholder="180" error={why["Hold time"]} />
+          <TextField label={t("Update source")} value={s.updateSource} onChange={(updateSource) => set({ updateSource })} placeholder={t("lo or an address")} />
+          <TextField label={t("eBGP multihop")} value={s.ebgpMultihop} onChange={(ebgpMultihop) => set({ ebgpMultihop })} placeholder="1-255" error={why["eBGP multihop"]} />
+          <TextField label={t("Keepalive (s)")} value={s.keepalive} onChange={(keepalive) => set({ keepalive })} placeholder="60" error={why.Keepalive} />
+          <TextField label={t("Hold time (s)")} value={s.hold} onChange={(hold) => set({ hold })} placeholder="180" error={why["Hold time"]} />
         </div>
         <div className="flex flex-wrap gap-6">
           <SwitchField label="BFD" checked={s.bfd} onChange={(bfd) => set({ bfd })} />
-          <SwitchField label="Shut down" checked={s.shutdown} onChange={(shutdown) => set({ shutdown })} />
+          <SwitchField label={t("Shut down")} checked={s.shutdown} onChange={(shutdown) => set({ shutdown })} />
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {AFIS.map((f) => (
@@ -845,7 +852,7 @@ function TypedNeighborDialog({
               <div className="text-sm font-medium">{AFI_TITLE[f]}</div>
               <SwitchField label={`Activate in ${AFI_TITLE[f]}`} checked={s.families[f].activate} onChange={(activate) => setFam(f, { activate })} />
               {f === "ipv4" && bgp.defaultIpv4Unicast && (
-                <p className="text-muted-foreground text-xs">bgp default ipv4-unicast is on: a neighbor is active here without an activate line.</p>
+                <p className="text-muted-foreground text-xs">{t("bgp default ipv4-unicast is on: a neighbor is active here without an activate line.")}</p>
               )}
               <div className="grid grid-cols-2 gap-2">
                 <TextField label={`Route map in (${f})`} value={s.families[f].routeMapIn} onChange={(routeMapIn) => setFam(f, { routeMapIn })} />
@@ -868,7 +875,7 @@ function TypedNeighborDialog({
             </div>
           ))}
         </div>
-        <OtherStatements title="Other statements of this neighbor" lines={n?.other} />
+        <OtherStatements title={t("Other statements of this neighbor")} lines={n?.other} />
         {!problem && !empty && (
           <pre className="bg-muted/40 rounded-md border px-3 py-2 font-mono text-xs whitespace-pre-wrap" data-testid="neighbor-fields">
             {edits.flatMap((e) => e.summary ?? []).join("\n")}
@@ -877,10 +884,10 @@ function TypedNeighborDialog({
         {problem && s.address && <p className="text-muted-foreground text-sm">{problem}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button disabled={!!problem || empty} onClick={() => onSave(edits)}>
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -901,6 +908,7 @@ function FamilyPanel({
   stage: Stage
   onEdit: (n: BgpNeighborConfig) => void
 }) {
+  const { t } = useT()
   const kind = f.afi === "ipv4" ? ({ k: "ipv4_prefix" } as const) : ({ k: "ipv6_prefix" } as const)
   const sample = f.afi === "ipv4" ? "192.0.2.0/24" : "2001:db8::/32"
   const [net, setNet] = useState({ prefix: "", policy: "" })
@@ -910,14 +918,14 @@ function FamilyPanel({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-family-panel={f.afi}>
       <section className="space-y-2">
-        <h3 className="text-sm font-medium">Neighbors</h3>
-        {active.length === 0 && <p className="text-muted-foreground text-sm">No neighbor is set up in this family.</p>}
+        <h3 className="text-sm font-medium">{t("Neighbors")}</h3>
+        {active.length === 0 && <p className="text-muted-foreground text-sm">{t("No neighbor is set up in this family.")}</p>}
         {active.map((n) => {
           const a = n.families[f.afi].attrs
           return (
             <div key={n.address} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
               <span className="font-mono">{n.address}</span>
-              {a.activate !== undefined ? <Badge variant="secondary">active</Badge> : <Badge variant="outline">not active</Badge>}
+              {a.activate !== undefined ? <Badge variant="secondary">active</Badge> : <Badge variant="outline">{t("not active")}</Badge>}
               {a["route-map"] && <span className="text-muted-foreground text-xs">route-map {a["route-map"]}</span>}
               {a["prefix-list"] && <span className="text-muted-foreground text-xs">prefix-list {a["prefix-list"]}</span>}
               {editable && (
@@ -931,7 +939,7 @@ function FamilyPanel({
       </section>
 
       <section className="space-y-2">
-        <h3 className="text-sm font-medium">Redistribution</h3>
+        <h3 className="text-sm font-medium">{t("Redistribution")}</h3>
         {BGP_REDISTRIBUTE.map((p) => {
           const on = !!f.redistribute[p]
           return (
@@ -949,15 +957,15 @@ function FamilyPanel({
       </section>
 
       <section className="space-y-2">
-        <h3 className="text-sm font-medium">Networks</h3>
-        {f.networks.length === 0 && <p className="text-muted-foreground text-sm">No network is announced.</p>}
+        <h3 className="text-sm font-medium">{t("Networks")}</h3>
+        {f.networks.length === 0 && <p className="text-muted-foreground text-sm">{t("No network is announced.")}</p>}
         {f.networks.map((n) => (
           <PlacedRow key={`${n.path.join(">")}-${n.line}`} text={n.line} editable={editable} onRemove={() => stage(...removeLineEdits(n))} />
         ))}
         {editable && (
           <div className="flex flex-wrap items-end gap-2">
-            <TextField label="Prefix" value={net.prefix} onChange={(prefix) => setNet({ ...net, prefix })} placeholder={sample} error={invalid(kind, net.prefix)} />
-            <TextField label="Policy (optional)" value={net.policy} onChange={(policy) => setNet({ ...net, policy })} />
+            <TextField label={t("Prefix")} value={net.prefix} onChange={(prefix) => setNet({ ...net, prefix })} placeholder={sample} error={invalid(kind, net.prefix)} />
+            <TextField label={t("Policy (optional)")} value={net.policy} onChange={(policy) => setNet({ ...net, policy })} />
             <Button
               variant="outline"
               size="sm"
@@ -980,17 +988,17 @@ function FamilyPanel({
       )}
 
       <section className="space-y-2">
-        <h3 className="text-sm font-medium">Aggregates</h3>
-        {f.aggregates.length === 0 && <p className="text-muted-foreground text-sm">No aggregate.</p>}
+        <h3 className="text-sm font-medium">{t("Aggregates")}</h3>
+        {f.aggregates.length === 0 && <p className="text-muted-foreground text-sm">{t("No aggregate.")}</p>}
         {f.aggregates.map((n) => (
           <PlacedRow key={`${n.path.join(">")}-${n.line}`} text={n.line} editable={editable} onRemove={() => stage(...removeLineEdits(n))} />
         ))}
         {editable && (
           <div className="flex flex-wrap items-end gap-2">
-            <TextField label="Aggregate prefix" value={agg.prefix} onChange={(prefix) => setAgg({ ...agg, prefix })} placeholder={sample} error={invalid(kind, agg.prefix)} />
-            <TextField label="Policy (optional)" value={agg.policy} onChange={(policy) => setAgg({ ...agg, policy })} className="w-36" />
-            <TextField label="Suppress policy (optional)" value={agg.suppressPolicy} onChange={(suppressPolicy) => setAgg({ ...agg, suppressPolicy })} className="w-40" />
-            <SwitchField label="Summary only" checked={agg.summaryOnly} onChange={(summaryOnly) => setAgg({ ...agg, summaryOnly })} />
+            <TextField label={t("Aggregate prefix")} value={agg.prefix} onChange={(prefix) => setAgg({ ...agg, prefix })} placeholder={sample} error={invalid(kind, agg.prefix)} />
+            <TextField label={t("Policy (optional)")} value={agg.policy} onChange={(policy) => setAgg({ ...agg, policy })} className="w-36" />
+            <TextField label={t("Suppress policy (optional)")} value={agg.suppressPolicy} onChange={(suppressPolicy) => setAgg({ ...agg, suppressPolicy })} className="w-40" />
+            <SwitchField label={t("Summary only")} checked={agg.summaryOnly} onChange={(summaryOnly) => setAgg({ ...agg, summaryOnly })} />
             <Button
               variant="outline"
               size="sm"

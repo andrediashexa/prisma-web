@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { isListName, memberError, usedBy, type ListKind } from "@/lib/policy-lists"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 const EXAMPLE: Record<ListKind, string> = {
   "prefix-list": "198.51.100.0/24",
@@ -28,6 +29,7 @@ const EXAMPLE: Record<ListKind, string> = {
  * administrator of the box adds and removes members and lists, staged for the review.
  */
 export function ListsCard({ kind, title, description }: { kind: ListKind; title: string; description: string }) {
+  const { t } = useT()
   const { lists, policies, editable, namesOf, stageMembers } = usePolicies()
   const [creating, setCreating] = useState(false)
   const [removing, setRemoving] = useState<{ name: string; users: string[] } | null>(null)
@@ -57,15 +59,15 @@ export function ListsCard({ kind, title, description }: { kind: ListKind; title:
           <Skeleton className="h-16 w-full" />
         </CardContent>
       ) : names.length === 0 ? (
-        <CardContent className="text-muted-foreground pb-6 text-sm">None configured.</CardContent>
+        <CardContent className="text-muted-foreground pb-6 text-sm">{t("None configured.")}</CardContent>
       ) : (
         <div className="overflow-x-auto pb-2">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">Name</TableHead>
-                <TableHead>Members</TableHead>
-                <TableHead className="hidden sm:table-cell">Used by</TableHead>
+                <TableHead className="pl-6">{t("Name")}</TableHead>
+                <TableHead>{t("Members")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Used by")}</TableHead>
                 {editable && <TableHead className="pr-6" />}
               </TableRow>
             </TableHeader>
@@ -91,7 +93,7 @@ export function ListsCard({ kind, title, description }: { kind: ListKind; title:
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRemoving(null)}>
-              Keep it
+              {t("Keep it")}
             </Button>
             <Button
               variant="destructive"
@@ -100,7 +102,7 @@ export function ListsCard({ kind, title, description }: { kind: ListKind; title:
                 setRemoving(null)
               }}
             >
-              Remove anyway
+              {t("Remove anyway")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -110,6 +112,7 @@ export function ListsCard({ kind, title, description }: { kind: ListKind; title:
 }
 
 function ListRow({ kind, name, onRemove }: { kind: ListKind; name: string; onRemove: () => void }) {
+  const { t } = useT()
   const { policies, editable, membersOf, runningOf, isStaged, stageMembers } = usePolicies()
   const [draft, setDraft] = useState("")
   const members = membersOf(kind, name)
@@ -186,7 +189,7 @@ function ListRow({ kind, name, onRemove }: { kind: ListKind; name: string; onRem
             ))}
           </div>
         ) : (
-          <span className="text-muted-foreground text-xs">no policy</span>
+          <span className="text-muted-foreground text-xs">{t("no policy")}</span>
         )}
       </TableCell>
       {editable && (
@@ -212,6 +215,7 @@ function ListRow({ kind, name, onRemove }: { kind: ListKind; name: string; onRem
 }
 
 function NewListDialog({ kind, open, taken, onClose }: { kind: ListKind; open: boolean; taken: string[]; onClose: () => void }) {
+  const { t } = useT()
   const { stageMembers } = usePolicies()
   const [name, setName] = useState("")
   const [text, setText] = useState("")
@@ -240,23 +244,23 @@ function NewListDialog({ kind, open, taken, onClose }: { kind: ListKind; open: b
           </DialogHeader>
           <div className="space-y-4 py-4">
             <Field data-invalid={!!nameError}>
-              <FieldLabel htmlFor={`new-${kind}-name`}>Name</FieldLabel>
+              <FieldLabel htmlFor={`new-${kind}-name`}>{t("Name")}</FieldLabel>
               <Input id={`new-${kind}-name`} value={name} onChange={(e) => setName(e.target.value.trim())} className="font-mono" autoFocus />
               {nameError && <FieldError>{nameError}</FieldError>}
             </Field>
             <Field data-invalid={!!bad}>
-              <FieldLabel htmlFor={`new-${kind}-members`}>Members</FieldLabel>
+              <FieldLabel htmlFor={`new-${kind}-members`}>{t("Members")}</FieldLabel>
               <Textarea id={`new-${kind}-members`} value={text} onChange={(e) => setText(e.target.value)} className="font-mono" rows={4} placeholder={EXAMPLE[kind]} />
-              <FieldDescription>One per line, or separated by spaces.</FieldDescription>
+              <FieldDescription>{t("One per line, or separated by spaces.")}</FieldDescription>
               {bad && <FieldError>{`${bad[0]}: ${bad[1]}`}</FieldError>}
             </Field>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={!name || !!nameError || !!bad || members.length === 0}>
-              Add to the changes
+              {t("Add to the changes")}
             </Button>
           </DialogFooter>
         </form>
