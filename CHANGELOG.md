@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.70.0 - Routing, policies, CGNAT and BNG in three languages — 2026-12-17
+
+### Added
+- The routing pages (routing table, static routes, BGP, OSPF, IS-IS, BFD, VRRP), the policies and their lists, the CGNAT page with its pools, settings, live log and diagnostics, and the BNG's sessions, trail, status and configuration in Portuguese and Spanish too (#126). With it every page has its titles, tables, forms and buttons translated. Some messages put together in code (a few notices and confirmations) still show in English, and what the router says stays as the router said it.
+
 ## 0.69.0 - Configuration, tunnels, System and Console in three languages — 2026-12-17
 
 ### Added

@@ -47,6 +47,7 @@ import {
 } from "@/lib/bng-config"
 import { formatPlan } from "@/lib/bng"
 import { typedSet, type TypedAaa, type TypedPppoe, type TypedRadius } from "@/lib/typed-config"
+import { useT } from "@/components/i18n-provider"
 
 /** What a commit of the `pppoe` block does to the subscribers (docs/bng.md 0.6). */
 export const PPPOE_REDIAL = "Committing restarts the PPPoE control plane: every session redials."
@@ -78,6 +79,7 @@ const mono = (v: string | string[]) => <span className="font-mono">{(Array.isArr
 // --- PPPoE --------------------------------------------------------------------------
 
 export function PppoeCard({ pppoe, editable, onStage, staged }: { pppoe: TypedPppoe; editable: boolean; onStage: Stage; staged: Staged }) {
+  const { t } = useT()
   const [editing, setEditing] = useState<"settings" | "users" | null>(null)
   const p = pppoe
   function remove() {
@@ -102,7 +104,7 @@ export function PppoeCard({ pppoe, editable, onStage, staged }: { pppoe: TypedPp
               {p.configured ? <PencilIcon /> : <PlusIcon />} {p.configured ? "Edit" : "Set up PPPoE"}
             </Button>
             {p.configured && (
-              <Button variant="ghost" size="sm" aria-label="Remove PPPoE" onClick={remove}>
+              <Button variant="ghost" size="sm" aria-label={t("Remove PPPoE")} onClick={remove}>
                 <Trash2Icon />
               </Button>
             )}
@@ -111,22 +113,22 @@ export function PppoeCard({ pppoe, editable, onStage, staged }: { pppoe: TypedPp
       </CardHeader>
       <CardContent className="space-y-4">
         {!p.configured ? (
-          <p className="text-muted-foreground text-sm">PPPoE is not configured: the control plane does not run.</p>
+          <p className="text-muted-foreground text-sm">{t("PPPoE is not configured: the control plane does not run.")}</p>
         ) : (
           <>
             <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-              <Item label="Access interfaces">{mono(p.interfaces)}</Item>
-              <Item label="Gateway">{mono(p.gateway)}</Item>
-              <Item label="Address pools">{p.address_pools.length ? mono(p.address_pools) : "from RADIUS only"}</Item>
+              <Item label={t("Access interfaces")}>{mono(p.interfaces)}</Item>
+              <Item label={t("Gateway")}>{mono(p.gateway)}</Item>
+              <Item label={t("Address pools")}>{p.address_pools.length ? mono(p.address_pools) : "from RADIUS only"}</Item>
               <Item label="DNS">{mono(p.dns_servers)}</Item>
-              <Item label="Authentication">{p.authentication.join(", ") || "pap, chap, mschap-v2"}</Item>
-              <Item label="Session limit">{p.session_limit || "no limit"}</Item>
-              <Item label="MTU / TCP MSS">
+              <Item label={t("Authentication")}>{p.authentication.join(", ") || "pap, chap, mschap-v2"}</Item>
+              <Item label={t("Session limit")}>{p.session_limit || "no limit"}</Item>
+              <Item label={t("MTU / TCP MSS")}>
                 {p.mtu || "1492"} / {p.tcp_mss || "no clamp"}
               </Item>
-              <Item label="AC name">{p.ac_name || "the box's name"}</Item>
-              <Item label="Default plan">{formatPlan(p.rate_limit_default_down_kbit, p.rate_limit_default_up_kbit)}</Item>
-              <Item label="Enforced by">
+              <Item label={t("AC name")}>{p.ac_name || "the box's name"}</Item>
+              <Item label={t("Default plan")}>{formatPlan(p.rate_limit_default_down_kbit, p.rate_limit_default_up_kbit)}</Item>
+              <Item label={t("Enforced by")}>
                 download {p.rate_limit_download || "shaper (default)"}, upload {p.rate_limit_upload || "policer (default)"}
               </Item>
               <Item label="IPv6">
@@ -145,7 +147,7 @@ export function PppoeCard({ pppoe, editable, onStage, staged }: { pppoe: TypedPp
             </dl>
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium">Local users</h3>
+                <h3 className="text-sm font-medium">{t("Local users")}</h3>
                 {editable && (
                   <Button variant="outline" size="sm" onClick={() => setEditing("users")}>
                     <PencilIcon /> Edit local users
@@ -153,14 +155,14 @@ export function PppoeCard({ pppoe, editable, onStage, staged }: { pppoe: TypedPp
                 )}
               </div>
               {p.local_users.length === 0 ? (
-                <p className="text-muted-foreground text-sm">None: every subscriber is authenticated by RADIUS.</p>
+                <p className="text-muted-foreground text-sm">{t("None: every subscriber is authenticated by RADIUS.")}</p>
               ) : (
                 <ul className="flex flex-wrap gap-2" data-local-users>
                   {p.local_users.map((u) => (
                     <li key={u.name}>
                       <Badge variant="outline" className="font-mono" data-local-user={u.name}>
                         {u.name}
-                        {u.password_set && <span className="text-muted-foreground"> · password set</span>}
+                        {u.password_set && <span className="text-muted-foreground"> {t("· password set")}</span>}
                       </Badge>
                     </li>
                   ))}
@@ -173,8 +175,8 @@ export function PppoeCard({ pppoe, editable, onStage, staged }: { pppoe: TypedPp
       <PppoeDialog open={editing === "settings"} pppoe={p} staged={stagedPppoe(staged("pppoe settings"))} onClose={() => setEditing(null)} onStage={onStage} />
       <SecretListDialog
         open={editing === "users"}
-        title="Local users"
-        description="For a lab without RADIUS. A password is never shown: leave it empty to keep the one set."
+        title={t("Local users")}
+        description={t("For a lab without RADIUS. A password is never shown: leave it empty to keep the one set.")}
         keyLabel="Name"
         secretLabel="password"
         before={userRows(p.local_users)}
@@ -201,6 +203,7 @@ export function PppoeCard({ pppoe, editable, onStage, staged }: { pppoe: TypedPp
 const DEFAULT = "default"
 
 function Enforcer({ label, value, onChange, fallback }: { label: string; value: string; onChange: (v: string) => void; fallback: string }) {
+  const { t } = useT()
   return (
     <div className="grid gap-1">
       <Label className="text-xs">{label}</Label>
@@ -210,8 +213,8 @@ function Enforcer({ label, value, onChange, fallback }: { label: string; value: 
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={DEFAULT}>default ({fallback})</SelectItem>
-          <SelectItem value="shaper">shaper: what is past the plan waits</SelectItem>
-          <SelectItem value="policer">policer: what is past the plan is dropped</SelectItem>
+          <SelectItem value="shaper">{t("shaper: what is past the plan waits")}</SelectItem>
+          <SelectItem value="policer">{t("policer: what is past the plan is dropped")}</SelectItem>
         </SelectContent>
       </Select>
     </div>
@@ -219,6 +222,7 @@ function Enforcer({ label, value, onChange, fallback }: { label: string; value: 
 }
 
 function PppoeDialog({ open, pppoe, staged, onClose, onStage }: { open: boolean; pppoe: TypedPppoe; staged?: Partial<TypedPppoe>; onClose: () => void; onStage: Stage }) {
+  const { t } = useT()
   const before = pppoeForm(pppoe)
   const [f, setF] = useState<PppoeForm>(before)
   const [shown, setShown] = useState(false)
@@ -251,11 +255,11 @@ function PppoeDialog({ open, pppoe, staged, onClose, onStage }: { open: boolean;
           {text("tcp_mss", "TCP MSS clamp", "no clamp")}
           {text("rate_down", "Default download (kbit/s)", "no limit", "for a session RADIUS gives no rate")}
           {text("rate_up", "Default upload (kbit/s)", "no limit")}
-          <Enforcer label="Download enforced by" value={f.rate_limit_download} fallback="shaper" onChange={(v) => set({ rate_limit_download: v })} />
-          <Enforcer label="Upload enforced by" value={f.rate_limit_upload} fallback="policer" onChange={(v) => set({ rate_limit_upload: v })} />
+          <Enforcer label={t("Download enforced by")} value={f.rate_limit_download} fallback="shaper" onChange={(v) => set({ rate_limit_download: v })} />
+          <Enforcer label={t("Upload enforced by")} value={f.rate_limit_upload} fallback="policer" onChange={(v) => set({ rate_limit_upload: v })} />
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Authentication offered (none ticked: all three)</Label>
+          <Label className="text-xs">{t("Authentication offered (none ticked: all three)")}</Label>
           <div className="flex flex-wrap gap-6">
             {AUTH_METHODS.map((m) => (
               <SwitchField
@@ -269,7 +273,7 @@ function PppoeDialog({ open, pppoe, staged, onClose, onStage }: { open: boolean;
         </div>
         <fieldset className="space-y-3 rounded-md border p-3">
           <legend className="px-1 text-sm font-medium">IPv6</legend>
-          <SwitchField label="IPv6CP with prefixes from RADIUS only" checked={f.ipv6_enable} onChange={(ipv6_enable) => set({ ipv6_enable })} />
+          <SwitchField label={t("IPv6CP with prefixes from RADIUS only")} checked={f.ipv6_enable} onChange={(ipv6_enable) => set({ ipv6_enable })} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {text("ipv6_prefix_pools", "WAN prefix pools", "2001:db8:100::/40", "each session's /64 by RA, /16 to /64")}
             {text("ipv6_delegated_pools", "Delegated pools", "2001:db8:200::/40 /56", "a pool and the length each session is delegated")}
@@ -278,7 +282,7 @@ function PppoeDialog({ open, pppoe, staged, onClose, onStage }: { open: boolean;
         </fieldset>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             disabled={Object.keys(e).length > 0 || fields.length === 0}
@@ -295,7 +299,7 @@ function PppoeDialog({ open, pppoe, staged, onClose, onStage }: { open: boolean;
               onClose()
             }}
           >
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -308,6 +312,7 @@ function PppoeDialog({ open, pppoe, staged, onClose, onStage }: { open: boolean;
 type RadiusDialog = "settings" | "servers" | "clients" | "profiles" | null
 
 export function RadiusCard({ aaa, editable, onStage, staged }: { aaa: TypedAaa; editable: boolean; onStage: Stage; staged: Staged }) {
+  const { t } = useT()
   const [editing, setEditing] = useState<RadiusDialog>(null)
   const r: TypedRadius = aaa.radius ?? {
     servers: [],
@@ -335,13 +340,13 @@ export function RadiusCard({ aaa, editable, onStage, staged }: { aaa: TypedAaa; 
     <Card data-radius-config>
       <CardHeader>
         <CardTitle>RADIUS</CardTitle>
-        <CardDescription>Authentication, accounting and Disconnect/CoA. A change is a reload: no session drops.</CardDescription>
+        <CardDescription>{t("Authentication, accounting and Disconnect/CoA. A change is a reload: no session drops.")}</CardDescription>
         {editable && aaa.configured && (
           <CardAction>
             <Button
               variant="ghost"
               size="sm"
-              aria-label="Remove RADIUS"
+              aria-label={t("Remove RADIUS")}
               onClick={() =>
                 onStage({
                   path: ["aaa"],
@@ -360,14 +365,14 @@ export function RadiusCard({ aaa, editable, onStage, staged }: { aaa: TypedAaa; 
         )}
       </CardHeader>
       <CardContent className="space-y-5">
-        {!aaa.configured && <p className="text-muted-foreground text-sm">RADIUS is not configured. Adding a server sets it up.</p>}
+        {!aaa.configured && <p className="text-muted-foreground text-sm">{t("RADIUS is not configured. Adding a server sets it up.")}</p>}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Servers</h3>
+            <h3 className="text-sm font-medium">{t("Servers")}</h3>
             {edit("servers", "Edit servers")}
           </div>
           {r.servers.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No server.</p>
+            <p className="text-muted-foreground text-sm">{t("No server.")}</p>
           ) : (
             <ul className="space-y-1 text-sm" data-radius-servers>
               {r.servers.map((s) => (
@@ -385,38 +390,38 @@ export function RadiusCard({ aaa, editable, onStage, staged }: { aaa: TypedAaa; 
         </section>
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Settings</h3>
+            <h3 className="text-sm font-medium">{t("Settings")}</h3>
             {edit("settings", "Edit settings")}
           </div>
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3" data-radius-settings>
-            <Item label="Mode">{r.mode || "failover (default)"}</Item>
-            <Item label="Timeout / retries">
+            <Item label={t("Mode")}>{r.mode || "failover (default)"}</Item>
+            <Item label={t("Timeout / retries")}>
               {timer(r.timeout_seconds, " s", "3 s")} / {timer(r.retries, "", "1")}
             </Item>
-            <Item label="Dead time">{timer(r.dead_time_seconds, " s", "30 s")}</Item>
-            <Item label="Interim updates">{r.interim_interval_seconds === 0 ? "none" : timer(r.interim_interval_seconds, " s", "300 s")}</Item>
-            <Item label="NAS identifier">{mono(r.nas_identifier || "prisma-routing")}</Item>
-            <Item label="Disconnect/CoA listener">
+            <Item label={t("Dead time")}>{timer(r.dead_time_seconds, " s", "30 s")}</Item>
+            <Item label={t("Interim updates")}>{r.interim_interval_seconds === 0 ? "none" : timer(r.interim_interval_seconds, " s", "300 s")}</Item>
+            <Item label={t("NAS identifier")}>{mono(r.nas_identifier || "prisma-routing")}</Item>
+            <Item label={t("Disconnect/CoA listener")}>
               {r.dynamic_authorization_listen ? mono(`${r.dynamic_authorization_listen}:${r.dynamic_authorization_port || 3799}`) : "none"}
             </Item>
           </dl>
         </section>
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Disconnect/CoA clients</h3>
+            <h3 className="text-sm font-medium">{t("Disconnect/CoA clients")}</h3>
             {edit("clients", "Edit clients")}
           </div>
           <p className="text-sm" data-radius-clients>
-            {r.dynamic_authorization_clients.length ? mono(r.dynamic_authorization_clients.map((c) => c.address)) : <span className="text-muted-foreground">None.</span>}
+            {r.dynamic_authorization_clients.length ? mono(r.dynamic_authorization_clients.map((c) => c.address)) : <span className="text-muted-foreground">{t("None.")}</span>}
           </p>
         </section>
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Rate profiles</h3>
+            <h3 className="text-sm font-medium">{t("Rate profiles")}</h3>
             {edit("profiles", "Edit profiles")}
           </div>
           {r.rate_profiles.length === 0 ? (
-            <p className="text-muted-foreground text-sm">None.</p>
+            <p className="text-muted-foreground text-sm">{t("None.")}</p>
           ) : (
             <ul className="space-y-1 text-sm" data-rate-profiles>
               {r.rate_profiles.map((p) => (
@@ -447,8 +452,8 @@ export function RadiusCard({ aaa, editable, onStage, staged }: { aaa: TypedAaa; 
       />
       <SecretListDialog
         open={editing === "clients"}
-        title="Disconnect/CoA clients"
-        description="Who may send Disconnect and CoA, by address. A secret is never shown: leave it empty to keep the one set."
+        title={t("Disconnect/CoA clients")}
+        description={t("Who may send Disconnect and CoA, by address. A secret is never shown: leave it empty to keep the one set.")}
         keyLabel="Address"
         secretLabel="secret"
         before={clientRows(r.dynamic_authorization_clients)}
@@ -485,6 +490,7 @@ function RadiusSettingsDialog({
   onClose: () => void
   onSave: (o: Partial<TypedRadius>, fields: string[], said: string[]) => void
 }) {
+  const { t } = useT()
   const before = radiusForm(radius)
   const [f, setF] = useState<RadiusForm>(before)
   const [shown, setShown] = useState(false)
@@ -502,19 +508,19 @@ function RadiusSettingsDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-2xl" data-radius-dialog>
         <DialogHeader>
-          <DialogTitle>RADIUS settings</DialogTitle>
-          <DialogDescription>An empty field is no statement: the default applies. 0 retries and 0 s interim (no updates) are values.</DialogDescription>
+          <DialogTitle>{t("RADIUS settings")}</DialogTitle>
+          <DialogDescription>{t("An empty field is no statement: the default applies. 0 retries and 0 s interim (no updates) are values.")}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="grid gap-1">
-            <Label className="text-xs">Mode</Label>
+            <Label className="text-xs">{t("Mode")}</Label>
             <Select value={f.mode || DEFAULT} onValueChange={(v) => set({ mode: v === DEFAULT ? "" : v })}>
-              <SelectTrigger className="h-8 w-full" aria-label="Mode">
+              <SelectTrigger className="h-8 w-full" aria-label={t("Mode")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={DEFAULT}>default (failover)</SelectItem>
-                <SelectItem value="failover">failover: by priority</SelectItem>
+                <SelectItem value={DEFAULT}>{t("default (failover)")}</SelectItem>
+                <SelectItem value="failover">{t("failover: by priority")}</SelectItem>
                 <SelectItem value="round-robin">round-robin</SelectItem>
               </SelectContent>
             </Select>
@@ -529,7 +535,7 @@ function RadiusSettingsDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             disabled={Object.keys(e).length > 0 || fields.length === 0}
@@ -546,7 +552,7 @@ function RadiusSettingsDialog({
               onClose()
             }}
           >
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -566,6 +572,7 @@ function useRows<T>(open: boolean, before: T[], start?: T[]) {
 }
 
 function RowsFooter({ onClose, onAdd, addLabel, disabled, onSave }: { onClose: () => void; onAdd: () => void; addLabel: string; disabled: boolean; onSave: () => void }) {
+  const { t } = useT()
   return (
     <DialogFooter className="sm:justify-between">
       <Button variant="outline" size="sm" onClick={onAdd}>
@@ -573,10 +580,10 @@ function RowsFooter({ onClose, onAdd, addLabel, disabled, onSave }: { onClose: (
       </Button>
       <div className="flex gap-2">
         <Button variant="outline" onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button disabled={disabled} onClick={onSave}>
-          Add to the changes
+          {t("Add to the changes")}
         </Button>
       </div>
     </DialogFooter>
@@ -612,6 +619,7 @@ function SecretListDialog({
   onClose: () => void
   onSave: (rows: SecretRow[], said: string[]) => void
 }) {
+  const { t } = useT()
   const [rows, setRows] = useRows(open, before, start)
   const why = errors(rows)
   const said = secretChanges(before, rows, secretLabel)
@@ -624,7 +632,7 @@ function SecretListDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          {rows.length === 0 && <p className="text-muted-foreground text-sm">None.</p>}
+          {rows.length === 0 && <p className="text-muted-foreground text-sm">{t("None.")}</p>}
           {rows.map((r, i) => (
             <div key={i} className="space-y-1" data-row={r.key}>
               <div className="flex gap-2">
@@ -662,6 +670,7 @@ function SecretListDialog({
 }
 
 function ServersDialog({ open, before, start, onClose, onSave }: { open: boolean; before: ServerRow[]; start?: ServerRow[]; onClose: () => void; onSave: (rows: ServerRow[], said: string[]) => void }) {
+  const { t } = useT()
   const [rows, setRows] = useRows(open, before, start)
   const why = serverErrors(rows)
   const said = serverChanges(before, rows)
@@ -670,17 +679,17 @@ function ServersDialog({ open, before, start, onClose, onSave }: { open: boolean
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-3xl" data-radius-servers-dialog>
         <DialogHeader>
-          <DialogTitle>RADIUS servers</DialogTitle>
+          <DialogTitle>{t("RADIUS servers")}</DialogTitle>
           <DialogDescription>
-            Up to 8, the lowest priority tried first in failover. An empty port is 1812/1813, an empty priority the next one. A secret is never shown: leave it empty to keep the one set.
+            {t("Up to 8, the lowest priority tried first in failover. An empty port is 1812/1813, an empty priority the next one. A secret is never shown: leave it empty to keep the one set.")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          {rows.length === 0 && <p className="text-muted-foreground text-sm">None.</p>}
+          {rows.length === 0 && <p className="text-muted-foreground text-sm">{t("None.")}</p>}
           {rows.map((r, i) => (
             <div key={i} className="space-y-1" data-row={r.key}>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_5rem_5rem_6rem_4rem_auto]">
-                <Input aria-label="Address" className="h-8 font-mono" value={r.key} disabled={r.held} placeholder="192.0.2.10" onChange={(e) => put(i, { key: e.target.value })} />
+                <Input aria-label={t("Address")} className="h-8 font-mono" value={r.key} disabled={r.held} placeholder="192.0.2.10" onChange={(e) => put(i, { key: e.target.value })} />
                 <Input
                   aria-label={`${r.key || "new"} secret`}
                   className="h-8 font-mono"
@@ -690,10 +699,10 @@ function ServersDialog({ open, before, start, onClose, onSave }: { open: boolean
                   placeholder={secretPlaceholder(r)}
                   onChange={(e) => put(i, { secret: e.target.value })}
                 />
-                <Input aria-label="Authentication port" className="h-8 font-mono" value={r.auth_port} placeholder="1812" onChange={(e) => put(i, { auth_port: e.target.value })} />
-                <Input aria-label="Accounting port" className="h-8 font-mono" value={r.acct_port} placeholder="1813" onChange={(e) => put(i, { acct_port: e.target.value })} />
+                <Input aria-label={t("Authentication port")} className="h-8 font-mono" value={r.auth_port} placeholder="1812" onChange={(e) => put(i, { auth_port: e.target.value })} />
+                <Input aria-label={t("Accounting port")} className="h-8 font-mono" value={r.acct_port} placeholder="1813" onChange={(e) => put(i, { acct_port: e.target.value })} />
                 <Select value={r.role} onValueChange={(role) => put(i, { role })}>
-                  <SelectTrigger className="h-8 w-full" aria-label="Role">
+                  <SelectTrigger className="h-8 w-full" aria-label={t("Role")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -704,7 +713,7 @@ function ServersDialog({ open, before, start, onClose, onSave }: { open: boolean
                     ))}
                   </SelectContent>
                 </Select>
-                <Input aria-label="Priority" className="h-8 font-mono" value={r.priority} placeholder="next" onChange={(e) => put(i, { priority: e.target.value })} />
+                <Input aria-label={t("Priority")} className="h-8 font-mono" value={r.priority} placeholder="next" onChange={(e) => put(i, { priority: e.target.value })} />
                 <Button size="icon" variant="ghost" className="size-8" aria-label={`Remove ${r.key || "row"}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
                   <Trash2Icon />
                 </Button>
@@ -729,6 +738,7 @@ function ServersDialog({ open, before, start, onClose, onSave }: { open: boolean
 }
 
 function ProfilesDialog({ open, before, start, onClose, onSave }: { open: boolean; before: ProfileRow[]; start?: ProfileRow[]; onClose: () => void; onSave: (rows: ProfileRow[], said: string[]) => void }) {
+  const { t } = useT()
   const [rows, setRows] = useRows(open, before, start)
   const why = profileErrors(rows)
   const said = profileChanges(before, rows)
@@ -737,17 +747,17 @@ function ProfilesDialog({ open, before, start, onClose, onSave }: { open: boolea
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-2xl" data-rate-profiles-dialog>
         <DialogHeader>
-          <DialogTitle>Rate profiles</DialogTitle>
-          <DialogDescription>A policy name RADIUS may send instead of the rates, and the rates it stands for, in kbit/s (0: no limit that way).</DialogDescription>
+          <DialogTitle>{t("Rate profiles")}</DialogTitle>
+          <DialogDescription>{t("A policy name RADIUS may send instead of the rates, and the rates it stands for, in kbit/s (0: no limit that way).")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          {rows.length === 0 && <p className="text-muted-foreground text-sm">None.</p>}
+          {rows.length === 0 && <p className="text-muted-foreground text-sm">{t("None.")}</p>}
           {rows.map((r, i) => (
             <div key={i} className="space-y-1" data-row={r.name}>
               <div className="flex gap-2">
-                <Input aria-label="Name" className="h-8 font-mono" value={r.name} placeholder="PLAN-300M" onChange={(e) => put(i, { name: e.target.value })} />
-                <Input aria-label="Download (kbit/s)" className="h-8 font-mono" value={r.down} placeholder="down kbit/s" onChange={(e) => put(i, { down: e.target.value })} />
-                <Input aria-label="Upload (kbit/s)" className="h-8 font-mono" value={r.up} placeholder="up kbit/s" onChange={(e) => put(i, { up: e.target.value })} />
+                <Input aria-label={t("Name")} className="h-8 font-mono" value={r.name} placeholder="PLAN-300M" onChange={(e) => put(i, { name: e.target.value })} />
+                <Input aria-label={t("Download (kbit/s)")} className="h-8 font-mono" value={r.down} placeholder={t("down kbit/s")} onChange={(e) => put(i, { down: e.target.value })} />
+                <Input aria-label={t("Upload (kbit/s)")} className="h-8 font-mono" value={r.up} placeholder={t("up kbit/s")} onChange={(e) => put(i, { up: e.target.value })} />
                 <Button size="icon" variant="ghost" className="size-8 shrink-0" aria-label={`Remove ${r.name || "row"}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
                   <Trash2Icon />
                 </Button>

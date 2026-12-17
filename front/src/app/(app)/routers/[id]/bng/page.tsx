@@ -16,9 +16,11 @@ import { fetcher } from "@/lib/api"
 import { formatKbit, formatPlan } from "@/lib/bng"
 import { formatBytes, formatNumber, formatUptime } from "@/lib/format"
 import { routerApi, type PppoeSession, type PppoeSessionDetail, type PppoeSessions } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /** `show pppoe sessions` (Prisma 0.155.7, #98): who is dialled in, with what, at which plan. */
 export default function BngSessionsPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const { data, error, mutate } = useSWR<PppoeSessions>(routerApi(id, "/pppoe/sessions"), fetcher, { refreshInterval: 10_000 })
   const clears = useClears(id)
@@ -28,7 +30,7 @@ export default function BngSessionsPage() {
   return (
     <>
       <Section
-        title="PPPoE sessions"
+        title={t("PPPoE sessions")}
         description={data && !data.running ? "PPPoE is not running on this router." : `${sessions.length} sessions`}
         loading={!data}
         empty={!!data && data.running && sessions.length === 0}
@@ -37,9 +39,9 @@ export default function BngSessionsPage() {
             <ClearAction
               routerId={id}
               target="pppoe_all"
-              title="every PPPoE session"
-              label="End all"
-              disrupts="Every subscriber is disconnected (a PADT, and Accounting-Stop to RADIUS); each CPE dials again."
+              title={t("every PPPoE session")}
+              label={t("End all")}
+              disrupts={t("Every subscriber is disconnected (a PADT, and Accounting-Stop to RADIUS); each CPE dials again.")}
               onDone={() => void mutate()}
             />
           ) : undefined
@@ -49,13 +51,13 @@ export default function BngSessionsPage() {
           <Table data-pppoe-sessions>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">User</TableHead>
-                <TableHead>Address</TableHead>
+                <TableHead className="pl-6">{t("User")}</TableHead>
+                <TableHead>{t("Address")}</TableHead>
                 <TableHead>IPv6</TableHead>
-                <TableHead>State</TableHead>
-                <TableHead className="text-right">Up</TableHead>
-                <TableHead className="text-right">Traffic (in / out)</TableHead>
-                <TableHead>Plan</TableHead>
+                <TableHead>{t("State")}</TableHead>
+                <TableHead className="text-right">{t("Up")}</TableHead>
+                <TableHead className="text-right">{t("Traffic (in / out)")}</TableHead>
+                <TableHead>{t("Plan")}</TableHead>
                 <TableHead className="pr-6" />
               </TableRow>
             </TableHeader>
@@ -88,7 +90,7 @@ export default function BngSessionsPage() {
                   <TableCell className="pr-6">
                     <div className="flex justify-end gap-1">
                       <Button variant="ghost" size="sm" onClick={() => setOpen(s)} aria-label={`Details of ${s.user || s.session_id}`}>
-                        Details
+                        {t("Details")}
                       </Button>
                       {clears && (
                         <ClearAction
@@ -96,8 +98,8 @@ export default function BngSessionsPage() {
                           target="pppoe_session"
                           name={s.session_id}
                           title={`${s.user || "the"} session ${s.session_id}`}
-                          label="End"
-                          disrupts="The subscriber is disconnected (a PADT, and Accounting-Stop to RADIUS); the CPE dials again."
+                          label={t("End")}
+                          disrupts={t("The subscriber is disconnected (a PADT, and Accounting-Stop to RADIUS); the CPE dials again.")}
                           onDone={() => void mutate()}
                         />
                       )}
@@ -116,6 +118,7 @@ export default function BngSessionsPage() {
 
 /** `show pppoe session <id>`: the session, and how the dataplane enforces its plan. */
 function SessionDialog({ routerId, session, onClose }: { routerId: string; session: PppoeSession | null; onClose: () => void }) {
+  const { t } = useT()
   const { data, error } = useSWR<PppoeSessionDetail>(session ? routerApi(routerId, `/pppoe/sessions/${session.session_id}`) : null, fetcher)
   return (
     <Dialog open={!!session} onOpenChange={(o) => !o && onClose()}>
@@ -131,7 +134,7 @@ function SessionDialog({ routerId, session, onClose }: { routerId: string; sessi
         ) : !data ? (
           <Skeleton className="h-24 w-full" />
         ) : data.shapers.length === 0 && data.policers.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No rate limit is enforced on this session.</p>
+          <p className="text-muted-foreground text-sm">{t("No rate limit is enforced on this session.")}</p>
         ) : (
           <div className="space-y-3 text-sm">
             {data.shapers.map((q) => (
@@ -141,14 +144,14 @@ function SessionDialog({ routerId, session, onClose }: { routerId: string; sessi
                   <span className="text-muted-foreground font-normal">, queue up to {q.queue_ms} ms</span>
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
-                  <Stat label="Queued now" value={`${formatNumber(q.queued_packets)} packets, ${q.queued_ms} ms`} />
-                  <Stat label="Most queued" value={formatBytes(q.queued_bytes_max)} />
-                  <Stat label="Sent at once / delayed" value={`${formatNumber(q.passed_packets)} / ${formatNumber(q.delayed_packets)}`} />
-                  <Stat label="Delay (avg / max)" value={`${(q.delay_avg_us / 1000).toFixed(1)} / ${(q.delay_max_us / 1000).toFixed(1)} ms`} />
-                  <Stat label="Dropped: queue full" value={formatNumber(q.dropped_queue_packets)} />
-                  <Stat label="Dropped: CoDel" value={formatNumber(q.dropped_codel_packets)} />
-                  <Stat label="Dropped: box buffers" value={formatNumber(q.dropped_box_packets)} />
-                  <Stat label="Sent" value={formatBytes(q.bytes)} />
+                  <Stat label={t("Queued now")} value={`${formatNumber(q.queued_packets)} packets, ${q.queued_ms} ms`} />
+                  <Stat label={t("Most queued")} value={formatBytes(q.queued_bytes_max)} />
+                  <Stat label={t("Sent at once / delayed")} value={`${formatNumber(q.passed_packets)} / ${formatNumber(q.delayed_packets)}`} />
+                  <Stat label={t("Delay (avg / max)")} value={`${(q.delay_avg_us / 1000).toFixed(1)} / ${(q.delay_max_us / 1000).toFixed(1)} ms`} />
+                  <Stat label={t("Dropped: queue full")} value={formatNumber(q.dropped_queue_packets)} />
+                  <Stat label={t("Dropped: CoDel")} value={formatNumber(q.dropped_codel_packets)} />
+                  <Stat label={t("Dropped: box buffers")} value={formatNumber(q.dropped_box_packets)} />
+                  <Stat label={t("Sent")} value={formatBytes(q.bytes)} />
                 </dl>
               </div>
             ))}
@@ -156,8 +159,8 @@ function SessionDialog({ routerId, session, onClose }: { routerId: string; sessi
               <div key={`p-${p.direction}`} className="rounded-lg border p-3" data-policer={p.direction}>
                 <div className="mb-2 font-medium">{p.direction === "down" ? "Download" : "Upload"}: policed</div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
-                  <Stat label="Within the plan" value={`${formatNumber(p.conform_packets)} packets`} />
-                  <Stat label="Dropped past it" value={`${formatNumber(p.dropped_packets)} packets`} />
+                  <Stat label={t("Within the plan")} value={`${formatNumber(p.conform_packets)} packets`} />
+                  <Stat label={t("Dropped past it")} value={`${formatNumber(p.dropped_packets)} packets`} />
                 </dl>
               </div>
             ))}

@@ -41,11 +41,13 @@ import { releaseAtLeast, REBALANCE_FROM } from "@/lib/release"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi, type Pool, type RouterInterface, type Subscriber } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 /** `nat > cgnat` is changed by an administrator or a cgnat-operator (the grammar's roles, #28, #41). */
 const CGNAT_ROLES = { roles: ["administrator", "cgnat-operator"] }
 
 export default function CgnatPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const myRole = useRouterRole(id)
   const { access, readOnly } = useRouterAccess(id)
@@ -91,7 +93,7 @@ export default function CgnatPage() {
     <>
       {typed.error && <p className="text-destructive text-sm">Could not read the typed configuration: {typed.error.message}</p>}
       <StagedChanges cc={cc} />
-      <CgnatWidget routerId={id} title="Sessions and subscribers" />
+      <CgnatWidget routerId={id} title={t("Sessions and subscribers")} />
 
       {config ? (
         <GlobalCard config={config} canChange={canChange} staged={staged("cgnat-global")} onEdit={() => setEditing("global")} />
@@ -111,8 +113,8 @@ export default function CgnatPage() {
       <Card className="py-0">
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 pt-6">
           <div className="space-y-1.5">
-            <CardTitle>Pools</CardTitle>
-            <CardDescription>Usage of each public address pool</CardDescription>
+            <CardTitle>{t("Pools")}</CardTitle>
+            <CardDescription>{t("Usage of each public address pool")}</CardDescription>
           </div>
           {canChange && config && (
             <Button variant="outline" size="sm" onClick={() => setEditing({ pool: null })}>
@@ -124,14 +126,14 @@ export default function CgnatPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">Pool</TableHead>
-                <TableHead className="hidden sm:table-cell">Prefixes</TableHead>
-                <TableHead className="hidden sm:table-cell">Block</TableHead>
-                <TableHead className="sm:w-56">Subscribers</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Ports in use</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Sessions</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Refusals</TableHead>
-                {canChange && <TableHead className="pr-6 text-right">Actions</TableHead>}
+                <TableHead className="pl-6">{t("Pool")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Prefixes")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Block")}</TableHead>
+                <TableHead className="sm:w-56">{t("Subscribers")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Ports in use")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Sessions")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Refusals")}</TableHead>
+                {canChange && <TableHead className="pr-6 text-right">{t("Actions")}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -154,14 +156,14 @@ export default function CgnatPage() {
                         {p && <Badge variant="outline">{p.mode}</Badge>}
                         {(p?.level === "nat64" || pc?.level === "nat64") && <Badge variant="secondary">NAT64</Badge>}
                         {p && <Badge variant="outline">{p.policy}</Badge>}
-                        {staged(`pool:${name}`) && <Badge variant="secondary">change staged</Badge>}
+                        {staged(`pool:${name}`) && <Badge variant="secondary">{t("change staged")}</Badge>}
                       </div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell font-mono text-xs">
                       {/* A side given by a list shows it and what it resolved to (#73). */}
                       {(p?.prefix_list_inside || pc?.lists.inside) && (
                         <div>
-                          <span className="text-muted-foreground">in list </span>
+                          <span className="text-muted-foreground">{t("in list")} </span>
                           {p?.prefix_list_inside || pc?.lists.inside}
                         </div>
                       )}
@@ -172,14 +174,14 @@ export default function CgnatPage() {
                         </div>
                       ))}
                       {(p?.untranslated ?? []).map((x) => (
-                        <div key={x} title="Denied by the inside prefix-list: routed with its own address">
-                          <span className="text-muted-foreground">not translated </span>
+                        <div key={x} title={t("Denied by the inside prefix-list: routed with its own address")}>
+                          <span className="text-muted-foreground">{t("not translated")} </span>
                           {x}
                         </div>
                       ))}
                       {(p?.prefix_list_outside || pc?.lists.outside) && (
                         <div>
-                          <span className="text-muted-foreground">out list </span>
+                          <span className="text-muted-foreground">{t("out list")} </span>
                           {p?.prefix_list_outside || pc?.lists.outside}
                         </div>
                       )}
@@ -190,7 +192,7 @@ export default function CgnatPage() {
                         </div>
                       ))}
                       {(p?.outside_excluded ?? []).map((x) => (
-                        <div key={x} title="Taken out of the public addresses by the outside prefix-list">
+                        <div key={x} title={t("Taken out of the public addresses by the outside prefix-list")}>
                           <span className="text-muted-foreground">excluded </span>
                           {x}
                         </div>
@@ -221,7 +223,7 @@ export default function CgnatPage() {
                       </>
                     ) : (
                       <TableCell colSpan={4} className="text-muted-foreground text-sm">
-                        Not reported by the router yet
+                        {t("Not reported by the router yet")}
                       </TableCell>
                     )}
                     {canChange && (
@@ -293,7 +295,7 @@ export default function CgnatPage() {
       <ChangeReview
         routerId={id}
         candidateId={cc.candidateId}
-        title="Apply CGNAT changes"
+        title={t("Apply CGNAT changes")}
         onClose={cc.closeReview}
         onStale={cc.reopen}
         onCommitted={cc.committed}
@@ -323,6 +325,7 @@ const unset = <span className="text-muted-foreground font-sans">default</span>
 
 /** `nat > cgnat` at a glance, with the form behind Edit (#41). */
 function GlobalCard({ config, canChange, staged, onEdit }: { config: CgnatConfig; canChange: boolean; staged: boolean; onEdit: () => void }) {
+  const { t: tr } = useT()
   const g = config.global
   const sides = (s: "inside" | "outside") => g.interfaces.filter((i) => i.side === s).map((i) => i.name)
   const id = g.identity
@@ -331,9 +334,9 @@ function GlobalCard({ config, canChange, staged, onEdit }: { config: CgnatConfig
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
         <div className="space-y-1.5">
           <CardTitle className="flex items-center gap-2">
-            CGNAT settings {staged && <Badge variant="secondary">change staged</Badge>}
+            {tr("CGNAT settings")} {staged && <Badge variant="secondary">{tr("change staged")}</Badge>}
           </CardTitle>
-          <CardDescription>Timeouts, interfaces, subscriber identity and memory of nat › cgnat</CardDescription>
+          <CardDescription>{tr("Timeouts, interfaces, subscriber identity and memory of nat › cgnat")}</CardDescription>
         </div>
         {canChange && (
           <Button variant="outline" size="sm" onClick={onEdit}>
@@ -348,13 +351,13 @@ function GlobalCard({ config, canChange, staged, onEdit }: { config: CgnatConfig
               {g.timeouts[t] ? `${g.timeouts[t]} s` : unset}
             </Value>
           ))}
-          <Value label="Block hold-down">{g.blockHolddown ? `${g.blockHolddown} s` : unset}</Value>
-          <Value label="Identity">{id.kind ? (id.kind === "radius" ? `radius${id.port ? ` port ${id.port}` : ""}` : `${id.kind} ${id.path}`) : unset}</Value>
-          <Value label="Inside">{sides("inside").join(", ") || <span className="text-muted-foreground font-sans">none</span>}</Value>
-          <Value label="Outside">{sides("outside").join(", ") || <span className="text-muted-foreground font-sans">none</span>}</Value>
-          <Value label="Session table">{g.sessionTable.buckets ? `${g.sessionTable.buckets} buckets, ${g.sessionTable.memory} MB` : unset}</Value>
-          <Value label="Memory">{g.memory ? `${g.memory} GB` : unset}</Value>
-          <Value label="Block lending">
+          <Value label={tr("Block hold-down")}>{g.blockHolddown ? `${g.blockHolddown} s` : unset}</Value>
+          <Value label={tr("Identity")}>{id.kind ? (id.kind === "radius" ? `radius${id.port ? ` port ${id.port}` : ""}` : `${id.kind} ${id.path}`) : unset}</Value>
+          <Value label={tr("Inside")}>{sides("inside").join(", ") || <span className="text-muted-foreground font-sans">none</span>}</Value>
+          <Value label={tr("Outside")}>{sides("outside").join(", ") || <span className="text-muted-foreground font-sans">none</span>}</Value>
+          <Value label={tr("Session table")}>{g.sessionTable.buckets ? `${g.sessionTable.buckets} buckets, ${g.sessionTable.memory} MB` : unset}</Value>
+          <Value label={tr("Memory")}>{g.memory ? `${g.memory} GB` : unset}</Value>
+          <Value label={tr("Block lending")}>
             <span data-rebalance>{g.rebalance ? "on" : "off"}</span>
           </Value>
         </dl>
@@ -365,16 +368,17 @@ function GlobalCard({ config, canChange, staged, onEdit }: { config: CgnatConfig
 
 /** The configured log collectors, next to the log export's state (#41). */
 function CollectorsCard({ config, canChange, staged, onEdit }: { config: CgnatConfig; canChange: boolean; staged: boolean; onEdit: () => void }) {
+  const { t: tr } = useT()
   const l = config.logging
   return (
     <Card className="h-fit">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
         <div className="space-y-1.5">
           <CardTitle className="flex items-center gap-2">
-            Log collectors {staged && <Badge variant="secondary">change staged</Badge>}
+            {tr("Log collectors")} {staged && <Badge variant="secondary">{tr("change staged")}</Badge>}
           </CardTitle>
           <CardDescription>
-            As configured{l.export === "disable" && <span className="text-destructive"> · the export is disabled</span>}
+            As configured{l.export === "disable" && <span className="text-destructive"> {tr("· the export is disabled")}</span>}
           </CardDescription>
         </div>
         {canChange && (
@@ -403,6 +407,7 @@ function CollectorsCard({ config, canChange, staged, onEdit }: { config: CgnatCo
 }
 
 function SubscriberLookup({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const clears = useClears(routerId)
   const [address, setAddress] = useState("")
   const [result, setResult] = useState<Subscriber | null>(null)
@@ -426,7 +431,7 @@ function SubscriberLookup({ routerId }: { routerId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Look up subscriber</CardTitle>
+        <CardTitle>{t("Look up subscriber")}</CardTitle>
         <CardDescription>Enter the subscriber&apos;s inside address to see the public IP and ports assigned to it</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -442,15 +447,15 @@ function SubscriberLookup({ routerId }: { routerId: string }) {
             <div className="space-y-3 text-sm">
               <div className="flex flex-wrap gap-x-6 gap-y-1">
                 <span>
-                  <span className="text-muted-foreground">Subscriber </span>
+                  <span className="text-muted-foreground">{t("Subscriber")} </span>
                   <span className="font-mono">{result.address}</span>
                 </span>
                 <span>
-                  <span className="text-muted-foreground">Pool </span>
+                  <span className="text-muted-foreground">{t("Pool")} </span>
                   {result.pool}
                 </span>
                 <span>
-                  <span className="text-muted-foreground">Sessions </span>
+                  <span className="text-muted-foreground">{t("Sessions")} </span>
                   {formatNumber(result.sessions)}
                 </span>
                 {clears && (
@@ -459,16 +464,16 @@ function SubscriberLookup({ routerId }: { routerId: string }) {
                     target="cgnat_subscriber"
                     name={result.address}
                     title={`the sessions of ${result.address}`}
-                    label="Clear sessions"
-                    disrupts="Every session of this subscriber ends at once. Its port blocks stay with it until the router's hold-down passes, as when sessions expire."
+                    label={t("Clear sessions")}
+                    disrupts={t("Every session of this subscriber ends at once. Its port blocks stay with it until the router's hold-down passes, as when sessions expire.")}
                   />
                 )}
               </div>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Public IP</TableHead>
-                    <TableHead>Ports</TableHead>
+                    <TableHead>{t("Public IP")}</TableHead>
+                    <TableHead>{t("Ports")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

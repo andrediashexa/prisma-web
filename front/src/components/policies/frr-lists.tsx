@@ -5,35 +5,37 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { communityLists } from "@/lib/policy-lists"
+import { useT } from "@/components/i18n-provider"
 
 const n = (v: number) => (v ? String(v) : "")
 
 /** FRR's own `ip` / `ipv6 prefix-list`, written in the routing half: shown, not edited (#89). */
 export function FrrPrefixListsCard() {
+  const { t } = useT()
   const { frr } = usePolicies()
   if (!frr) return null
   return (
     <Card className="py-0" data-frr-prefix-lists>
       <CardHeader className="pt-6">
-        <CardTitle>FRR prefix-lists</CardTitle>
+        <CardTitle>{t("FRR prefix-lists")}</CardTitle>
         <CardDescription>
-          <span className="font-mono">ip prefix-list</span> and <span className="font-mono">ipv6 prefix-list</span>, used by route-maps, neighbors
+          <span className="font-mono">{t("ip prefix-list")}</span> and <span className="font-mono">{t("ipv6 prefix-list")}</span>, used by route-maps, neighbors
           and CGNAT pools; read only here
         </CardDescription>
       </CardHeader>
       {frr.prefix_lists.length === 0 ? (
-        <CardContent className="text-muted-foreground pb-6 text-sm">None configured.</CardContent>
+        <CardContent className="text-muted-foreground pb-6 text-sm">{t("None configured.")}</CardContent>
       ) : (
         <div className="overflow-x-auto pb-2">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">List</TableHead>
-                <TableHead>Seq</TableHead>
-                <TableHead>Action</TableHead>
-                <TableHead>Prefix</TableHead>
-                <TableHead>ge / le</TableHead>
-                <TableHead className="hidden pr-6 sm:table-cell">Description</TableHead>
+                <TableHead className="pl-6">{t("List")}</TableHead>
+                <TableHead>{t("Seq")}</TableHead>
+                <TableHead>{t("Action")}</TableHead>
+                <TableHead>{t("Prefix")}</TableHead>
+                <TableHead>{t("ge / le")}</TableHead>
+                <TableHead className="hidden pr-6 sm:table-cell">{t("Description")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -70,29 +72,30 @@ export function FrrPrefixListsCard() {
 
 /** FRR's `bgp community-list` and `large-community-list`: shown, not edited (#89). */
 export function FrrCommunityListsCard() {
+  const { t } = useT()
   const { frr } = usePolicies()
   if (!frr) return null
   const lists = communityLists(frr)
   return (
     <Card className="py-0" data-frr-community-lists>
       <CardHeader className="pt-6">
-        <CardTitle>FRR community lists</CardTitle>
+        <CardTitle>{t("FRR community lists")}</CardTitle>
         <CardDescription>
-          <span className="font-mono">bgp community-list</span> and <span className="font-mono">bgp large-community-list</span>, used by
+          <span className="font-mono">{t("bgp community-list")}</span> and <span className="font-mono">{t("bgp large-community-list")}</span>, used by
           route-maps; read only here
         </CardDescription>
       </CardHeader>
       {lists.length === 0 ? (
-        <CardContent className="text-muted-foreground pb-6 text-sm">None configured.</CardContent>
+        <CardContent className="text-muted-foreground pb-6 text-sm">{t("None configured.")}</CardContent>
       ) : (
         <div className="overflow-x-auto pb-2">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">List</TableHead>
-                <TableHead>Seq</TableHead>
-                <TableHead>Action</TableHead>
-                <TableHead className="pr-6">Value</TableHead>
+                <TableHead className="pl-6">{t("List")}</TableHead>
+                <TableHead>{t("Seq")}</TableHead>
+                <TableHead>{t("Action")}</TableHead>
+                <TableHead className="pr-6">{t("Value")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

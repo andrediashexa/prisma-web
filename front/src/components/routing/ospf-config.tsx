@@ -30,6 +30,7 @@ import {
   type OspfConfig,
   type OspfInterface,
 } from "@/lib/routing-config"
+import { useT } from "@/components/i18n-provider"
 
 type Stage = (...e: StagedEdit[]) => void
 
@@ -39,17 +40,18 @@ type Stage = (...e: StagedEdit[]) => void
  * an interface joins an area with its own `ipv6 ospf6 area`.
  */
 export function OspfPanel({ ospf, ospf6, editable, stage }: { ospf: OspfConfig; ospf6: OspfConfig; editable: boolean; stage: Stage }) {
+  const { t } = useT()
   return (
     <Card>
       <CardHeader>
-        <CardTitle>OSPF configuration</CardTitle>
+        <CardTitle>{t("OSPF configuration")}</CardTitle>
         <CardDescription>Areas, networks, interfaces and redistribution; the neighbors are listed above.</CardDescription>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="ospf">
           <TabsList>
             <TabsTrigger value="ospf">OSPFv2</TabsTrigger>
-            <TabsTrigger value="ospf6">OSPFv3 (ospf6)</TabsTrigger>
+            <TabsTrigger value="ospf6">{t("OSPFv3 (ospf6)")}</TabsTrigger>
           </TabsList>
           {[ospf, ospf6].map((c) => (
             <TabsContent key={c.version} value={c.version} className="mt-4">
@@ -63,6 +65,7 @@ export function OspfPanel({ ospf, ospf6, editable, stage }: { ospf: OspfConfig; 
 }
 
 function OspfVersionPanel({ c, editable, stage }: { c: OspfConfig; editable: boolean; stage: Stage }) {
+  const { t: tr } = useT()
   const [routerId, setRouterId] = useState<string | null>(null)
   const [area, setArea] = useState("")
   const [areaType, setAreaType] = useState<"stub" | "nssa">("stub")
@@ -75,11 +78,11 @@ function OspfVersionPanel({ c, editable, stage }: { c: OspfConfig; editable: boo
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-ospf={c.version}>
       <section className="space-y-2">
-        <h3 className="text-sm font-medium">Router</h3>
-        {!c.configured && <p className="text-muted-foreground text-sm">Not configured: setting a router ID starts it.</p>}
+        <h3 className="text-sm font-medium">{tr("Router")}</h3>
+        {!c.configured && <p className="text-muted-foreground text-sm">{tr("Not configured: setting a router ID starts it.")}</p>}
         <div className="flex items-end gap-2">
           <TextField
-            label="Router ID"
+            label={tr("Router ID")}
             value={id}
             onChange={setRouterId}
             placeholder="192.0.2.1"
@@ -96,21 +99,21 @@ function OspfVersionPanel({ c, editable, stage }: { c: OspfConfig; editable: boo
                 setRouterId(null)
               }}
             >
-              Set router ID
+              {tr("Set router ID")}
             </Button>
           )}
         </div>
 
-        <h3 className="pt-2 text-sm font-medium">Areas</h3>
-        {c.areas.length === 0 && <p className="text-muted-foreground text-sm">No area is declared.</p>}
+        <h3 className="pt-2 text-sm font-medium">{tr("Areas")}</h3>
+        {c.areas.length === 0 && <p className="text-muted-foreground text-sm">{tr("No area is declared.")}</p>}
         {c.areas.map((a) => (
           <PlacedRow key={a.line} text={a.line} editable={editable} onRemove={() => stage(...removeLineEdits({ path: c.path, line: a.line }))} />
         ))}
         {editable && (
           <div className="flex items-end gap-2">
-            <TextField label="Area" value={area} onChange={setArea} placeholder="0.0.0.1" error={invalidArea(area)} />
+            <TextField label={tr("Area")} value={area} onChange={setArea} placeholder="0.0.0.1" error={invalidArea(area)} />
             <div className="grid gap-1">
-              <Label className="text-xs">Area type</Label>
+              <Label className="text-xs">{tr("Area type")}</Label>
               <Select value={areaType} onValueChange={(t) => setAreaType(t as "stub" | "nssa")}>
                 <SelectTrigger className="h-8 w-28" aria-label={`Area type in ${c.version}`}>
                   <SelectValue />
@@ -121,7 +124,7 @@ function OspfVersionPanel({ c, editable, stage }: { c: OspfConfig; editable: boo
                 </SelectContent>
               </Select>
             </div>
-            <SwitchField label="No summary" checked={noSummary} onChange={setNoSummary} />
+            <SwitchField label={tr("No summary")} checked={noSummary} onChange={setNoSummary} />
             <Button
               variant="outline"
               size="sm"
@@ -138,7 +141,7 @@ function OspfVersionPanel({ c, editable, stage }: { c: OspfConfig; editable: boo
       </section>
 
       <section className="space-y-2">
-        <h3 className="text-sm font-medium">Redistribution</h3>
+        <h3 className="text-sm font-medium">{tr("Redistribution")}</h3>
         {OSPF_REDISTRIBUTE.map((p) => (
           <RedistributeRow key={p} c={c} proto={p} editable={editable} stage={stage} />
         ))}
@@ -146,15 +149,15 @@ function OspfVersionPanel({ c, editable, stage }: { c: OspfConfig; editable: boo
 
       {v2 && (
         <section className="space-y-2">
-          <h3 className="text-sm font-medium">Networks</h3>
-          {c.networks.length === 0 && <p className="text-muted-foreground text-sm">No network.</p>}
+          <h3 className="text-sm font-medium">{tr("Networks")}</h3>
+          {c.networks.length === 0 && <p className="text-muted-foreground text-sm">{tr("No network.")}</p>}
           {c.networks.map((n) => (
             <PlacedRow key={n.line} text={n.line} editable={editable} onRemove={() => stage(...removeLineEdits({ path: c.path, line: n.line }))} />
           ))}
           {editable && (
             <div className="flex flex-wrap items-end gap-2">
-              <TextField label="Network" value={net.prefix} onChange={(prefix) => setNet({ ...net, prefix })} placeholder="192.0.2.0/24" error={invalid({ k: "ipv4_prefix" }, net.prefix)} />
-              <TextField label="Network area" value={net.area} onChange={(a) => setNet({ ...net, area: a })} placeholder="0" error={invalidArea(net.area)} className="w-28" />
+              <TextField label={tr("Network")} value={net.prefix} onChange={(prefix) => setNet({ ...net, prefix })} placeholder="192.0.2.0/24" error={invalid({ k: "ipv4_prefix" }, net.prefix)} />
+              <TextField label={tr("Network area")} value={net.area} onChange={(a) => setNet({ ...net, area: a })} placeholder="0" error={invalidArea(net.area)} className="w-28" />
               <Button
                 variant="outline"
                 size="sm"
@@ -172,15 +175,15 @@ function OspfVersionPanel({ c, editable, stage }: { c: OspfConfig; editable: boo
       )}
 
       <section className={v2 ? "space-y-2" : "space-y-2 lg:col-span-2"}>
-        <h3 className="text-sm font-medium">Interfaces</h3>
+        <h3 className="text-sm font-medium">{tr("Interfaces")}</h3>
         <div className="overflow-x-auto rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Interface</TableHead>
-                <TableHead>Area</TableHead>
-                <TableHead>Cost</TableHead>
-                <TableHead>Passive</TableHead>
+                <TableHead>{tr("Interface")}</TableHead>
+                <TableHead>{tr("Area")}</TableHead>
+                <TableHead>{tr("Cost")}</TableHead>
+                <TableHead>{tr("Passive")}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -235,6 +238,7 @@ function RedistributeRow({
   editable: boolean
   stage: Stage
 }) {
+  const { t: tr } = useT()
   const cur = c.redistribute[proto]
   const [draft, setDraft] = useState<{ on: boolean; metric: string; metricType: string; routeMap: string } | null>(null)
   const s = draft ?? { on: !!cur, metric: cur?.metric ?? "", metricType: cur?.metricType ?? "", routeMap: cur?.routeMap ?? "" }
@@ -249,23 +253,23 @@ function RedistributeRow({
       </div>
       {s.on && editable && (
         <div className="flex flex-wrap items-end gap-2">
-          {v2 && <TextField label="Metric" value={s.metric} onChange={(metric) => setDraft({ ...s, metric })} error={metricWhy} className="w-24" />}
+          {v2 && <TextField label={tr("Metric")} value={s.metric} onChange={(metric) => setDraft({ ...s, metric })} error={metricWhy} className="w-24" />}
           {v2 && (
             <div className="grid gap-1">
-              <Label className="text-xs">Metric type</Label>
+              <Label className="text-xs">{tr("Metric type")}</Label>
               <Select value={s.metricType || "default"} onValueChange={(t) => setDraft({ ...s, metricType: t === "default" ? "" : t })}>
                 <SelectTrigger className="h-8 w-28" aria-label={`Metric type for ${proto}`}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="default">default</SelectItem>
-                  <SelectItem value="1">type 1</SelectItem>
-                  <SelectItem value="2">type 2</SelectItem>
+                  <SelectItem value="1">{tr("type 1")}</SelectItem>
+                  <SelectItem value="2">{tr("type 2")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           )}
-          <TextField label="Route map" value={s.routeMap} onChange={(routeMap) => setDraft({ ...s, routeMap })} className="w-40" />
+          <TextField label={tr("Route map")} value={s.routeMap} onChange={(routeMap) => setDraft({ ...s, routeMap })} className="w-40" />
         </div>
       )}
       {editable && draft && next !== cur?.line && (
@@ -278,7 +282,7 @@ function RedistributeRow({
             setDraft(null)
           }}
         >
-          Add to the changes
+          {tr("Add to the changes")}
         </Button>
       )}
     </div>
@@ -296,6 +300,7 @@ function InterfaceDialog({
   onClose: () => void
   onSave: (e: StagedEdit[]) => void
 }) {
+  const { t } = useT()
   const [s, setS] = useState({ area: "", cost: "", passive: false })
   const [shownFor, setShownFor] = useState<OspfInterface | null>(null)
   if (iface !== shownFor) {
@@ -315,19 +320,19 @@ function InterfaceDialog({
           <DialogTitle>
             {c.version === "ospf" ? "OSPF" : "OSPFv3"} on {iface?.name}
           </DialogTitle>
-          <DialogDescription>Empty fields remove the setting.</DialogDescription>
+          <DialogDescription>{t("Empty fields remove the setting.")}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          <TextField label="Area" value={s.area} onChange={(area) => setS({ ...s, area })} placeholder="0" error={s.area ? invalidArea(s.area) : null} />
-          <TextField label="Cost" value={s.cost} onChange={(cost) => setS({ ...s, cost })} placeholder="1-65535" error={s.cost ? invalidInt(s.cost, 1, 65535) : null} />
-          <SwitchField label="Passive (no hellos sent)" checked={s.passive} onChange={(passive) => setS({ ...s, passive })} />
+          <TextField label={t("Area")} value={s.area} onChange={(area) => setS({ ...s, area })} placeholder="0" error={s.area ? invalidArea(s.area) : null} />
+          <TextField label={t("Cost")} value={s.cost} onChange={(cost) => setS({ ...s, cost })} placeholder="1-65535" error={s.cost ? invalidInt(s.cost, 1, 65535) : null} />
+          <SwitchField label={t("Passive (no hellos sent)")} checked={s.passive} onChange={(passive) => setS({ ...s, passive })} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button disabled={!!problem || lines === 0} onClick={() => onSave(edits)}>
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>

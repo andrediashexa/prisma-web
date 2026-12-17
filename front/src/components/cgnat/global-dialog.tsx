@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { ConfigChange } from "@/hooks/use-config-changes"
 import { GLOBAL_TIMEOUTS, globalChanges, globalErrors, SECRET_MASKED, type CgnatGlobal, type IdentityKind, type Side } from "@/lib/cgnat-config"
+import { useT } from "@/components/i18n-provider"
 
 const TIMEOUT_LABEL: Record<(typeof GLOBAL_TIMEOUTS)[number], string> = {
   udp: "UDP",
@@ -38,6 +39,7 @@ export function GlobalDialog({
   onClose: () => void
   onStage: (changes: ConfigChange[]) => void
 }) {
+  const { t: tr } = useT()
   const [form, setForm] = useState(current)
   const [shownFor, setShownFor] = useState<boolean>(false)
   if (open !== shownFor) {
@@ -55,14 +57,14 @@ export function GlobalDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>CGNAT settings</DialogTitle>
+          <DialogTitle>{tr("CGNAT settings")}</DialogTitle>
           <DialogDescription>
-            Settings of nat › cgnat for every pool. A value the VTY cannot unset can be changed, not cleared.
+            {tr("Settings of nat › cgnat for every pool. A value the VTY cannot unset can be changed, not cleared.")}
           </DialogDescription>
         </DialogHeader>
 
         <section className="space-y-3">
-          <h3 className="text-sm font-medium">Timeouts (seconds)</h3>
+          <h3 className="text-sm font-medium">{tr("Timeouts (seconds)")}</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {GLOBAL_TIMEOUTS.map((t) => (
               <TextField
@@ -76,7 +78,7 @@ export function GlobalDialog({
               />
             ))}
             <TextField
-              label="Block hold-down"
+              label={tr("Block hold-down")}
               value={form.blockHolddown}
               numeric
               placeholder="default"
@@ -87,8 +89,8 @@ export function GlobalDialog({
         </section>
 
         <section className="space-y-3">
-          <h3 className="text-sm font-medium">Interfaces</h3>
-          {form.interfaces.length === 0 && <p className="text-muted-foreground text-sm">No interface is inside or outside yet.</p>}
+          <h3 className="text-sm font-medium">{tr("Interfaces")}</h3>
+          {form.interfaces.length === 0 && <p className="text-muted-foreground text-sm">{tr("No interface is inside or outside yet.")}</p>}
           {form.interfaces.map((i, n) => (
             <div key={n} className="flex flex-wrap items-center gap-2">
               <Select
@@ -96,7 +98,7 @@ export function GlobalDialog({
                 onValueChange={(name) => set({ interfaces: form.interfaces.map((x, k) => (k === n ? { ...x, name } : x)) })}
               >
                 <SelectTrigger className="w-48 font-mono" aria-label={`Interface ${n + 1}`}>
-                  <SelectValue placeholder="Interface" />
+                  <SelectValue placeholder={tr("Interface")} />
                 </SelectTrigger>
                 <SelectContent>
                   {[i.name, ...free].filter(Boolean).map((name) => (
@@ -141,10 +143,10 @@ export function GlobalDialog({
         </section>
 
         <section className="space-y-3">
-          <h3 className="text-sm font-medium">Subscriber identity</h3>
+          <h3 className="text-sm font-medium">{tr("Subscriber identity")}</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <ChoiceField<IdentityKind>
-              label="Identified by"
+              label={tr("Identified by")}
               value={id.kind}
               onChange={(kind) => setId({ kind })}
               options={[
@@ -156,29 +158,29 @@ export function GlobalDialog({
               ]}
             />
             {(id.kind === "file" || id.kind === "dhcp-leases") && (
-              <TextField label="Path" value={id.path} error={errors["identity path"]} onChange={(path) => setId({ path })} className="sm:col-span-2" />
+              <TextField label={tr("Path")} value={id.path} error={errors["identity path"]} onChange={(path) => setId({ path })} className="sm:col-span-2" />
             )}
             {id.kind === "radius" && (
               <>
                 {/* Write only (#100): empty keeps the one set, which the back end gives back to the line (#101). */}
                 <TextField
-                  label="Secret"
+                  label={tr("Secret")}
                   value={id.secret === SECRET_MASKED ? "" : id.secret}
                   placeholder={current.identity.secret === SECRET_MASKED ? "unchanged" : undefined}
                   error={errors["identity secret"]}
                   onChange={(secret) => setId({ secret: secret || (current.identity.secret === SECRET_MASKED ? SECRET_MASKED : "") })}
                 />
-                <TextField label="Port" value={id.port} numeric placeholder="default" error={errors["identity port"]} onChange={(port) => setId({ port })} />
+                <TextField label={tr("Port")} value={id.port} numeric placeholder="default" error={errors["identity port"]} onChange={(port) => setId({ port })} />
               </>
             )}
           </div>
         </section>
 
         <section className="space-y-3">
-          <h3 className="text-sm font-medium">Memory</h3>
+          <h3 className="text-sm font-medium">{tr("Memory")}</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <TextField
-              label="Session table buckets"
+              label={tr("Session table buckets")}
               value={form.sessionTable.buckets}
               numeric
               placeholder="default"
@@ -186,17 +188,17 @@ export function GlobalDialog({
               onChange={(buckets) => set({ sessionTable: { ...form.sessionTable, buckets } })}
             />
             <TextField
-              label="Session table memory (MB)"
+              label={tr("Session table memory (MB)")}
               value={form.sessionTable.memory}
               numeric
               placeholder="default"
               error={errors["session-table memory"]}
               onChange={(memory) => set({ sessionTable: { ...form.sessionTable, memory } })}
             />
-            <TextField label="CGNAT memory (GB)" value={form.memory} numeric placeholder="default" error={errors.memory} onChange={(memory) => set({ memory })} />
+            <TextField label={tr("CGNAT memory (GB)")} value={form.memory} numeric placeholder="default" error={errors.memory} onChange={(memory) => set({ memory })} />
             {(rebalance || current.rebalance) && (
               <ChoiceField
-                label="Lend blocks between workers"
+                label={tr("Lend blocks between workers")}
                 value={form.rebalance ? "enable" : "disable"}
                 onChange={(v) => set({ rebalance: v === "enable" })}
                 options={[
@@ -211,7 +213,7 @@ export function GlobalDialog({
         <LinesPreview lines={changes.flatMap((c) => c.lines)} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             disabled={changes.length === 0}
@@ -220,7 +222,7 @@ export function GlobalDialog({
               onClose()
             }}
           >
-            Add to the changes
+            {tr("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
