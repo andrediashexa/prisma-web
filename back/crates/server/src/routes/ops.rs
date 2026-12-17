@@ -163,6 +163,13 @@ pub async fn system_load(State(st): State<AppState>, _: CurrentUser, Path(id): P
     Ok(Json(r.ops().get_system_load(grpc::req_with(GetSystemLoadRequest { seconds }, timeout)).await?.into_inner()))
 }
 
+/// `show schedule` (Prisma 0.159.0, prismarouting #666, #117): the commit and the reboot the box
+/// will carry out by itself, when, and who asked. Every account; 501 before 0.159.0.
+pub async fn schedule(State(st): State<AppState>, _: CurrentUser, Path(id): Path<Uuid>) -> AppResult<Json<Schedule>> {
+    let r = st.routers.get(id).await?;
+    Ok(Json(r.ops().get_schedule(req(GetScheduleRequest {})).await?.into_inner()))
+}
+
 passthrough!(policies, list_policies, ListPoliciesRequest {}, ListPoliciesResponse);
 
 #[derive(serde::Serialize)]
@@ -290,6 +297,10 @@ fn clear_request(b: &ClearBody) -> Result<ClearRequest, AppError> {
         "pppoe_user" => Target::PppoeUser,
         "pppoe_address" => Target::PppoeAddress,
         "pppoe_all" => Target::PppoeAll,
+        // Prisma 0.159.0 (#117): cancel what the box was told to do by itself. No name.
+        "schedule_commit" => Target::ScheduleCommit,
+        "schedule_reboot" => Target::ScheduleReboot,
+        "schedule_all" => Target::ScheduleAll,
         t => return Err(AppError::BadRequest(format!("'{t}' is not something to clear"))),
     };
     let bgp = match b.bgp.as_str() {
@@ -312,6 +323,9 @@ fn clear_request(b: &ClearBody) -> Result<ClearRequest, AppError> {
         }
         Target::PppoeUser if name.is_empty() => return Err(AppError::BadRequest("which user's sessions".into())),
         Target::PppoeAll if !name.is_empty() => return Err(AppError::BadRequest("every session: no name".into())),
+        Target::ScheduleCommit | Target::ScheduleReboot | Target::ScheduleAll if !name.is_empty() => {
+            return Err(AppError::BadRequest("a schedule is cancelled by what it does: no name".into()))
+        }
         _ => {}
     }
     let name = if target == Target::PppoeSession { name.to_ascii_lowercase() } else { name.to_string() };
@@ -331,7 +345,14 @@ pub async fn clear(
 ) -> AppResult<Json<ClearResponse>> {
     user.require(Role::Operator)?;
     let msg = clear_request(&b)?;
+    // A scheduled reboot is an administrator's, as the reboot is (#117); a scheduled change an operator's.
+    if matches!(b.target.as_str(), "schedule_reboot" | "schedule_all") {
+        user.require(Role::Admin)?;
+    }
     let r = st.routers.get(id).await?;
+    if b.target.starts_with("schedule_") {
+        super::config::require_schedule(&r).await?;
+    }
     if b.target.starts_with("pppoe_") {
         // Before 0.155.9 only root may clear a PPPoE session, and a client's certificate is never root.
         let release = r.ops().get_version(req(GetVersionRequest {})).await?.into_inner().release;
@@ -439,6 +460,15 @@ pub async fn cgnat(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_schedule_is_cancelled_by_what_it_does() {
+        use clear_request::Target;
+        for (t, want) in [("schedule_commit", Target::ScheduleCommit), ("schedule_reboot", Target::ScheduleReboot), ("schedule_all", Target::ScheduleAll)] {
+            assert_eq!(clear_request(&body(t, "", "")).unwrap().target, want as i32);
+        }
+        assert!(clear_request(&body("schedule_commit", "04:00", "")).is_err(), "no name");
+    }
 
     #[test]
     fn the_load_window_is_1_to_10_seconds_and_2_by_default() {

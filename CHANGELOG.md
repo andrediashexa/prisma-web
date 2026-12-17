@@ -16,6 +16,20 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.63.0 - A change or a reboot at the moment named — 2026-12-17
+
+### Added
+- A change can be applied later (#117): in the review, "Apply later" takes a moment in the router's own time ("04:00", "tomorrow 03:00", "saturday 04:00", "2026-12-20 04:00", "in 2 hours"), and the router applies it by itself then, with nobody logged in. It is applied as it is, with no confirm window, and the router refuses it then if its configuration changed meanwhile. The comment stays in prisma-web's change log.
+- A reboot can be scheduled the same way, from the System page's "Reboot at…".
+- A "Scheduled" card says what the router will do, when, how long until then and who asked, and cancels it: on the System page always, on the router's overview while something waits. Cancelling a change is an operator's, a reboot an administrator's.
+- It needs Prisma 0.159.0. An older router would apply the change or reboot at once, so prisma-web never sends it a moment and does not offer it there.
+
+### Changed
+- prisma-web follows Prisma up to 0.159.0 (#117).
+
+### Internal
+- The contract is pinned at v0.159.0, and the main mock and the SD-WAN branch mock report 0.159.0 (#117).
+
 ## 0.62.0 - The forwarding headroom — 2026-12-16
 
 ### Added

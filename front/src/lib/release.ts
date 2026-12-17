@@ -55,3 +55,6 @@ export function vrKey(r: { interface: string; vr_id: number; family?: number }):
 
 /** `show system load` through GetSystemLoad: the busiest worker and its headroom (Prisma 0.158.11, #116). */
 export const SYSTEM_LOAD_FROM: [number, number, number] = [0, 158, 11]
+
+/** `commit at` and `system reboot at`: what the box carries out by itself (Prisma 0.159.0, #117). */
+export const SCHEDULE_FROM: [number, number, number] = [0, 159, 0]

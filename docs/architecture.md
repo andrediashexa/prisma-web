@@ -451,6 +451,18 @@ sequenceDiagram
   "Measure headroom" asks once (`lib/system-load.ts`). It names the busiest worker, the box's
   limit, and states the headroom as a floor; under 5% busy the box gives none and the widget says
   so. The action is offered from 0.158.11 (`SYSTEM_LOAD_FROM`). The mock sleeps the window.
+- **What the router does by itself (#117):** a change or a reboot at a moment the router carries
+  out with nobody logged in (Prisma 0.159.0). The commit route takes `at` and the reboot action
+  takes `at`; both check the moment's shape (`schedule_at`: one line, up to 40 characters) and
+  read the box's release first (`require_schedule`), because a box before 0.159.0 ignores the
+  unknown field and would act at once. A scheduled commit goes with no comment (the box refuses
+  one; the user's stays in the change log), no confirm window and no acknowledgement, which the
+  back end refuses before the box. `GET /api/routers/{id}/schedule` answers GetSchedule; the clear
+  route cancels with `schedule_commit` (an operator's), `schedule_reboot` and `schedule_all` (an
+  administrator's). The change review offers "Apply later" from 0.159.0 when no gate needs an
+  acknowledgement, the System page "Reboot at…", and `components/schedule-card.tsx` lists what
+  waits (on the overview only while something does) with `lib/schedule.ts`'s wording. The mock
+  keeps the two slots and parses the moments as the box does; it does not carry them out.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

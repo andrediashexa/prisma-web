@@ -338,6 +338,14 @@ impl ConfigService for ConfigSvc {
             let items: Vec<Diagnostic> = refusals.iter().map(|(path, line, m)| diag(Severity::Error, m.clone(), path, line)).collect();
             return Err(refused(tonic::Code::FailedPrecondition, refusals[0].2.clone(), items, Reason::Validation));
         }
+        // `commit at <when>` (0.159.0, #117): checked now, applied by the box at that moment, as it is.
+        if !req.at.is_empty() && crate::schedule::enabled() {
+            if !req.comment.is_empty() || req.confirmed_minutes > 0 || req.acknowledge_remap || req.acknowledge_cutoff || req.acknowledge_diverge {
+                return Err(Status::invalid_argument("at schedules the commit as it is: it cannot be combined with comment, confirmed_minutes or an acknowledgement"));
+            }
+            let output = crate::schedule::put("commit", &req.at, &account)?;
+            return Ok(Response::new(CommitResponse { revision: format!("r{}", st.revision()), output, ..Default::default() }));
+        }
         let g = gates(&st.running, &cand.config, st.subscribers as u64);
         let mut missing = Vec::new();
         let mut first_gate: Option<(Reason, Vec<String>)> = None;

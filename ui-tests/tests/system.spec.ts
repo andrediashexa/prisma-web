@@ -38,7 +38,7 @@ test("an upgrade is checked, confirmed by name and followed phase by phase into 
 test("a reboot needs the name, and an unsaved box can be rebooted anyway", async ({ page }) => {
   const name = await routerName(page.request, routerId())
   await page.goto(`/routers/${routerId()}/system`)
-  await page.locator("[data-power]").getByRole("button", { name: "Reboot" }).click()
+  await page.locator("[data-power]").getByRole("button", { name: "Reboot", exact: true }).click()
   const dialog = page.getByRole("dialog")
   const go = dialog.getByRole("button", { name: "Reboot", exact: true })
   await dialog.getByLabel(/Type .* to confirm/).fill("not-the-name")
@@ -81,7 +81,7 @@ test("a 0.149.26 router whose account has no operator says how to grant it, and 
     await page.goto(`/routers/${id}/system`)
     const power = page.locator("[data-power]")
     await expect(power.locator("[data-grant]")).toContainText("operator")
-    await expect(power.getByRole("button", { name: "Reboot" })).toBeDisabled()
+    await expect(power.getByRole("button", { name: "Reboot", exact: true })).toBeDisabled()
     await expect(power.locator("[data-restart-broken]")).toBeVisible()
     // The check is every account's: it is offered and answers.
     await page.locator("[data-upgrade]").getByRole("button", { name: "Check for a release" }).click()

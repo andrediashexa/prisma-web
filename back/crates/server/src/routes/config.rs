@@ -412,6 +412,37 @@ pub struct CommitBody {
     acknowledge_cutoff: bool,
     #[serde(default)]
     acknowledge_diverge: bool,
+    /// `commit at <when>` (Prisma 0.159.0, #117): the box applies the candidate at that moment.
+    #[serde(default)]
+    at: String,
+}
+
+/// `commit at` and `system reboot at` (prismarouting #666, #117).
+pub const SCHEDULE_SINCE: (u32, u32, u32) = (0, 159, 0);
+
+/// The moment a scheduled action is asked for, as the box spells it ("04:00", "tomorrow 03:00",
+/// "in 2 hours"): one line of up to 40 characters; the box parses and judges it.
+pub fn schedule_at(at: &str) -> Result<Option<String>, AppError> {
+    let at = at.trim();
+    if at.is_empty() {
+        return Ok(None);
+    }
+    if at.chars().count() > 40 || at.chars().any(char::is_control) {
+        return Err(AppError::BadRequest("the moment must be one line of up to 40 characters, as \"04:00\", \"tomorrow 03:00\" or \"in 2 hours\"".into()));
+    }
+    Ok(Some(at.split_whitespace().collect::<Vec<_>>().join(" ")))
+}
+
+/// A box before 0.159.0 ignores `at`, which is an unknown field there, and would act at once:
+/// never send it one.
+pub async fn require_schedule(r: &crate::registry::RouterHandle) -> Result<(), AppError> {
+    let release = r.ops().get_version(req(GetVersionRequest {})).await?.into_inner().release;
+    if release_triplet(&release).is_none_or(|v| v < SCHEDULE_SINCE) {
+        return Err(AppError::Prisma(Box::new(tonic::Status::unimplemented(format!(
+            "Prisma {release} cannot schedule: it would act at once. It needs 0.159.0"
+        )))));
+    }
+    Ok(())
 }
 
 pub async fn commit(
@@ -430,7 +461,16 @@ pub async fn commit(
     if comment.chars().count() > 200 || comment.contains(['\n', '\r']) {
         return Err(AppError::BadRequest("the comment must be a single line of up to 200 characters".into()));
     }
+    let at = schedule_at(&body.at)?;
+    if at.is_some() && (body.confirmed_minutes > 0 || body.acknowledge_remap || body.acknowledge_cutoff || body.acknowledge_diverge) {
+        return Err(AppError::BadRequest(
+            "a scheduled change is applied as it is: it cannot have a confirm window or an acknowledgement".into(),
+        ));
+    }
     let r = st.routers.get(id).await?;
+    if at.is_some() {
+        require_schedule(&r).await?;
+    }
 
     // The diff goes to the log: it records what this change changed.
     let diff = mask_text(&r.config().compare(req(cref(&cid))).await.map_err(gone(&st, &cid))?.into_inner().diff);
@@ -458,9 +498,11 @@ pub async fn commit(
     } else {
         format!("[prisma-web:{}] {comment}", user.username)
     };
+    // The box takes a scheduled commit as it is, with no comment: the comment stays in prisma-web's log.
     let msg = CommitRequest {
         candidate_id: cid.clone(),
-        comment: box_comment,
+        comment: if at.is_some() { String::new() } else { box_comment },
+        at: at.clone().unwrap_or_default(),
         confirmed_minutes: body.confirmed_minutes,
         acknowledge_remap: body.acknowledge_remap,
         acknowledge_cutoff: body.acknowledge_cutoff,
@@ -480,12 +522,21 @@ pub async fn commit(
             "diverge": body.acknowledge_diverge,
         },
     });
-    let entry = Entry::by(&user, &meta, "config.commit").target(&r.name).router(id);
+    if let Some(at) = &at {
+        details["at"] = json!(at);
+    }
+    let action = if at.is_some() { "config.commit_scheduled" } else { "config.commit" };
+    let entry = Entry::by(&user, &meta, action).target(&r.name).router(id);
     match res {
         Ok(resp) => {
             let resp = resp.into_inner();
             details["revision"] = json!(resp.revision);
-            st.routers.telemetry.own_commit(id, &resp.revision);
+            if at.is_some() {
+                // Nothing was applied: the box says when it will be.
+                details["output"] = json!(mask_text(&resp.output));
+            } else {
+                st.routers.telemetry.own_commit(id, &resp.revision);
+            }
             audit::record(&st.db, entry.details(details)).await;
             st.candidates.forget(&cid);
             // If Prisma does not close the candidate on commit by itself, close it here.
@@ -627,6 +678,17 @@ fn truncate(s: &str, max: usize) -> String {
 mod tests {
     use super::*;
     use crate::auth::Role;
+
+    #[test]
+    fn a_moment_is_one_short_line_the_box_judges() {
+        assert_eq!(schedule_at("").unwrap(), None);
+        assert_eq!(schedule_at("   ").unwrap(), None);
+        assert_eq!(schedule_at(" tomorrow   03:00 ").unwrap().as_deref(), Some("tomorrow 03:00"));
+        assert_eq!(schedule_at("in 2 hours").unwrap().as_deref(), Some("in 2 hours"));
+        assert!(schedule_at("04:00\nrollback 1").is_err(), "one line");
+        assert!(schedule_at(&"9".repeat(41)).is_err(), "up to 40 characters");
+        assert!(SCHEDULE_SINCE > (0, 158, 11) && release_triplet("0.159.0").is_some_and(|v| v >= SCHEDULE_SINCE));
+    }
 
     fn user(id: Uuid) -> CurrentUser {
         CurrentUser { id, username: "u".into(), role: Role::Operator, global_role: Role::Operator, must_change_password: false, session_id: Uuid::nil() }

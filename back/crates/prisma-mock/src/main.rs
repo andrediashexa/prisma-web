@@ -7,6 +7,7 @@ mod bng_config;
 mod box_log;
 mod config;
 mod interface_drops;
+mod schedule;
 mod system_load;
 mod lists;
 mod cgnat_screens;
@@ -306,15 +307,15 @@ mod tests {
         use prisma_proto::v1::upgrade_progress::Phase;
         let ch = start("prisma-test").await;
         let mut sys = SystemServiceClient::new(ch.clone());
-        assert!(sys.reboot(SystemActionRequest { force: false }).await.is_ok(), "saved: the reboot goes");
+        assert!(sys.reboot(SystemActionRequest { force: false, ..Default::default() }).await.is_ok(), "saved: the reboot goes");
         // A commit leaves the running configuration unsaved.
         let mut cfg = ConfigServiceClient::new(ch);
         let c = cfg.open_candidate(OpenCandidateRequest::default()).await.unwrap().into_inner().candidate_id;
         cfg.edit(EditRequest { candidate_id: c.clone(), path: vec![], lines: s(&["hostname prisma-unsaved"]), ..Default::default() }).await.unwrap();
         cfg.commit(CommitRequest { candidate_id: c, ..Default::default() }).await.unwrap();
-        let e = sys.shutdown(SystemActionRequest { force: false }).await.unwrap_err();
+        let e = sys.shutdown(SystemActionRequest { force: false, ..Default::default() }).await.unwrap_err();
         assert_eq!(prisma_proto::diagnostics(&e).unwrap().reason, prisma_proto::v1::diagnostics::Reason::Unsaved as i32);
-        assert!(sys.shutdown(SystemActionRequest { force: true }).await.is_ok(), "force goes past it");
+        assert!(sys.shutdown(SystemActionRequest { force: true, ..Default::default() }).await.is_ok(), "force goes past it");
         let checked: Vec<_> = sys.upgrade(UpgradeRequest { version: String::new() }).await.unwrap().into_inner().collect::<Vec<_>>().await;
         assert_eq!(checked.len(), 1);
         assert_eq!(checked[0].as_ref().unwrap().phase(), Phase::Checked);
