@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.72.1 - Prisma 0.160.1 — 2026-12-17
+
+### Changed
+- prisma-web follows Prisma 0.160.1 (#129). The API is the same as 0.160.0; inside the router, a pool's blackhole route the kernel already held is now in the dataplane after a boot or a dataplane restart, so a packet for a pool address with no session is dropped instead of following the default route.
+
+### Internal
+- The contract is pinned at v0.160.1, and the main mock and the SD-WAN branch mock report 0.160.1 (#129).
+
 ## 0.72.0 - The heaviest port users — 2026-12-17
 
 ### Added
