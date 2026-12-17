@@ -13,7 +13,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ApiError, errorMessage, fetcher } from "@/lib/api"
 import { formatNumber } from "@/lib/format"
 import { readEvents } from "@/lib/sse"
+import { tx } from "@/lib/i18n"
 import { routerApi } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 // The rest of the VTY's screens and the probes (Prisma 0.150.6, #64).
 
@@ -28,10 +30,11 @@ function useScreen(routerId: string, name: string) {
 }
 
 function ScreenText({ text }: { text?: string }) {
+  const { t } = useT()
   if (!text) return null
   return (
     <details className="text-sm">
-      <summary className="text-muted-foreground cursor-pointer text-xs">The router&apos;s screen</summary>
+      <summary className="text-muted-foreground cursor-pointer text-xs">{t("The router's screen")}</summary>
       <pre className="bg-muted/50 mt-2 overflow-x-auto rounded-lg border p-3 font-mono text-xs">{text}</pre>
     </details>
   )
@@ -50,19 +53,20 @@ function ScreenCard({
   name: string
   children: (s: Screen) => React.ReactNode
 }) {
+  const { t } = useT()
   const { data, error, hidden } = useScreen(routerId, name)
   if (hidden || (!data && !error)) return null
   return (
     <Card data-screen={name}>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
+        <CardTitle>{t(title)}</CardTitle>
+        <CardDescription>{t(description)}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {error ? (
           <p className="text-destructive text-sm">{errorMessage(error)}</p>
         ) : data && data.answered === false ? (
-          <p className="text-muted-foreground text-sm">The daemon did not answer.</p>
+          <p className="text-muted-foreground text-sm">{t("The daemon did not answer.")}</p>
         ) : (
           data && children(data)
         )}
@@ -74,25 +78,26 @@ function ScreenCard({
 
 /** OSPF's interfaces, with the MTU ospfd advertises beside the dataplane's. */
 export function OspfInterfacesCard({ routerId }: { routerId: string }) {
+  const { t } = useT()
   return (
-    <ScreenCard routerId={routerId} name="ospf-interfaces" title="OSPF interfaces" description="Area, state, cost and neighbors; an MTU that differs from the dataplane's stalls the adjacency.">
+    <ScreenCard routerId={routerId} name="ospf-interfaces" title={tx("OSPF interfaces")} description={tx("Area, state, cost and neighbors; an MTU that differs from the dataplane's stalls the adjacency.")}>
       {(s) => (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Interface</TableHead>
-              <TableHead>Area</TableHead>
-              <TableHead>State</TableHead>
-              <TableHead className="text-right">Cost</TableHead>
-              <TableHead className="text-right">Neighbors</TableHead>
-              <TableHead>MTU</TableHead>
+              <TableHead>{t("Interface")}</TableHead>
+              <TableHead>{t("Area")}</TableHead>
+              <TableHead>{t("State")}</TableHead>
+              <TableHead className="text-right">{t("Cost")}</TableHead>
+              <TableHead className="text-right">{t("Neighbors")}</TableHead>
+              <TableHead>{t("MTU")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {(s.interfaces ?? []).map((i: any) => (
               <TableRow key={i.name} data-interface={i.name}>
                 <TableCell className="font-mono text-sm">
-                  {i.name} {i.passive && <Badge variant="outline">passive</Badge>}
+                  {i.name} {i.passive && <Badge variant="outline">{t("passive")}</Badge>}
                 </TableCell>
                 <TableCell>{i.area}</TableCell>
                 <TableCell>{i.state}</TableCell>
@@ -119,29 +124,30 @@ export function OspfInterfacesCard({ routerId }: { routerId: string }) {
 }
 
 export function IsisInterfacesCard({ routerId }: { routerId: string }) {
+  const { t } = useT()
   return (
-    <ScreenCard routerId={routerId} name="isis-interfaces" title="IS-IS circuits" description="The circuits, their level and metric, and whether OSI frames reach the router.">
+    <ScreenCard routerId={routerId} name="isis-interfaces" title={tx("IS-IS circuits")} description={tx("The circuits, their level and metric, and whether OSI frames reach the router.")}>
       {(s) => (
         <>
           {(s.circuits ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">No IS-IS circuit.</p>
+            <p className="text-muted-foreground text-sm">{t("No IS-IS circuit.")}</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Interface</TableHead>
-                  <TableHead>Area</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead>Level</TableHead>
-                  <TableHead className="text-right">Metric</TableHead>
-                  <TableHead className="text-right">Neighbors</TableHead>
+                  <TableHead>{t("Interface")}</TableHead>
+                  <TableHead>{t("Area")}</TableHead>
+                  <TableHead>{t("State")}</TableHead>
+                  <TableHead>{t("Level")}</TableHead>
+                  <TableHead className="text-right">{t("Metric")}</TableHead>
+                  <TableHead className="text-right">{t("Neighbors")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {(s.circuits ?? []).map((c: any) => (
                   <TableRow key={`${c.area}-${c.name}`}>
                     <TableCell className="font-mono text-sm">
-                      {c.name} {c.passive && <Badge variant="outline">passive</Badge>} {c.silent && <Badge variant="outline">silent</Badge>}
+                      {c.name} {c.passive && <Badge variant="outline">{t("passive")}</Badge>} {c.silent && <Badge variant="outline">{t("silent")}</Badge>}
                     </TableCell>
                     <TableCell>{c.area}</TableCell>
                     <TableCell>{c.state}</TableCell>
@@ -165,17 +171,18 @@ export function IsisInterfacesCard({ routerId }: { routerId: string }) {
 }
 
 export function RoutingLoggingCard({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const target = (t: any) => (t?.enabled ? [t.level, t.facility && `facility ${t.facility}`, t.filename].filter(Boolean).join(", ") : "off")
   return (
-    <ScreenCard routerId={routerId} name="routing-logging" title="Routing logging" description="How each routing daemon logs (FRR's logging; the CGNAT log export is on the CGNAT tab).">
+    <ScreenCard routerId={routerId} name="routing-logging" title={tx("Routing logging")} description={tx("How each routing daemon logs (FRR's logging; the CGNAT log export is on the CGNAT tab).")}>
       {(s) => (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Daemon</TableHead>
-              <TableHead>Syslog</TableHead>
-              <TableHead>File</TableHead>
-              <TableHead>Stdout</TableHead>
+              <TableHead>{t("Daemon")}</TableHead>
+              <TableHead>{t("Syslog")}</TableHead>
+              <TableHead>{t("File")}</TableHead>
+              <TableHead>{t("Stdout")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -195,28 +202,29 @@ export function RoutingLoggingCard({ routerId }: { routerId: string }) {
 }
 
 export function HardwareCard({ routerId }: { routerId: string }) {
+  const { t } = useT()
   return (
-    <ScreenCard routerId={routerId} name="hardware" title="Hardware" description="The network cards the host has, those the dataplane holds, and the one the default route leaves by.">
+    <ScreenCard routerId={routerId} name="hardware" title={tx("Hardware")} description={tx("The network cards the host has, those the dataplane holds, and the one the default route leaves by.")}>
       {(s) => (
         <>
-          {!s.dataplane_answered && <p className="text-muted-foreground text-xs">The dataplane could not be asked which cards it holds.</p>}
+          {!s.dataplane_answered && <p className="text-muted-foreground text-xs">{t("The dataplane could not be asked which cards it holds.")}</p>}
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Card</TableHead>
-                <TableHead>PCI</TableHead>
-                <TableHead>Driver</TableHead>
-                <TableHead>Link</TableHead>
-                <TableHead className="text-right">Speed</TableHead>
-                <TableHead>MAC</TableHead>
+                <TableHead>{t("Card")}</TableHead>
+                <TableHead>{t("PCI")}</TableHead>
+                <TableHead>{t("Driver")}</TableHead>
+                <TableHead>{t("Link")}</TableHead>
+                <TableHead className="text-right">{t("Speed")}</TableHead>
+                <TableHead>{t("MAC")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {(s.nics ?? []).map((n: any) => (
                 <TableRow key={n.pci || n.name}>
                   <TableCell className="font-mono text-sm">
-                    {n.name} {(s.dataplane_holds ?? []).includes(n.name) && <Badge variant="secondary">dataplane</Badge>}{" "}
-                    {n.default_route && <Badge variant="outline">default route</Badge>}
+                    {n.name} {(s.dataplane_holds ?? []).includes(n.name) && <Badge variant="secondary">{t("dataplane")}</Badge>}{" "}
+                    {n.default_route && <Badge variant="outline">{t("default route")}</Badge>}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{n.pci}</TableCell>
                   <TableCell>{n.driver}</TableCell>
@@ -235,13 +243,14 @@ export function HardwareCard({ routerId }: { routerId: string }) {
 
 /** The MIB and the Zabbix template, with the router's enterprise number in them. */
 export function SnmpFiles({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const { hidden, data, error } = useScreen(routerId, "hardware")
   if (hidden || (!data && !error)) return null
   return (
     <Card data-snmp-files>
       <CardHeader>
-        <CardTitle>SNMP files</CardTitle>
-        <CardDescription>The router&apos;s MIB, and a Zabbix 7.0 template for it, with its enterprise number.</CardDescription>
+        <CardTitle>{t("SNMP files")}</CardTitle>
+        <CardDescription>{t("The router's MIB, and a Zabbix 7.0 template for it, with its enterprise number.")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-2">
         <Button variant="outline" asChild>
@@ -251,7 +260,7 @@ export function SnmpFiles({ routerId }: { routerId: string }) {
         </Button>
         <Button variant="outline" asChild>
           <a href={`/api${routerApi(routerId, "/snmp-file?kind=zabbix")}`} download>
-            <DownloadIcon /> Zabbix template
+            <DownloadIcon /> {t("Zabbix template")}
           </a>
         </Button>
       </CardContent>
@@ -266,6 +275,7 @@ type ProbeLine = { line: string; reply?: any; hop?: any; mtr_hop?: any; end?: an
  * Stopping or leaving the page ends the probe on the router.
  */
 export function ProbePanel({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const probeable = useScreen(routerId, "hardware")
   const [tool, setTool] = useState("ping")
   const [host, setHost] = useState("")
@@ -315,7 +325,7 @@ export function ProbePanel({ routerId }: { routerId: string }) {
         } else if (event === "error") setError(data)
       })
     } catch (err) {
-      if (!ctl.signal.aborted) setError(err instanceof Error ? err.message : "The probe failed")
+      if (!ctl.signal.aborted) setError(err instanceof Error ? err.message : t("The probe failed"))
     } finally {
       if (abort.current === ctl) {
         abort.current = null
@@ -327,13 +337,13 @@ export function ProbePanel({ routerId }: { routerId: string }) {
   return (
     <Card data-probe>
       <CardHeader>
-        <CardTitle>Network probes</CardTitle>
-        <CardDescription>Ping, traceroute and mtr from the router, a line at a time. One at a time; the router stops one after 5 minutes.</CardDescription>
+        <CardTitle>{t("Network probes")}</CardTitle>
+        <CardDescription>{t("Ping, traceroute and mtr from the router, a line at a time. One at a time; the router stops one after 5 minutes.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <form onSubmit={run} className="flex flex-wrap items-end gap-2">
           <Select value={tool} onValueChange={setTool}>
-            <SelectTrigger className="h-9 w-32" aria-label="Probe">
+            <SelectTrigger className="h-9 w-32" aria-label={t("Probe")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -342,16 +352,16 @@ export function ProbePanel({ routerId }: { routerId: string }) {
               <SelectItem value="mtr">mtr</SelectItem>
             </SelectContent>
           </Select>
-          <Input aria-label="Host" value={host} onChange={(e) => setHost(e.target.value)} placeholder="2001:db8::1 or example.net" className="w-56 font-mono" required />
-          <Input aria-label="Count" value={count} onChange={(e) => setCount(e.target.value)} placeholder="5" className="w-20 font-mono" />
-          <Input aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} placeholder="source (optional)" className="w-40 font-mono" />
+          <Input aria-label={t("Host")} value={host} onChange={(e) => setHost(e.target.value)} placeholder={t("2001:db8::1 or example.net")} className="w-56 font-mono" required />
+          <Input aria-label={t("Count")} value={count} onChange={(e) => setCount(e.target.value)} placeholder="5" className="w-20 font-mono" />
+          <Input aria-label={t("Source")} value={source} onChange={(e) => setSource(e.target.value)} placeholder={t("source (optional)")} className="w-40 font-mono" />
           {running ? (
             <Button key="stop" type="button" variant="outline" onClick={stop}>
-              <SquareIcon /> Stop
+              <SquareIcon /> {t("Stop")}
             </Button>
           ) : (
             <Button key="run" type="submit">
-              <PlayIcon /> Run
+              <PlayIcon /> {t("Run")}
             </Button>
           )}
           {running && <Loader2Icon className="text-muted-foreground size-4 animate-spin" />}
@@ -368,9 +378,9 @@ export function ProbePanel({ routerId }: { routerId: string }) {
         )}
         {end && end.transmitted > 0 && (
           <p className="text-sm" data-probe-end>
-            {end.received} of {end.transmitted} answered ({end.loss_percent ?? 0}% loss)
+            {t("{received} of {sent} answered ({loss}% loss)", { received: end.received, sent: end.transmitted, loss: end.loss_percent ?? 0 })}
             {end.rtt_known && `, ${end.rtt_min_ms}/${end.rtt_avg_ms}/${end.rtt_max_ms} ms min/avg/max`}
-            {end.stopped_at_deadline && " — stopped by the router after 5 minutes"}
+            {end.stopped_at_deadline && ` — ${t("stopped by the router after 5 minutes")}`}
           </p>
         )}
       </CardContent>
@@ -392,6 +402,7 @@ type BfdChange = { at: string | null; kind: string; peer: string; from: string; 
  * is redrawn as it changes, and listed with when.
  */
 export function BfdSessionsCard({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const list = useScreen(routerId, "bfd-sessions")
   const [changes, setChanges] = useState<BfdChange[]>([])
   const [live, setLive] = useState(false)
@@ -431,26 +442,26 @@ export function BfdSessionsCard({ routerId }: { routerId: string }) {
     <Card data-screen="bfd-sessions">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          BFD sessions {live && <Badge variant="outline">live</Badge>}
+          {t("BFD sessions")} {live && <Badge variant="outline">{t("live")}</Badge>}
         </CardTitle>
-        <CardDescription>Each session&apos;s state and timers; a change shows as it happens.</CardDescription>
+        <CardDescription>{t("Each session's state and timers; a change shows as it happens.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {list.error ? (
           <p className="text-destructive text-sm">{errorMessage(list.error)}</p>
         ) : s?.answered === false ? (
-          <p className="text-muted-foreground text-sm">bfdd did not answer.</p>
+          <p className="text-muted-foreground text-sm">{t("bfdd did not answer.")}</p>
         ) : (s?.sessions ?? []).length === 0 ? (
-          <p className="text-muted-foreground text-sm">No BFD session.</p>
+          <p className="text-muted-foreground text-sm">{t("No BFD session.")}</p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Peer</TableHead>
-                <TableHead>State</TableHead>
-                <TableHead className="text-right">For</TableHead>
-                <TableHead>Timers (rx/tx × mult)</TableHead>
-                <TableHead className="text-right">Up / down</TableHead>
+                <TableHead>{t("Peer")}</TableHead>
+                <TableHead>{t("State")}</TableHead>
+                <TableHead className="text-right">{t("For")}</TableHead>
+                <TableHead>{t("Timers (rx/tx × mult)")}</TableHead>
+                <TableHead className="text-right">{t("Up / down")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -459,7 +470,7 @@ export function BfdSessionsCard({ routerId }: { routerId: string }) {
                   <TableCell className="font-mono text-sm">
                     {b.peer}
                     {b.interface && <span className="text-muted-foreground"> · {b.interface}</span>}
-                    {b.multihop && <Badge variant="outline" className="ml-2">multi-hop</Badge>}
+                    {b.multihop && <Badge variant="outline" className="ml-2">{t("multi-hop")}</Badge>}
                   </TableCell>
                   <TableCell>
                     <Badge variant="secondary" className={BFD_TONE[b.state]}>
@@ -510,6 +521,7 @@ export function UnsupportedSfpCard({
   editable: boolean
   onStage: (c: import("@/hooks/use-config-changes").ConfigChange) => void
 }) {
+  const { t } = useT()
   const { data: system } = useSWR<Screen>(routerApi(routerId, "/system"), fetcher, { revalidateOnFocus: false })
   const { data: grammar } = useSWR<{ modes: { key: string }[] }>(routerApi(routerId, "/config/grammar"), fetcher, { revalidateOnFocus: false })
   const offered = !!grammar?.modes.some((m) => m.key === "system > hardware")
@@ -519,23 +531,22 @@ export function UnsupportedSfpCard({
   return (
     <Card data-unsupported-sfp>
       <CardHeader>
-        <CardTitle>Third-party SFP+ modules</CardTitle>
+        <CardTitle>{t("Third-party SFP+ modules")}</CardTitle>
         <CardDescription>
-          Modules the network driver does not list are refused by default; a refused one at boot leaves its card out. The setting takes effect at
-          the next boot.
+          {t("Modules the network driver does not list are refused by default; a refused one at boot leaves its card out. The setting takes effect at the next boot.")}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <p>
-          Configured: <Badge variant={configured ? "secondary" : "outline"}>{configured ? "allowed" : "refused"}</Badge>
+          {t("Configured:")} <Badge variant={configured ? "secondary" : "outline"}>{configured ? t("allowed") : t("refused")}</Badge>
           {booted !== null && (
             <>
               {" "}
-              · as booted: <Badge variant={booted ? "secondary" : "outline"}>{booted ? "allowed" : "refused"}</Badge>
+              · {t("as booted:")} <Badge variant={booted ? "secondary" : "outline"}>{booted ? t("allowed") : t("refused")}</Badge>
             </>
           )}
         </p>
-        {booted !== null && booted !== configured && <p className="text-amber-700 dark:text-amber-300">The next boot applies the configured setting.</p>}
+        {booted !== null && booted !== configured && <p className="text-amber-700 dark:text-amber-300">{t("The next boot applies the configured setting.")}</p>}
         {editable && (
           <Button
             variant="outline"
@@ -544,13 +555,13 @@ export function UnsupportedSfpCard({
               onStage({
                 path: ["system", "hardware"],
                 lines: [configured ? "no unsupported-sfp" : "unsupported-sfp allow"],
-                label: configured ? "refuse third-party SFP+ modules" : "allow third-party SFP+ modules",
+                label: configured ? t("refuse third-party SFP+ modules") : t("allow third-party SFP+ modules"),
                 key: "unsupported-sfp",
-                warning: "It takes effect at the next boot of the router.",
+                warning: tx("It takes effect at the next boot of the router."),
               })
             }
           >
-            {configured ? "Refuse them" : "Allow them"}
+            {configured ? t("Refuse them") : t("Allow them")}
           </Button>
         )}
       </CardContent>

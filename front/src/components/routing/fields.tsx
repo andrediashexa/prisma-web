@@ -3,6 +3,7 @@
 import { useId } from "react"
 
 import { Input } from "@/components/ui/input"
+import { useT } from "@/components/i18n-provider"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
@@ -32,11 +33,12 @@ export function TextField({
   className?: string
 }) {
   const id = useId()
+  const { t } = useT()
   const shown = value && error && error !== "required" ? error : null
   return (
     <div className={cn("grid gap-1", className)}>
       <Label htmlFor={id} className="text-xs">
-        {label}
+        {t(label)}
       </Label>
       <Input
         id={id}
@@ -48,7 +50,7 @@ export function TextField({
         list={list}
         className={cn("h-8 font-mono", shown && "border-destructive")}
       />
-      {(shown || hint) && <span className={cn("text-xs", shown ? "text-destructive" : "text-muted-foreground")}>{shown ?? hint}</span>}
+      {(shown || hint) && <span className={cn("text-xs", shown ? "text-destructive" : "text-muted-foreground")}>{t((shown ?? hint)!)}</span>}
     </div>
   )
 }
@@ -65,11 +67,12 @@ export function SwitchField({
   disabled?: boolean
 }) {
   const id = useId()
+  const { t } = useT()
   return (
     <div className="flex items-center gap-2">
       <Switch id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} />
       <Label htmlFor={id} className="text-sm font-normal">
-        {label}
+        {t(label)}
       </Label>
     </div>
   )

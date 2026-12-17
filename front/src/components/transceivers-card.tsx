@@ -2,12 +2,14 @@
 
 import useSWR from "swr"
 
+import { useT } from "@/components/i18n-provider"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ApiError, fetcher } from "@/lib/api"
 import { showLevel, showThresholds, toneOf, type Tone, type TransceiverLevel } from "@/lib/transceiver"
+import { tx } from "@/lib/i18n"
 import { routerApi } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -42,17 +44,18 @@ const TONE: Record<Tone, string> = {
 }
 
 const STATUS: Record<string, string> = {
-  DDM: "diagnostics",
-  NO_DDM: "no diagnostics",
-  COPPER: "copper",
-  ABSENT: "no module",
-  UNREADABLE: "unreadable",
+  DDM: tx("diagnostics"),
+  NO_DDM: tx("no diagnostics"),
+  COPPER: tx("copper"),
+  ABSENT: tx("no module"),
+  UNREADABLE: tx("unreadable"),
 }
 
 function Value({ l, unit, label }: { l: TransceiverLevel | null; unit: "°C" | "V" | "mA" | "power"; label: string }) {
+  const { t: tr } = useT()
   const tone = toneOf(l)
   return (
-    <span className={cn("tabular-nums", TONE[tone])} title={`${label}: ${showThresholds(l, unit)}`} data-tone={tone}>
+    <span className={cn("tabular-nums", TONE[tone])} title={`${tr(label)}: ${showThresholds(l, unit)}`} data-tone={tone}>
       {showLevel(l, unit)}
       {(tone === "warning" || tone === "alarm") && <span className="sr-only"> ({l?.level.toLowerCase().replace("_", " ")})</span>}
     </span>
@@ -65,6 +68,7 @@ function Value({ l, unit, label }: { l: TransceiverLevel | null; unit: "°C" | "
  * a minute. Not shown on a box before it (the back answers 501).
  */
 export function TransceiversCard({ routerId }: { routerId: string }) {
+  const { t: tr } = useT()
   const { data, error } = useSWR<{ dataplane_answered: boolean; transceivers: Transceiver[]; text: string }>(routerApi(routerId, "/transceivers"), fetcher, {
     refreshInterval: 60_000,
     revalidateOnFocus: false,
@@ -78,24 +82,24 @@ export function TransceiversCard({ routerId }: { routerId: string }) {
     <Card data-transceivers>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          Transceivers
-          {flagged.length > 0 && <Badge variant="destructive">{flagged.length} past a threshold</Badge>}
+          {tr("Transceivers")}
+          {flagged.length > 0 && <Badge variant="destructive">{tr("{n} past a threshold", { n: flagged.length })}</Badge>}
         </CardTitle>
-        <CardDescription>Each port&apos;s module and its levels against the module&apos;s own thresholds, read once a minute</CardDescription>
+        <CardDescription>{tr("Each port's module and its levels against the module's own thresholds, read once a minute")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {error && !(error instanceof ApiError && error.status === 501) && (
           <p className="text-destructive text-sm" role="alert">
-            {error instanceof Error ? error.message : "The router could not read the modules"}
+            {error instanceof Error ? error.message : tr("The router could not read the modules")}
           </p>
         )}
         {data && !data.dataplane_answered && (
-          <p className="text-sm text-amber-700 dark:text-amber-300">The dataplane did not answer: its ports are missing below, the cards Linux owns are there.</p>
+          <p className="text-sm text-amber-700 dark:text-amber-300">{tr("The dataplane did not answer: its ports are missing below, the cards Linux owns are there.")}</p>
         )}
         {/* After an upgrade, before the dataplane restarts, its plugin cannot read modules (0.151.16, #77). */}
         {data?.dataplane_answered && !data.transceivers.some((t) => t.source !== "linux") && (
           <div className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200" data-no-dataplane-ports>
-            <p>The dataplane listed no port. The router says:</p>
+            <p>{tr("The dataplane listed no port. The router says:")}</p>
             <pre className="font-mono text-xs whitespace-pre-wrap">{data.text.trim()}</pre>
           </div>
         )}
@@ -105,11 +109,11 @@ export function TransceiversCard({ routerId }: { routerId: string }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Port</TableHead>
-                  <TableHead>Module</TableHead>
-                  <TableHead className="text-right">Temperature</TableHead>
-                  <TableHead className="text-right">Voltage</TableHead>
-                  <TableHead className="text-right">Bias</TableHead>
+                  <TableHead>{tr("Port")}</TableHead>
+                  <TableHead>{tr("Module")}</TableHead>
+                  <TableHead className="text-right">{tr("Temperature")}</TableHead>
+                  <TableHead className="text-right">{tr("Voltage")}</TableHead>
+                  <TableHead className="text-right">{tr("Bias")}</TableHead>
                   <TableHead className="text-right">TX</TableHead>
                   <TableHead className="text-right">RX</TableHead>
                 </TableRow>
@@ -123,31 +127,31 @@ export function TransceiversCard({ routerId }: { routerId: string }) {
                         <>
                           <TableCell rowSpan={lanes.length} className="font-mono text-sm">
                             {t.name}
-                            <div className="text-muted-foreground text-xs">{t.source === "linux" ? `Linux card ${t.device}` : t.device}</div>
+                            <div className="text-muted-foreground text-xs">{t.source === "linux" ? tr("Linux card {device}", { device: t.device }) : t.device}</div>
                           </TableCell>
                           <TableCell rowSpan={lanes.length} className="text-sm">
-                            <Badge variant="outline">{STATUS[t.status] ?? t.status.toLowerCase()}</Badge>
+                            <Badge variant="outline">{STATUS[t.status] ? tr(STATUS[t.status]) : t.status.toLowerCase()}</Badge>
                             {t.vendor && (
                               <div className="mt-1">
                                 {t.vendor} {t.part_number}
                                 {t.wavelength_nm > 0 && <span className="text-muted-foreground"> · {t.wavelength_nm} nm</span>}
                               </div>
                             )}
-                            {t.serial_number && <div className="text-muted-foreground text-xs">serial {t.serial_number}</div>}
+                            {t.serial_number && <div className="text-muted-foreground text-xs">{tr("serial {serial}", { serial: t.serial_number })}</div>}
                             {t.why && <div className="text-muted-foreground text-xs">{t.why}</div>}
                           </TableCell>
                           <TableCell rowSpan={lanes.length} className="text-right text-sm">
-                            {t.status === "DDM" ? <Value l={t.temperature_c} unit="°C" label="Temperature" /> : "—"}
+                            {t.status === "DDM" ? <Value l={t.temperature_c} unit="°C" label={tx("Temperature")} /> : "—"}
                           </TableCell>
                           <TableCell rowSpan={lanes.length} className="text-right text-sm">
-                            {t.status === "DDM" ? <Value l={t.voltage_v} unit="V" label="Voltage" /> : "—"}
+                            {t.status === "DDM" ? <Value l={t.voltage_v} unit="V" label={tx("Voltage")} /> : "—"}
                           </TableCell>
                         </>
                       )}
-                      <TableCell className="text-right text-sm">{lane ? <Value l={lane.bias_ma} unit="mA" label="Laser bias" /> : "—"}</TableCell>
-                      <TableCell className="text-right text-sm">{lane ? <Value l={lane.tx_power_mw} unit="power" label="TX power" /> : "—"}</TableCell>
+                      <TableCell className="text-right text-sm">{lane ? <Value l={lane.bias_ma} unit="mA" label={tx("Laser bias")} /> : "—"}</TableCell>
+                      <TableCell className="text-right text-sm">{lane ? <Value l={lane.tx_power_mw} unit="power" label={tx("TX power")} /> : "—"}</TableCell>
                       <TableCell className="text-right text-sm" data-rx>
-                        {lane ? <Value l={lane.rx_power_mw} unit="power" label="RX power" /> : "—"}
+                        {lane ? <Value l={lane.rx_power_mw} unit="power" label={tx("RX power")} /> : "—"}
                       </TableCell>
                     </TableRow>
                   ))

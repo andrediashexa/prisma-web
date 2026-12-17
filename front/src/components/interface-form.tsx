@@ -20,7 +20,9 @@ import {
 import { invalid } from "@/lib/config-model"
 import { MTU_MAX, MTU_MIN } from "@/lib/types"
 import { DHCP_DEFAULT_DISTANCE, dhcpCapable } from "@/lib/wan"
+import { tx } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 /** What the dialog edits: the configuration it started from and the one to show (a re-edit starts from the staged state). */
 export interface InterfaceEditing {
@@ -62,6 +64,7 @@ export function InterfaceForm({
   onClose: () => void
   onSave: (running: InterfaceConfig, cur: InterfaceConfig) => void
 }) {
+  const { t } = useT()
   const [cur, setCur] = useState<InterfaceConfig | null>(null)
   const [typed, setTyped] = useState({ ipv4: "", ipv6: "" })
   const [pref64, setPref64] = useState("")
@@ -93,18 +96,18 @@ export function InterfaceForm({
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
-            {editing.isNew ? "New bundle" : "Edit"} <span className="font-mono">{cur.name}</span>
+            {editing.isNew ? t("New bundle") : t("Edit")} <span className="font-mono">{cur.name}</span>
           </DialogTitle>
           <DialogDescription>
-            {cur.bundle ? "Bundle (bond)" : "Port"} · the changes go to the list to review, then to the router after the review.
+            {cur.bundle ? t("Bundle (bond)") : t("Port")} · {t("the changes go to the list to review, then to the router after the review.")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="max-h-[62vh] space-y-6 overflow-y-auto pr-1">
-          <Section title="General">
+          <Section title={tx("General")}>
             <div className={cn("grid grid-cols-1 gap-4", mss || cur.tcpMss ? "sm:grid-cols-[1fr_8rem_8rem_auto]" : "sm:grid-cols-[1fr_10rem_auto]")}>
               <Field>
-                <FieldLabel htmlFor="if-description">Description</FieldLabel>
+                <FieldLabel htmlFor="if-description">{t("Description")}</FieldLabel>
                 <Input id="if-description" value={cur.description} maxLength={64} onChange={(e) => set({ description: e.target.value })} />
               </Field>
               <Field data-invalid={!!problems.mtu}>
@@ -113,7 +116,7 @@ export function InterfaceForm({
                   id="if-mtu"
                   inputMode="numeric"
                   value={cur.mtu}
-                  placeholder="default"
+                  placeholder={t("default")}
                   aria-invalid={!!problems.mtu}
                   onChange={(e) => set({ mtu: e.target.value.trim() })}
                 />
@@ -121,20 +124,20 @@ export function InterfaceForm({
               </Field>
               {(mss || cur.tcpMss) && (
                 <Field data-invalid={!!problems.tcpMss}>
-                  <FieldLabel htmlFor="if-tcp-mss">TCP MSS clamp</FieldLabel>
+                  <FieldLabel htmlFor="if-tcp-mss">{t("TCP MSS clamp")}</FieldLabel>
                   <Input
                     id="if-tcp-mss"
                     inputMode="numeric"
                     value={cur.tcpMss}
-                    placeholder="none"
+                    placeholder={t("none")}
                     aria-invalid={!!problems.tcpMss}
                     onChange={(e) => set({ tcpMss: e.target.value.trim() })}
                   />
-                  {problems.tcpMss ? <FieldError>{problems.tcpMss}</FieldError> : <FieldDescription>536-9000; IPv6 20 less</FieldDescription>}
+                  {problems.tcpMss ? <FieldError>{problems.tcpMss}</FieldError> : <FieldDescription>{t("536-9000; IPv6 20 less")}</FieldDescription>}
                 </Field>
               )}
               <Field>
-                <FieldLabel htmlFor="if-enabled">Enabled</FieldLabel>
+                <FieldLabel htmlFor="if-enabled">{t("Enabled")}</FieldLabel>
                 <div className="flex h-9 items-center gap-2">
                   <Switch id="if-enabled" checked={!cur.shutdown} onCheckedChange={(on) => set({ shutdown: !on })} />
                   <span className={cn("text-sm", cur.shutdown && "text-destructive")}>{cur.shutdown ? "shut down" : "up"}</span>
@@ -143,22 +146,22 @@ export function InterfaceForm({
             </div>
           </Section>
 
-          <Section title="Addresses" hint="Dual stack: IPv4 and IPv6 side by side. Each address is checked before it is added.">
+          <Section title={tx("Addresses")} hint={tx("Dual stack: IPv4 and IPv6 side by side. Each address is checked before it is added.")}>
             {((dhcp && dhcpCapable(cur.name)) || cur.dhcp || cur.dhcpDistance) && (
               <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_12rem]" data-dhcp-fields>
                 <Field orientation="horizontal" data-invalid={!!problems.dhcp}>
-                  <Switch id="if-dhcp" checked={cur.dhcp} onCheckedChange={(v) => set(v ? { dhcp: v, pppoe: false } : { dhcp: v })} aria-label="IPv4 by DHCP" />
+                  <Switch id="if-dhcp" checked={cur.dhcp} onCheckedChange={(v) => set(v ? { dhcp: v, pppoe: false } : { dhcp: v })} aria-label={t("IPv4 by DHCP")} />
                   <div>
-                    <FieldLabel htmlFor="if-dhcp">IPv4 by DHCP</FieldLabel>
+                    <FieldLabel htmlFor="if-dhcp">{t("IPv4 by DHCP")}</FieldLabel>
                     {problems.dhcp ? (
                       <FieldError>{problems.dhcp}</FieldError>
                     ) : (
-                      <FieldDescription>The address, the default route and the resolvers come from a lease; a tunnel may follow the address.</FieldDescription>
+                      <FieldDescription>{t("The address, the default route and the resolvers come from a lease; a tunnel may follow the address.")}</FieldDescription>
                     )}
                   </div>
                 </Field>
                 <Field data-invalid={!!problems.dhcpDistance}>
-                  <FieldLabel htmlFor="if-dhcp-distance">Default route distance</FieldLabel>
+                  <FieldLabel htmlFor="if-dhcp-distance">{t("Default route distance")}</FieldLabel>
                   <Input
                     id="if-dhcp-distance"
                     inputMode="numeric"
@@ -178,20 +181,20 @@ export function InterfaceForm({
             {((pppoe && dhcpCapable(cur.name)) || cur.pppoe) && (
               <div className="mb-4 space-y-4" data-pppoe-fields>
                 <Field orientation="horizontal" data-invalid={!!problems.pppoe}>
-                  <Switch id="if-pppoe" checked={cur.pppoe} onCheckedChange={(v) => set(v ? { pppoe: v, dhcp: false } : { pppoe: v })} aria-label="IPv4 by PPPoE" />
+                  <Switch id="if-pppoe" checked={cur.pppoe} onCheckedChange={(v) => set(v ? { pppoe: v, dhcp: false } : { pppoe: v })} aria-label={t("IPv4 by PPPoE")} />
                   <div>
-                    <FieldLabel htmlFor="if-pppoe">IPv4 by PPPoE</FieldLabel>
+                    <FieldLabel htmlFor="if-pppoe">{t("IPv4 by PPPoE")}</FieldLabel>
                     {problems.pppoe ? (
                       <FieldError>{problems.pppoe}</FieldError>
                     ) : (
-                      <FieldDescription>The router dials a concentrator: the address, the default route and the resolvers come from the session; a tunnel may follow the address.</FieldDescription>
+                      <FieldDescription>{t("The router dials a concentrator: the address, the default route and the resolvers come from the session; a tunnel may follow the address.")}</FieldDescription>
                     )}
                   </div>
                 </Field>
                 {cur.pppoe && (
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Field data-invalid={!!problems.pppoeUsername}>
-                      <FieldLabel htmlFor="if-pppoe-username">Username</FieldLabel>
+                      <FieldLabel htmlFor="if-pppoe-username">{t("Username")}</FieldLabel>
                       <Input
                         id="if-pppoe-username"
                         value={cur.pppoeUsername}
@@ -202,13 +205,13 @@ export function InterfaceForm({
                       {problems.pppoeUsername && <FieldError>{problems.pppoeUsername}</FieldError>}
                     </Field>
                     <Field data-invalid={!!problems.pppoePassword}>
-                      <FieldLabel htmlFor="if-pppoe-password">Password</FieldLabel>
+                      <FieldLabel htmlFor="if-pppoe-password">{t("Password")}</FieldLabel>
                       <Input
                         id="if-pppoe-password"
                         type="password"
                         autoComplete="new-password"
                         value={cur.pppoePassword}
-                        placeholder={cur.pppoePasswordSet ? "unchanged" : ""}
+                        placeholder={cur.pppoePasswordSet ? t("unchanged") : ""}
                         onChange={(e) => set({ pppoePassword: e.target.value })}
                         aria-invalid={!!problems.pppoePassword}
                       />
@@ -216,27 +219,27 @@ export function InterfaceForm({
                         <FieldError>{problems.pppoePassword}</FieldError>
                       ) : (
                         <FieldDescription>
-                          {cur.pppoePasswordSet ? "A password is set. The router never shows it; type one to replace it, leave empty to keep it." : "The router never shows it back."}
+                          {cur.pppoePasswordSet ? t("A password is set. The router never shows it; type one to replace it, leave empty to keep it.") : t("The router never shows it back.")}
                         </FieldDescription>
                       )}
                     </Field>
                     <Field data-invalid={!!problems.pppoeServiceName}>
-                      <FieldLabel htmlFor="if-pppoe-service">Service name</FieldLabel>
+                      <FieldLabel htmlFor="if-pppoe-service">{t("Service name")}</FieldLabel>
                       <Input
                         id="if-pppoe-service"
                         value={cur.pppoeServiceName}
-                        placeholder="any"
+                        placeholder={t("any")}
                         onChange={(e) => set({ pppoeServiceName: e.target.value })}
                         aria-invalid={!!problems.pppoeServiceName}
                       />
                       {problems.pppoeServiceName ? (
                         <FieldError>{problems.pppoeServiceName}</FieldError>
                       ) : (
-                        <FieldDescription>Dial only a concentrator offering it.</FieldDescription>
+                        <FieldDescription>{t("Dial only a concentrator offering it.")}</FieldDescription>
                       )}
                     </Field>
                     <Field data-invalid={!!problems.pppoeDistance}>
-                      <FieldLabel htmlFor="if-pppoe-distance">Default route distance</FieldLabel>
+                      <FieldLabel htmlFor="if-pppoe-distance">{t("Default route distance")}</FieldLabel>
                       <Input
                         id="if-pppoe-distance"
                         inputMode="numeric"
@@ -275,10 +278,10 @@ export function InterfaceForm({
           </Section>
 
           {cur.bundle && (
-            <Section title="Bundle" hint="The ports that make it up and how LACP runs on them.">
+            <Section title={tx("Bundle")} hint={tx("The ports that make it up and how LACP runs on them.")}>
               <div className="space-y-2">
-                <span className="text-sm font-medium">Members</span>
-                {memberOptions.length === 0 && <p className="text-muted-foreground text-sm">No free port to add.</p>}
+                <span className="text-sm font-medium">{t("Members")}</span>
+                {memberOptions.length === 0 && <p className="text-muted-foreground text-sm">{t("No free port to add.")}</p>}
                 <div className="flex flex-wrap gap-2">
                   {memberOptions.map((m) => {
                     const on = cur.members.includes(m)
@@ -286,7 +289,7 @@ export function InterfaceForm({
                       <label key={m} className={cn("flex items-center gap-2 rounded-md border px-2 py-1", on && "border-primary")}>
                         <Switch
                           checked={on}
-                          aria-label={`Member ${m}`}
+                          aria-label={t("Member {name}", { name: m })}
                           onCheckedChange={(c) => set({ members: c ? [...cur.members, m] : cur.members.filter((x) => x !== m) })}
                         />
                         <span className="font-mono text-sm">{m}</span>
@@ -296,10 +299,10 @@ export function InterfaceForm({
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Choice label="LACP mode" value={cur.lacpMode} options={["active", "passive"]} onChange={(v) => set({ lacpMode: v as InterfaceConfig["lacpMode"] })} />
-                <Choice label="LACP rate" value={cur.lacpRate} options={["fast", "slow"]} onChange={(v) => set({ lacpRate: v as InterfaceConfig["lacpRate"] })} />
+                <Choice label={tx("LACP mode")} value={cur.lacpMode} options={["active", "passive"]} onChange={(v) => set({ lacpMode: v as InterfaceConfig["lacpMode"] })} />
+                <Choice label={tx("LACP rate")} value={cur.lacpRate} options={["fast", "slow"]} onChange={(v) => set({ lacpRate: v as InterfaceConfig["lacpRate"] })} />
                 <Choice
-                  label="Load balance"
+                  label={tx("Load balance")}
                   value={cur.loadBalance}
                   options={["l2", "l23", "l34"]}
                   onChange={(v) => set({ loadBalance: v as InterfaceConfig["loadBalance"] })}
@@ -308,45 +311,45 @@ export function InterfaceForm({
             </Section>
           )}
 
-          <Section title="Forwarding">
+          <Section title={tx("Forwarding")}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field data-invalid={!!problems.vrf}>
                 <FieldLabel htmlFor="if-vrf">VRF</FieldLabel>
-                <Input id="if-vrf" inputMode="numeric" value={cur.vrf} placeholder="default" onChange={(e) => set({ vrf: e.target.value.trim() })} />
-                {problems.vrf ? <FieldError>{problems.vrf}</FieldError> : <FieldDescription>Table id; empty is the default VRF.</FieldDescription>}
+                <Input id="if-vrf" inputMode="numeric" value={cur.vrf} placeholder={t("default")} onChange={(e) => set({ vrf: e.target.value.trim() })} />
+                {problems.vrf ? <FieldError>{problems.vrf}</FieldError> : <FieldDescription>{t("Table id; empty is the default VRF.")}</FieldDescription>}
               </Field>
               <Choice
-                label="CGNAT side"
+                label={tx("CGNAT side")}
                 value={cur.cgnat}
                 options={["inside", "outside"]}
                 onChange={(v) => set({ cgnat: v as InterfaceConfig["cgnat"] })}
-                hint="Inside faces the subscribers."
+                hint={tx("Inside faces the subscribers.")}
               />
               <Choice
                 label="uRPF"
                 value={cur.urpf}
                 options={["strict", "loose", "off"]}
                 onChange={(v) => set({ urpf: v as InterfaceConfig["urpf"] })}
-                hint="Unicast reverse-path check."
+                hint={tx("Unicast reverse-path check.")}
               />
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <Switch checked={cur.suppressRa} onCheckedChange={(c) => set({ suppressRa: c })} aria-label="Suppress router advertisements" />
-              Suppress IPv6 router advertisements (<span className="font-mono">ipv6 nd suppress-ra</span>)
+              <Switch checked={cur.suppressRa} onCheckedChange={(c) => set({ suppressRa: c })} aria-label={t("Suppress router advertisements")} />
+              {t("Suppress IPv6 router advertisements")} (<span className="font-mono">ipv6 nd suppress-ra</span>)
             </label>
             {/* PREF64 (Prisma 0.150.2, #61): a subscriber's CLAT learns the NAT64 prefix from the advertisements. */}
             {(!cur.suppressRa || cur.pref64.length > 0) && (
               <div className="max-w-md" data-pref64>
                 <AddressEditor
                   family="ipv6"
-                  title="NAT64 prefixes (PREF64)"
-                  noun="prefix"
+                  title={tx("NAT64 prefixes (PREF64)")}
+                  noun={tx("prefix")}
                   example="64:ff9b::/96"
                   list={cur.pref64}
                   typed={pref64}
                   onType={setPref64}
                   problem={(v) =>
-                    invalid({ k: "ipv6_prefix" }, v) ?? (cur.pref64.includes(v) ? "already in the list" : null)
+                    invalid({ k: "ipv6_prefix" }, v) ?? (cur.pref64.includes(v) ? t("already in the list") : null)
                   }
                   onAdd={(v) => {
                     set({ pref64: [...cur.pref64, v] })
@@ -357,39 +360,39 @@ export function InterfaceForm({
                 {problems.pref64 ? (
                   <p className="text-destructive mt-1 text-xs">{problems.pref64}</p>
                 ) : (
-                  <p className="text-muted-foreground mt-1 text-xs">Carried in the router advertisements; a NAT64 pool must translate each prefix.</p>
+                  <p className="text-muted-foreground mt-1 text-xs">{t("Carried in the router advertisements; a NAT64 pool must translate each prefix.")}</p>
                 )}
               </div>
             )}
           </Section>
 
-          <Section title="Link">
+          <Section title={tx("Link")}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
               <Field data-invalid={!!problems.vlan}>
                 <FieldLabel htmlFor="if-vlan">VLAN</FieldLabel>
-                <Input id="if-vlan" inputMode="numeric" value={cur.vlan} placeholder="none" onChange={(e) => set({ vlan: e.target.value.trim() })} />
+                <Input id="if-vlan" inputMode="numeric" value={cur.vlan} placeholder={t("none")} onChange={(e) => set({ vlan: e.target.value.trim() })} />
                 {problems.vlan && <FieldError>{problems.vlan}</FieldError>}
               </Field>
               <Field data-invalid={!!problems.vlanInner}>
-                <FieldLabel htmlFor="if-vlan-inner">Inner VLAN</FieldLabel>
-                <Input id="if-vlan-inner" inputMode="numeric" value={cur.vlanInner} placeholder="none" onChange={(e) => set({ vlanInner: e.target.value.trim() })} />
+                <FieldLabel htmlFor="if-vlan-inner">{t("Inner VLAN")}</FieldLabel>
+                <Input id="if-vlan-inner" inputMode="numeric" value={cur.vlanInner} placeholder={t("none")} onChange={(e) => set({ vlanInner: e.target.value.trim() })} />
                 {problems.vlanInner && <FieldError>{problems.vlanInner}</FieldError>}
               </Field>
               <Field data-invalid={!!problems.linuxName}>
-                <FieldLabel htmlFor="if-linux-name">Linux name</FieldLabel>
-                <Input id="if-linux-name" value={cur.linuxName} placeholder="default" onChange={(e) => set({ linuxName: e.target.value })} />
+                <FieldLabel htmlFor="if-linux-name">{t("Linux name")}</FieldLabel>
+                <Input id="if-linux-name" value={cur.linuxName} placeholder={t("default")} onChange={(e) => set({ linuxName: e.target.value })} />
                 {problems.linuxName && <FieldError>{problems.linuxName}</FieldError>}
               </Field>
               <Field data-invalid={!!problems.macAddress}>
-                <FieldLabel htmlFor="if-mac">MAC address</FieldLabel>
-                <Input id="if-mac" value={cur.macAddress} placeholder="hardware" onChange={(e) => set({ macAddress: e.target.value })} />
+                <FieldLabel htmlFor="if-mac">{t("MAC address")}</FieldLabel>
+                <Input id="if-mac" value={cur.macAddress} placeholder={t("hardware")} onChange={(e) => set({ macAddress: e.target.value })} />
                 {problems.macAddress && <FieldError>{problems.macAddress}</FieldError>}
               </Field>
             </div>
           </Section>
 
           {!editing.isNew && (
-            <Section title="Other settings" hint="OSPF, IS-IS, VRRP and every other statement of this interface are on the Settings page.">
+            <Section title={tx("Other settings")} hint={tx("OSPF, IS-IS, VRRP and every other statement of this interface are on the Settings page.")}>
               {cur.others.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {cur.others.map((l) => (
@@ -401,7 +404,7 @@ export function InterfaceForm({
               )}
               <Button asChild variant="outline" size="sm">
                 <Link href={`/routers/${routerId}/settings?at=${encodeURIComponent(`interface ${cur.name}`)}`}>
-                  <ExternalLinkIcon /> All settings of {cur.name}
+                  <ExternalLinkIcon /> {t("All settings of {name}", { name: cur.name })}
                 </Link>
               </Button>
             </Section>
@@ -410,23 +413,23 @@ export function InterfaceForm({
 
         <div className="rounded-md border px-3 py-2">
           <div className="text-muted-foreground mb-1 text-xs">
-            {typedBox ? `Fields for interface ${cur.name}: the router writes the lines, shown in the review` : `Lines for interface ${cur.name}`}
+            {typedBox ? t("Fields for interface {name}: the router writes the lines, shown in the review", { name: cur.name }) : t("Lines for interface {name}", { name: cur.name })}
           </div>
           {lines.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Nothing changed yet.</p>
+            <p className="text-muted-foreground text-sm">{t("Nothing changed yet.")}</p>
           ) : (
             <pre data-testid={typedBox ? "interface-fields" : "interface-lines"} className="font-mono text-xs whitespace-pre-wrap">
               {lines.join("\n")}
             </pre>
           )}
-          {pendingTyped && <p className="text-destructive mt-1 text-xs">Add or clear the address you typed first.</p>}
+          {pendingTyped && <p className="text-destructive mt-1 text-xs">{t("Add or clear the address you typed first.")}</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button disabled={blocked || lines.length === 0} onClick={() => onSave(editing.running, cur)}>
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -435,11 +438,12 @@ export function InterfaceForm({
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  const { t } = useT()
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
-        {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+        <h3 className="text-sm font-semibold">{t(title)}</h3>
+        {hint && <p className="text-muted-foreground text-xs">{t(hint)}</p>}
       </div>
       {children}
     </section>
@@ -462,15 +466,16 @@ function Choice({
   onChange: (v: string) => void
   hint?: string
 }) {
+  const { t } = useT()
   return (
     <Field>
-      <FieldLabel>{label}</FieldLabel>
+      <FieldLabel>{t(label)}</FieldLabel>
       <Select value={value || UNSET} onValueChange={(v) => onChange(v === UNSET ? "" : v)}>
-        <SelectTrigger aria-label={label} className="w-full">
+        <SelectTrigger aria-label={t(label)} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={UNSET}>Not set</SelectItem>
+          <SelectItem value={UNSET}>{t("Not set")}</SelectItem>
           {options.map((o) => (
             <SelectItem key={o} value={o} className="font-mono">
               {o}
@@ -492,7 +497,7 @@ function AddressEditor({
   onAdd,
   onRemove,
   title,
-  noun = "address",
+  noun = tx("address"),
   example,
 }: {
   family: "ipv4" | "ipv6"
@@ -507,19 +512,20 @@ function AddressEditor({
   noun?: string
   example?: string
 }) {
+  const { t } = useT()
   const label = title ?? (family === "ipv4" ? "IPv4" : "IPv6")
   const v = typed.trim()
   const why = v ? problem(v) : null
   const add = () => v && !why && onAdd(v)
   return (
     <div className="space-y-2">
-      <span className="text-sm font-medium">{label}</span>
+      <span className="text-sm font-medium">{t(label)}</span>
       <div className="space-y-1">
-        {list.length === 0 && <p className="text-muted-foreground text-sm">No {label} {noun}.</p>}
+        {list.length === 0 && <p className="text-muted-foreground text-sm">{t("No {label} {noun}.", { label: t(label), noun: t(noun) })}</p>}
         {list.map((a) => (
           <div key={a} className="flex items-center gap-2 rounded-md border px-2 py-1">
             <span className="font-mono text-sm">{a}</span>
-            <Button size="icon" variant="ghost" className="ml-auto size-6" aria-label={`Remove ${a}`} onClick={() => onRemove(a)}>
+            <Button size="icon" variant="ghost" className="ml-auto size-6" aria-label={t("Remove {name}", { name: a })} onClick={() => onRemove(a)}>
               <XIcon />
             </Button>
           </div>
@@ -527,7 +533,7 @@ function AddressEditor({
       </div>
       <div className="flex gap-2">
         <Input
-          aria-label={`New ${label} ${noun}`}
+          aria-label={t("New {label} {noun}", { label: t(label), noun: t(noun) })}
           aria-invalid={!!why}
           value={typed}
           placeholder={example ?? (family === "ipv4" ? "192.0.2.1/24" : "2001:db8::1/64")}
@@ -540,11 +546,11 @@ function AddressEditor({
             }
           }}
         />
-        <Button variant="outline" disabled={!v || !!why} onClick={add} aria-label={`Add ${label} ${noun}`}>
-          <PlusIcon /> Add
+        <Button variant="outline" disabled={!v || !!why} onClick={add} aria-label={t("Add {label} {noun}", { label: t(label), noun: t(noun) })}>
+          <PlusIcon /> {t("Add")}
         </Button>
       </div>
-      {why && <p className="text-destructive text-xs">{why}</p>}
+      {why && <p className="text-destructive text-xs">{t(why)}</p>}
     </div>
   )
 }

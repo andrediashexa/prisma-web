@@ -1,4 +1,9 @@
 /** `show interface drops` through the API (Prisma 0.158.10, prismarouting #670, #115). */
+import { translate, type Vars } from "./i18n.ts"
+
+/** A translator, `t` of the interface's language (#122); English by default. */
+type T = (text: string, vars?: Vars) => string
+const en: T = (text, vars) => translate("en", text, vars)
 export interface DropReason {
   node: string
   label: string
@@ -36,12 +41,12 @@ export function dropShare(drops: number, received: number): string {
 export const worthALook = (i: InterfaceDrops) => i.reasons.some((r) => r.verdict === "look" && r.count > 0)
 
 /** One line for the interface: what it dropped, of what, and what is left unexplained. */
-export function dropSummary(i: InterfaceDrops): string {
+export function dropSummary(i: InterfaceDrops, t: T = en): string {
   const n = (v: number) => v.toLocaleString("en-US")
   const share = dropShare(i.drops, i.received)
-  const parts = [`${n(i.drops)} dropped${share ? ` (${share} of received)` : ""}`]
-  if (i.own_drops !== i.drops) parts.push(`${n(i.own_drops)} its own`)
-  if (i.unexplained > 0) parts.push(`${n(i.unexplained)} no counter explains`)
-  if (i.over > 0) parts.push(`the reasons add ${n(i.over)} more than it counted`)
+  const parts = [share ? t("{n} dropped ({share} of received)", { n: n(i.drops), share }) : t("{n} dropped", { n: n(i.drops) })]
+  if (i.own_drops !== i.drops) parts.push(t("{n} its own", { n: n(i.own_drops) }))
+  if (i.unexplained > 0) parts.push(t("{n} no counter explains", { n: n(i.unexplained) }))
+  if (i.over > 0) parts.push(t("the reasons add {n} more than it counted", { n: n(i.over) }))
   return parts.join(" · ")
 }

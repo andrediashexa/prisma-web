@@ -44,13 +44,16 @@ import {
   shutdownChange,
   type InterfaceConfig,
 } from "@/lib/interface-config"
+import { tx } from "@/lib/i18n"
 import { DHCP_FROM, PPPOE_CLIENT_FROM, releaseAtLeast, TCP_MSS_FROM } from "@/lib/release"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi, type RouterInterface } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { isSessionInterface } from "@/lib/wan"
+import { useT } from "@/components/i18n-provider"
 
 export default function InterfacesPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const { data, mutate } = useSWR<{ interfaces: RouterInterface[] }>(routerApi(id, "/interfaces"), fetcher, { refreshInterval: 10_000 })
   const clears = useClears(id)
@@ -94,13 +97,13 @@ export default function InterfacesPage() {
   }
 
   const reviewTitle =
-    cc.reviewed.length === 1 ? cc.reviewed[0].label.replace(/^./, (c) => c.toUpperCase()) : `Apply ${cc.reviewed.length} interface changes`
+    cc.reviewed.length === 1 ? cc.reviewed[0].label.replace(/^./, (c) => c.toUpperCase()) : t("Apply {n} interface changes", { n: cc.reviewed.length })
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground text-sm">
-          Changes become a candidate on Prisma: you review the diff and the <span className="font-mono">commit check</span> before applying.
+          {t("Changes become a candidate on Prisma: you review the diff and the commit check before applying.")}
         </p>
         {(canEdit || clears) && (
           <div className="flex flex-wrap gap-2">
@@ -108,9 +111,9 @@ export default function InterfacesPage() {
               <ClearAction
                 routerId={id}
                 target="interface_counters"
-                title="every interface's counters"
-                label="Clear counters"
-                disrupts="Every count of every interface restarts from zero, the ones the charts and the history read included. Traffic is not affected."
+                title={tx("every interface's counters")}
+                label={tx("Clear counters")}
+                disrupts={tx("Every count of every interface restarts from zero, the ones the charts and the history read included. Traffic is not affected.")}
                 onDone={() => mutate()}
               />
             )}
@@ -118,14 +121,14 @@ export default function InterfacesPage() {
             {all
               .filter((i) => !known.has(i.name))
               .map((i) => (
-                <Button key={i.name} variant="outline" size="sm" onClick={() => edit(i.name)} aria-label={`Edit ${i.name}`}>
+                <Button key={i.name} variant="outline" size="sm" onClick={() => edit(i.name)} aria-label={t("Edit {name}", { name: i.name })}>
                   <PencilIcon /> <span className="font-mono">{i.name}</span>
-                  <Badge variant="outline">staged</Badge>
+                  <Badge variant="outline">{t("staged")}</Badge>
                 </Button>
               ))}
             {canEdit && (
               <Button variant="outline" size="sm" disabled={!ready} onClick={() => setCreating(true)}>
-                <BoxesIcon /> New bundle
+                <BoxesIcon /> {t("New bundle")}
               </Button>
             )}
           </div>
@@ -136,14 +139,14 @@ export default function InterfacesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-4">Interface</TableHead>
-                <TableHead className="hidden sm:table-cell">Addresses</TableHead>
+                <TableHead className="pl-4">{t("Interface")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Addresses")}</TableHead>
                 <TableHead className="hidden sm:table-cell text-right">MTU</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Received</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Sent</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Errors / drops</TableHead>
-                <TableHead className="hidden sm:table-cell" title="Link speed, and the busier direction over it">Speed / usage</TableHead>
-                <TableHead>State</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Received")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Sent")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Errors / drops")}</TableHead>
+                <TableHead className="hidden sm:table-cell" title={t("Link speed, and the busier direction over it")}>{t("Speed / usage")}</TableHead>
+                <TableHead>{t("State")}</TableHead>
                 {canEdit && <TableHead className="w-24" />}
               </TableRow>
             </TableHeader>
@@ -172,9 +175,9 @@ export default function InterfacesPage() {
                         <div>
                           <div className="flex items-center gap-2 font-mono font-medium">
                             {i.name}
-                            {staged(i.name) && <Badge variant="outline">staged</Badge>}
+                            {staged(i.name) && <Badge variant="outline">{t("staged")}</Badge>}
                           </div>
-                          <div className="text-muted-foreground text-xs">{i.description || "No description"}</div>
+                          <div className="text-muted-foreground text-xs">{i.description || t("No description")}</div>
                           <div className="text-muted-foreground font-mono text-[11px]">
                             {[i.mac_address, i.linux_name && `linux: ${i.linux_name}`].filter(Boolean).join(" · ")}
                           </div>
@@ -230,8 +233,8 @@ export default function InterfacesPage() {
                               variant="ghost"
                               size="icon"
                               disabled={cc.preparing}
-                              aria-label={i.admin_up ? `Shut down ${i.name}` : `Enable ${i.name}`}
-                              title={i.admin_up ? "Shut down (shutdown)" : "Enable (no shutdown)"}
+                              aria-label={i.admin_up ? t("Shut down {name}", { name: i.name }) : t("Enable {name}", { name: i.name })}
+                              title={i.admin_up ? t("Shut down (shutdown)") : t("Enable (no shutdown)")}
                               onClick={() => toggle(i)}
                             >
                               {cc.preparing ? (
@@ -245,13 +248,13 @@ export default function InterfacesPage() {
                           )}
                           {/^tun\d+$/.test(i.name) ? (
                             // A tunnel is edited with its tunnel statements (#101).
-                            <Button variant="ghost" size="icon" asChild aria-label={`Edit ${i.name}`} title="Edit on the Tunnels page">
+                            <Button variant="ghost" size="icon" asChild aria-label={t("Edit {name}", { name: i.name })} title={t("Edit on the Tunnels page")}>
                               <Link href={`/routers/${id}/tunnels`}>
                                 <PencilIcon />
                               </Link>
                             </Button>
                           ) : (
-                            <Button variant="ghost" size="icon" disabled={!ready} onClick={() => edit(i.name)} aria-label={`Edit ${i.name}`}>
+                            <Button variant="ghost" size="icon" disabled={!ready} onClick={() => edit(i.name)} aria-label={t("Edit {name}", { name: i.name })}>
                               <PencilIcon />
                             </Button>
                           )}
@@ -332,9 +335,10 @@ function NewBundleDialog({
   onClose: () => void
   onCreate: (name: string) => void
 }) {
+  const { t } = useT()
   const [n, setN] = useState("")
   const name = `bond${n}`
-  const why = !n ? null : !/^\d{1,9}$/.test(n) ? "a number" : taken.includes(name) ? `${name} already exists` : null
+  const why = !n ? null : !/^\d{1,9}$/.test(n) ? t("a number") : taken.includes(name) ? t("{name} already exists", { name }) : null
   return (
     <Dialog
       open={open}
@@ -352,23 +356,23 @@ function NewBundleDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>New bundle</DialogTitle>
-            <DialogDescription>A bond of ports with LACP. Name it, then choose its members and addresses.</DialogDescription>
+            <DialogTitle>{t("New bundle")}</DialogTitle>
+            <DialogDescription>{t("A bond of ports with LACP. Name it, then choose its members and addresses.")}</DialogDescription>
           </DialogHeader>
           <Field className="py-4" data-invalid={!!why}>
-            <FieldLabel htmlFor="bundle-number">Bundle number</FieldLabel>
+            <FieldLabel htmlFor="bundle-number">{t("Bundle number")}</FieldLabel>
             <div className="flex items-center gap-1">
               <span className="font-mono text-sm">bond</span>
               <Input id="bundle-number" inputMode="numeric" autoFocus value={n} onChange={(e) => setN(e.target.value.trim())} className="w-32 font-mono" />
             </div>
-            {why ? <FieldError>{why}</FieldError> : <FieldDescription>It reaches the router with its settings, after the review.</FieldDescription>}
+            {why ? <FieldError>{why}</FieldError> : <FieldDescription>{t("It reaches the router with its settings, after the review.")}</FieldDescription>}
           </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={!n || !!why}>
-              Continue
+              {t("Continue")}
             </Button>
           </DialogFooter>
         </form>

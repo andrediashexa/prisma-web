@@ -8,9 +8,11 @@ import { Loader2Icon, TimerIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api, errorMessage, fetcher } from "@/lib/api"
 import { routerApi, type PendingConfirm } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /** Banner for a `commit confirmed` awaiting confirmation, with a countdown. */
 export function PendingConfirmBanner({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const key = routerApi(routerId, "/config/pending")
   const { data, mutate } = useSWR<{ pending: PendingConfirm | null }>(key, fetcher, { refreshInterval: 5_000 })
   const [now, setNow] = useState(() => Date.now())
@@ -32,7 +34,7 @@ export function PendingConfirmBanner({ routerId }: { routerId: string }) {
     setConfirming(true)
     try {
       await api.post(routerApi(routerId, "/config/confirm"))
-      toast.success("Change confirmed")
+      toast.success(t("Change confirmed"))
       await mutate({ pending: null }, { revalidate: true })
     } catch (err) {
       toast.error(errorMessage(err))
@@ -46,22 +48,23 @@ export function PendingConfirmBanner({ routerId }: { routerId: string }) {
       <TimerIcon className="size-5 shrink-0" />
       <div className="flex-1">
         <div className="font-medium">
-          Change awaiting confirmation{clock && <span className="ml-2 font-mono tabular-nums">{clock}</span>}
+          {t("Change awaiting confirmation")}{clock && <span className="ml-2 font-mono tabular-nums">{clock}</span>}
         </div>
         <div className="text-xs opacity-80">
-          Commit {pending.revision ?? ""} by {pending.by}. If nobody confirms in time, Prisma rolls back to the previous configuration.
+          {t("Commit {revision} by {by}. If nobody confirms in time, Prisma rolls back to the previous configuration.", { revision: pending.revision ?? "", by: pending.by })}
         </div>
         {pending.overdue && (
           <div className="text-destructive text-xs font-medium">
-            The deadline has passed and the box is still on this configuration
-            {pending.revert_attempts ? ` (${pending.revert_attempts} failed revert attempt${pending.revert_attempts > 1 ? "s" : ""})` : ""}.
+            {pending.revert_attempts
+              ? t("The deadline has passed and the box is still on this configuration ({n} failed revert attempts).", { n: pending.revert_attempts })
+              : t("The deadline has passed and the box is still on this configuration.")}
           </div>
         )}
       </div>
       {pending.can_confirm && (
         <Button size="sm" onClick={confirm} disabled={confirming}>
           {confirming && <Loader2Icon className="animate-spin" />}
-          Confirm change
+          {t("Confirm change")}
         </Button>
       )}
     </div>
