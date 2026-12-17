@@ -1,3 +1,4 @@
+import { tx } from "./i18n.ts"
 /**
  * prisma-web's own update (#103): the releases newer than the one installed, what an update
  * request needs, and its phases as the updater writes them. Pure, so the unit tests load it.
@@ -37,23 +38,23 @@ export interface Releases {
 }
 
 export const PHASE_LABEL: Record<Phase, string> = {
-  requested: "Requested",
-  verifying: "Checking the release and its signatures",
-  refused: "Refused",
-  backing_up: "Backing up the database",
-  pulling: "Pulling the images",
-  replacing: "Replacing back and front",
-  checking: "Waiting for the new version to answer",
-  done: "Done",
-  rolling_back: "Rolling back",
-  rolled_back: "Rolled back",
-  failed: "Failed",
+  requested: tx("Requested"),
+  verifying: tx("Checking the release and its signatures"),
+  refused: tx("Refused"),
+  backing_up: tx("Backing up the database"),
+  pulling: tx("Pulling the images"),
+  replacing: tx("Replacing back and front"),
+  checking: tx("Waiting for the new version to answer"),
+  done: tx("Done"),
+  rolling_back: tx("Rolling back"),
+  rolled_back: tx("Rolled back"),
+  failed: tx("Failed"),
 }
 
 /** The phases an update goes through when nothing goes wrong, in order. */
 export const PHASES: Phase[] = ["requested", "verifying", "backing_up", "pulling", "replacing", "checking", "done"]
 
-export const DOWNTIME = "The web interface and its API are down for about a minute while back and front are replaced. The routers are not touched."
+export const DOWNTIME = tx("The web interface and its API are down for about a minute while back and front are replaced. The routers are not touched.")
 
 const TERMINAL: Phase[] = ["refused", "done", "rolled_back", "failed"]
 export const isTerminal = (p?: Phase) => !!p && TERMINAL.includes(p)

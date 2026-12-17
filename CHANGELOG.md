@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.67.0 - The administration pages in three languages — 2026-12-17
+
+### Added
+- The Routers, Users, Change log, My account, Update and SD-WAN pages in Portuguese and Spanish too (#123): their titles, tables, buttons, dialogs, messages, the update's phases and the path states. The router pages that change the configuration follow in the next releases.
+
 ## 0.66.0 - English, Portuguese and Spanish — 2026-12-17
 
 ### Added

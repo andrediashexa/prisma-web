@@ -46,13 +46,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useMe } from "@/hooks/use-me"
 import { api, errorMessage, fetcher } from "@/lib/api"
 import { formatRelative } from "@/lib/format"
+import { tx } from "@/lib/i18n"
 import { PASSWORD_MIN_LEN, ROLE_LABEL, type Role, type RouterAccess, type UserView } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 const ROLES: Role[] = ["admin", "operator", "viewer"]
 const ROLE_HINT: Record<Role, string> = {
-  admin: "Everything, including managing users",
-  operator: "Changes the router and sees the log",
-  viewer: "View only",
+  admin: tx("Everything, including managing users"),
+  operator: tx("Changes the router and sees the log"),
+  viewer: tx("View only"),
 }
 
 type Dialogs =
@@ -63,6 +65,7 @@ type Dialogs =
   | null
 
 export default function UsersPage() {
+  const { t } = useT()
   const { data: me } = useMe()
   const { data, mutate } = useSWR<UserView[]>("/users", fetcher)
   const [dialog, setDialog] = useState<Dialogs>(null)
@@ -79,9 +82,9 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader title="Users" description="Local accounts with access to this UI">
+      <PageHeader title={t("Users")} description={t("Local accounts with access to this UI")}>
         <Button onClick={() => setDialog({ kind: "create" })}>
-          <PlusIcon /> New user
+          <PlusIcon /> {t("New user")}
         </Button>
       </PageHeader>
 
@@ -90,11 +93,11 @@ export default function UsersPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-4">User</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="hidden sm:table-cell">Last login</TableHead>
-                <TableHead className="hidden sm:table-cell text-right">Sessions</TableHead>
+                <TableHead className="pl-4">{t("User")}</TableHead>
+                <TableHead>{t("Role")}</TableHead>
+                <TableHead>{t("Status")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Last login")}</TableHead>
+                <TableHead className="hidden sm:table-cell text-right">{t("Sessions")}</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
@@ -112,57 +115,57 @@ export default function UsersPage() {
                   <TableRow key={u.id}>
                     <TableCell className="pl-4 font-medium">
                       {u.username}
-                      {self && <span className="text-muted-foreground ml-2 text-xs">(you)</span>}
+                      {self && <span className="text-muted-foreground ml-2 text-xs">{t("(you)")}</span>}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={u.role === "admin" ? "default" : "secondary"}>{ROLE_LABEL[u.role]}</Badge>
+                      <Badge variant={u.role === "admin" ? "default" : "secondary"}>{t(ROLE_LABEL[u.role])}</Badge>
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1.5">
-                        {u.disabled ? <Badge variant="destructive">disabled</Badge> : <Badge variant="outline">active</Badge>}
-                        {u.must_change_password && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300">temporary password</Badge>}
+                        {u.disabled ? <Badge variant="destructive">{t("disabled")}</Badge> : <Badge variant="outline">{t("active")}</Badge>}
+                        {u.must_change_password && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300">{t("temporary password")}</Badge>}
                       </div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-muted-foreground">
-                      {u.last_login_at ? formatRelative(u.last_login_at) : "never"}
+                      {u.last_login_at ? formatRelative(u.last_login_at) : t("never")}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-right tabular-nums">{u.active_sessions}</TableCell>
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" aria-label={`Actions for ${u.username}`}>
+                          <Button variant="ghost" size="icon" aria-label={t("Actions for {name}", { name: u.username })}>
                             <MoreHorizontalIcon />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-56">
-                          <DropdownMenuLabel>Role</DropdownMenuLabel>
+                          <DropdownMenuLabel>{t("Role")}</DropdownMenuLabel>
                           <DropdownMenuRadioGroup
                             value={u.role}
-                            onValueChange={(r) => r !== u.role && patch(u, { role: r }, `${u.username}'s role changed to ${ROLE_LABEL[r as Role]}`)}
+                            onValueChange={(r) => r !== u.role && patch(u, { role: r }, t("{name}'s role changed to {role}", { name: u.username, role: t(ROLE_LABEL[r as Role]) }))}
                           >
                             {ROLES.map((r) => (
                               <DropdownMenuRadioItem key={r} value={r} disabled={self}>
-                                {ROLE_LABEL[r]}
+                                {t(ROLE_LABEL[r])}
                               </DropdownMenuRadioItem>
                             ))}
                           </DropdownMenuRadioGroup>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onSelect={() => setDialog({ kind: "password", user: u })}>
-                            <KeyRoundIcon /> Reset password
+                            <KeyRoundIcon /> {t("Reset password")}
                           </DropdownMenuItem>
                           <DropdownMenuItem disabled={u.role === "admin"} onSelect={() => setDialog({ kind: "access", user: u })}>
-                            <ServerCogIcon /> Router access
+                            <ServerCogIcon /> {t("Router access")}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             disabled={self}
-                            onSelect={() => patch(u, { disabled: !u.disabled }, `${u.username} ${u.disabled ? "re-enabled" : "disabled"}`)}
+                            onSelect={() => patch(u, { disabled: !u.disabled }, u.disabled ? t("{name} re-enabled", { name: u.username }) : t("{name} disabled", { name: u.username }))}
                           >
                             {u.disabled ? <UserCheckIcon /> : <UserXIcon />}
-                            {u.disabled ? "Re-enable" : "Disable"}
+                            {u.disabled ? t("Re-enable") : t("Disable")}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem variant="destructive" disabled={self} onSelect={() => setDialog({ kind: "delete", user: u })}>
-                            <Trash2Icon /> Delete
+                            <Trash2Icon /> {t("Delete")}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -181,27 +184,27 @@ export default function UsersPage() {
       <AlertDialog open={dialog?.kind === "delete"} onOpenChange={(o) => !o && setDialog(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {dialog?.kind === "delete" && dialog.user.username}?</AlertDialogTitle>
+            <AlertDialogTitle>{t("Delete {name}?", { name: dialog?.kind === "delete" ? dialog.user.username : "" })}</AlertDialogTitle>
             <AlertDialogDescription>
-              The account and its sessions are removed. Its events in the change log are kept.
+              {t("The account and its sessions are removed. Its events in the change log are kept.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={async () => {
                 if (dialog?.kind !== "delete") return
                 try {
                   await api.delete(`/users/${dialog.user.id}`)
-                  toast.success(`${dialog.user.username} deleted`)
+                  toast.success(t("{name} deleted", { name: dialog.user.username }))
                   await mutate()
                 } catch (err) {
                   toast.error(errorMessage(err))
                 }
               }}
             >
-              Delete
+              {t("Delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -211,6 +214,7 @@ export default function UsersPage() {
 }
 
 function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+  const { t } = useT()
   const [role, setRole] = useState<Role>("viewer")
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -222,7 +226,7 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
     setError(null)
     try {
       await api.post("/users", { username: form.get("username"), password: form.get("password"), role })
-      toast.success("User created")
+      toast.success(t("User created"))
       onCreated()
       onClose()
     } catch (err) {
@@ -237,21 +241,21 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
       <DialogContent>
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>New user</DialogTitle>
-            <DialogDescription>The password is temporary: the user must change it at first login.</DialogDescription>
+            <DialogTitle>{t("New user")}</DialogTitle>
+            <DialogDescription>{t("The password is temporary: the user must change it at first login.")}</DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
             <Field>
-              <FieldLabel htmlFor="new-username">Username</FieldLabel>
+              <FieldLabel htmlFor="new-username">{t("Username")}</FieldLabel>
               <Input id="new-username" name="username" required minLength={3} maxLength={32} pattern="[A-Za-z0-9._\-]+" autoComplete="off" />
             </Field>
             <Field>
-              <FieldLabel htmlFor="new-password">Temporary password</FieldLabel>
+              <FieldLabel htmlFor="new-password">{t("Temporary password")}</FieldLabel>
               <Input id="new-password" name="password" type="password" required minLength={PASSWORD_MIN_LEN} autoComplete="new-password" />
               <FieldDescription>At least {PASSWORD_MIN_LEN} characters.</FieldDescription>
             </Field>
             <Field>
-              <FieldLabel>Role</FieldLabel>
+              <FieldLabel>{t("Role")}</FieldLabel>
               <Select value={role} onValueChange={(v) => setRole(v as Role)}>
                 <SelectTrigger>
                   <SelectValue />
@@ -259,7 +263,7 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
                 <SelectContent>
                   {ROLES.map((r) => (
                     <SelectItem key={r} value={r}>
-                      {ROLE_LABEL[r]} — <span className="text-muted-foreground">{ROLE_HINT[r]}</span>
+                      {t(ROLE_LABEL[r])} — <span className="text-muted-foreground">{t(ROLE_HINT[r])}</span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -269,11 +273,11 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
           </FieldGroup>
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">Cancel</Button>
+              <Button type="button" variant="outline">{t("Cancel")}</Button>
             </DialogClose>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2Icon className="animate-spin" />}
-              Create
+              {t("Create")}
             </Button>
           </DialogFooter>
         </form>
@@ -283,6 +287,7 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
 }
 
 function ResetPasswordDialog({ user, onClose, onDone }: { user: UserView | null; onClose: () => void; onDone: () => void }) {
+  const { t } = useT()
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -294,7 +299,7 @@ function ResetPasswordDialog({ user, onClose, onDone }: { user: UserView | null;
     setError(null)
     try {
       await api.patch(`/users/${user.id}`, { password: form.get("password") })
-      toast.success(`Password for ${user.username} reset`)
+      toast.success(t("Password for {name} reset", { name: user.username }))
       onDone()
       onClose()
     } catch (err) {
@@ -309,23 +314,23 @@ function ResetPasswordDialog({ user, onClose, onDone }: { user: UserView | null;
       <DialogContent>
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>Reset password for {user?.username}</DialogTitle>
-            <DialogDescription>Their open sessions will be signed out and a password change will be required at next login.</DialogDescription>
+            <DialogTitle>{t("Reset password for {name}", { name: user?.username ?? "" })}</DialogTitle>
+            <DialogDescription>{t("Their open sessions will be signed out and a password change will be required at next login.")}</DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
             <Field>
-              <FieldLabel htmlFor="reset-password">New temporary password</FieldLabel>
+              <FieldLabel htmlFor="reset-password">{t("New temporary password")}</FieldLabel>
               <Input id="reset-password" name="password" type="password" required minLength={PASSWORD_MIN_LEN} autoComplete="new-password" />
             </Field>
             {error && <FieldError>{error}</FieldError>}
           </FieldGroup>
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">Cancel</Button>
+              <Button type="button" variant="outline">{t("Cancel")}</Button>
             </DialogClose>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2Icon className="animate-spin" />}
-              Reset
+              {t("Reset")}
             </Button>
           </DialogFooter>
         </form>
@@ -336,7 +341,7 @@ function ResetPasswordDialog({ user, onClose, onDone }: { user: UserView | null;
 
 const DEFAULT_ACCESS = "default"
 const ACCESS_CHOICES: { value: string; label: string }[] = [
-  { value: "none", label: "No access" },
+  { value: "none", label: tx("No access") },
   { value: "viewer", label: ROLE_LABEL.viewer },
   { value: "operator", label: ROLE_LABEL.operator },
   { value: "admin", label: ROLE_LABEL.admin },
@@ -347,6 +352,7 @@ const ACCESS_CHOICES: { value: string; label: string }[] = [
  * overridden here, up or down; "No access" hides the router from them.
  */
 function RouterAccessDialog({ user, onClose }: { user: UserView | null; onClose: () => void }) {
+  const { t } = useT()
   const key = user ? `/users/${user.id}/access` : null
   const { data, mutate } = useSWR<RouterAccess[]>(key, fetcher)
   const [saving, setSaving] = useState<string | null>(null)
@@ -357,8 +363,8 @@ function RouterAccessDialog({ user, onClose }: { user: UserView | null; onClose:
     setSaving(a.router_id)
     try {
       await api.put(`/users/${user.id}/access/${a.router_id}`, { role })
-      const label = role === null ? `the global role (${ROLE_LABEL[user.role]})` : (ACCESS_CHOICES.find((c) => c.value === role)?.label ?? role)
-      toast.success(`${user.username} on ${a.router_name}: ${label}`)
+      const label = role === null ? t("the global role ({role})", { role: t(ROLE_LABEL[user.role]) }) : t(ACCESS_CHOICES.find((c) => c.value === role)?.label ?? role)
+      toast.success(t("{name} on {router}: {access}", { name: user.username, router: a.router_name, access: label }))
       await mutate()
     } catch (err) {
       toast.error(errorMessage(err))
@@ -371,16 +377,16 @@ function RouterAccessDialog({ user, onClose }: { user: UserView | null; onClose:
     <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Router access: {user?.username}</DialogTitle>
+          <DialogTitle>{t("Router access: {name}", { name: user?.username ?? "" })}</DialogTitle>
           <DialogDescription>
-            {user && `${ROLE_LABEL[user.role]} on every router unless changed here.`} A router with no access disappears for this user,
-            change log included. Router registration stays with administrators.
+            {user && t("{role} on every router unless changed here.", { role: t(ROLE_LABEL[user.role]) })}{" "}
+            {t("A router with no access disappears for this user, change log included. Router registration stays with administrators.")}
           </DialogDescription>
         </DialogHeader>
         {!data ? (
           <Skeleton className="h-24 w-full" />
         ) : data.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No routers registered.</p>
+          <p className="text-muted-foreground text-sm">{t("No routers registered.")}</p>
         ) : (
           <div className="divide-y rounded-lg border">
             {data.map((a) => (
@@ -389,14 +395,14 @@ function RouterAccessDialog({ user, onClose }: { user: UserView | null; onClose:
                 <div className="flex items-center gap-2">
                   {saving === a.router_id && <Loader2Icon className="size-4 animate-spin" />}
                   <Select value={a.role ?? DEFAULT_ACCESS} onValueChange={(v) => set(a, v)} disabled={saving !== null}>
-                    <SelectTrigger className="w-44" aria-label={`Access to ${a.router_name}`}>
+                    <SelectTrigger className="w-44" aria-label={t("Access to {router}", { router: a.router_name })}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={DEFAULT_ACCESS}>Global role{user ? ` (${ROLE_LABEL[user.role]})` : ""}</SelectItem>
+                      <SelectItem value={DEFAULT_ACCESS}>{t("Global role")}{user ? ` (${t(ROLE_LABEL[user.role])})` : ""}</SelectItem>
                       {ACCESS_CHOICES.map((c) => (
                         <SelectItem key={c.value} value={c.value}>
-                          {c.label}
+                          {t(c.label)}
                         </SelectItem>
                       ))}
                     </SelectContent>

@@ -30,6 +30,7 @@ import {
   type UpdateStatus,
 } from "@/lib/self-update"
 import { hasRole } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /**
  * prisma-web's own update (#103): the version installed, the newer releases with their notes, and
@@ -37,6 +38,7 @@ import { hasRole } from "@/lib/types"
  * update with the version typed and the password.
  */
 export default function UpdatePage() {
+  const { t } = useT()
   const { data: me } = useMe()
   const admin = hasRole(me, "admin")
   const releases = useSWR<Releases>("/system/releases", fetcher)
@@ -50,19 +52,19 @@ export default function UpdatePage() {
 
   return (
     <>
-      <PageHeader title="Update" description="prisma-web's own version. The Prisma routers are upgraded from each router's System page." />
+      <PageHeader title={t("Update")} description={t("prisma-web's own version. The Prisma routers are upgraded from each router's System page.")} />
       <Card className="max-w-3xl" data-installed>
         <CardHeader>
           <CardTitle>
-            Installed: <span className="font-mono" data-installed-version>{releases.data?.installed ?? "…"}</span>
+            {t("Installed:")} <span className="font-mono" data-installed-version>{releases.data?.installed ?? "…"}</span>
           </CardTitle>
           <CardDescription>
             {current.data && !current.data.updater ? (
               <span className="text-amber-600 dark:text-amber-400" data-updater-absent>
-                The updater is not running: an update is done by hand (docs/deploy.md).
+                {t("The updater is not running: an update is done by hand (docs/deploy.md).")}
               </span>
             ) : (
-              "An update is checked, backed up and rolled back by the updater if the new version does not answer."
+              t("An update is checked, backed up and rolled back by the updater if the new version does not answer.")
             )}
           </CardDescription>
         </CardHeader>
@@ -74,8 +76,8 @@ export default function UpdatePage() {
       )}
       <Card className="max-w-3xl" data-releases>
         <CardHeader>
-          <CardTitle>Newer releases</CardTitle>
-          <CardDescription>Minor versions are releases; patch versions are published as pre-releases. An update only goes forward.</CardDescription>
+          <CardTitle>{t("Newer releases")}</CardTitle>
+          <CardDescription>{t("Minor versions are releases; patch versions are published as pre-releases. An update only goes forward.")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!releases.data ? (
@@ -83,22 +85,22 @@ export default function UpdatePage() {
           ) : !releases.data.reachable ? (
             <p className="flex gap-2 text-sm text-amber-600 dark:text-amber-400" data-releases-unreachable>
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-              GitHub cannot be reached, so whether a newer release exists is not known: {releases.data.error}
+              {t("GitHub cannot be reached, so whether a newer release exists is not known: {error}", { error: releases.data.error })}
             </p>
           ) : releases.data.releases.length === 0 ? (
             <p className="text-muted-foreground text-sm" data-up-to-date>
-              {releases.data.installed} is the newest release.
+              {t("{version} is the newest release.", { version: releases.data.installed })}
             </p>
           ) : (
             releases.data.releases.map((r) => (
               <section key={r.tag} className="space-y-2 rounded-md border p-3" data-release={r.tag}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{r.name || r.tag}</span>
-                  {r.prerelease ? <Badge variant="secondary">pre-release (patch)</Badge> : <Badge>release ({releaseKind(r.tag)})</Badge>}
+                  {r.prerelease ? <Badge variant="secondary">{t("pre-release (patch)")}</Badge> : <Badge>{t("release ({kind})", { kind: releaseKind(r.tag) })}</Badge>}
                   <span className="text-muted-foreground text-xs">{r.published_at.slice(0, 10)}</span>
                   {admin && (
                     <Button size="sm" className="ml-auto" disabled={!!following || current.data?.busy || !current.data?.updater} onClick={() => setChosen(r)}>
-                      Update to {r.tag}
+                      {t("Update to {version}", { version: r.tag })}
                     </Button>
                   )}
                 </div>
@@ -106,7 +108,7 @@ export default function UpdatePage() {
               </section>
             ))
           )}
-          {!admin && releases.data?.releases.length ? <p className="text-muted-foreground text-xs">Only a global administrator can start an update.</p> : null}
+          {!admin && releases.data?.releases.length ? <p className="text-muted-foreground text-xs">{t("Only a global administrator can start an update.")}</p> : null}
         </CardContent>
       </Card>
       <StartDialog
@@ -122,6 +124,7 @@ export default function UpdatePage() {
 }
 
 function StartDialog({ release, onClose, onStarted }: { release: ReleaseInfo | null; onClose: () => void; onStarted: (id: string) => void }) {
+  const { t } = useT()
   const [typed, setTyped] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -153,31 +156,30 @@ function StartDialog({ release, onClose, onStarted }: { release: ReleaseInfo | n
     <Dialog open={!!release} onOpenChange={(o) => !o && onClose()}>
       <DialogContent data-update-dialog>
         <DialogHeader>
-          <DialogTitle>Update prisma-web to {version}</DialogTitle>
-          <DialogDescription>{DOWNTIME}</DialogDescription>
+          <DialogTitle>{t("Update prisma-web to {version}", { version })}</DialogTitle>
+          <DialogDescription>{t(DOWNTIME)}</DialogDescription>
         </DialogHeader>
         <p className="text-muted-foreground text-sm">
-          The release and its signatures are checked and the database is backed up first; if {version} does not answer within 3 minutes, the backup and the
-          current version are put back.
+          {t("The release and its signatures are checked and the database is backed up first; if {version} does not answer within 3 minutes, the backup and the current version are put back.", { version })}
         </p>
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="update-version">Type {version} to confirm</FieldLabel>
+            <FieldLabel htmlFor="update-version">{t("Type {version} to confirm", { version })}</FieldLabel>
             <Input id="update-version" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={version} />
           </Field>
           <Field>
-            <FieldLabel htmlFor="update-password">Your password</FieldLabel>
+            <FieldLabel htmlFor="update-password">{t("Your password")}</FieldLabel>
             <Input id="update-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           {error && <FieldError data-update-error>{error}</FieldError>}
         </FieldGroup>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button disabled={!!why || pending} onClick={start}>
             {pending && <Loader2Icon className="animate-spin" />}
-            Update
+            {t("Update")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -193,13 +195,14 @@ function StepIcon({ s, current }: { s: Step; current: boolean }) {
 }
 
 function Steps({ steps }: { steps: Step[] }) {
+  const { t } = useT()
   return (
     <ol className="space-y-2" data-update-steps>
       {steps.map((s, i) => (
         <li key={i} className="flex gap-2 text-sm" data-update-phase={s.phase}>
           <StepIcon s={s} current={i === steps.length - 1 && !isTerminal(s.phase)} />
           <div>
-            <span className="font-medium">{PHASE_LABEL[s.phase] ?? s.phase}</span>
+            <span className="font-medium">{PHASE_LABEL[s.phase] ? t(PHASE_LABEL[s.phase]) : s.phase}</span>
             <span className="text-muted-foreground ml-2 text-xs">{s.at.slice(11, 19)}</span>
             {s.message && <p className="text-muted-foreground text-xs">{s.message}</p>}
           </div>
@@ -211,13 +214,14 @@ function Steps({ steps }: { steps: Step[] }) {
 
 /** An update that ended badly, with its reason. */
 function Outcome({ s }: { s: UpdateStatus }) {
+  const { t } = useT()
   return (
     <Card className="border-destructive/50 max-w-3xl" data-update-outcome={lastPhase(s)}>
       <CardHeader>
         <CardTitle>
-          The update to {s.version} was {PHASE_LABEL[lastPhase(s)!].toLowerCase()}
+          {t("The update to {version} was {outcome}", { version: s.version, outcome: t(PHASE_LABEL[lastPhase(s)!]).toLowerCase() })}
         </CardTitle>
-        <CardDescription>Asked for by {s.user}.</CardDescription>
+        <CardDescription>{t("Asked for by {user}.", { user: s.user })}</CardDescription>
       </CardHeader>
       <CardContent>
         <Steps steps={s.steps} />
@@ -232,6 +236,7 @@ function Outcome({ s }: { s: UpdateStatus }) {
  * version to answer and reloads into it.
  */
 function Progress({ id, installed, onFinished }: { id: string; installed?: string; onFinished: () => void }) {
+  const { t } = useT()
   const [steps, setSteps] = useState<Step[]>([])
   const [lost, setLost] = useState(false)
   const count = useRef(0)
@@ -288,17 +293,17 @@ function Progress({ id, installed, onFinished }: { id: string; installed?: strin
   return (
     <Card className="max-w-3xl" data-update-progress={phase ?? "requested"}>
       <CardHeader>
-        <CardTitle>Updating</CardTitle>
-        <CardDescription>{DOWNTIME}</CardDescription>
+        <CardTitle>{t("Updating")}</CardTitle>
+        <CardDescription>{t(DOWNTIME)}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {steps.length === 0 ? <Loader2Icon className="animate-spin" /> : <Steps steps={steps} />}
         {lost && !isTerminal(phase) && (
           <p className="text-muted-foreground text-xs" data-update-reconnecting>
-            The connection was lost while the back end restarts: reconnecting…
+            {t("The connection was lost while the back end restarts: reconnecting…")}
           </p>
         )}
-        {phase === "done" && <p className="text-sm">Loading the new version…</p>}
+        {phase === "done" && <p className="text-sm">{t("Loading the new version…")}</p>}
       </CardContent>
     </Card>
   )

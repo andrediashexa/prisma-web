@@ -499,7 +499,10 @@ sequenceDiagram
   constants (a menu's labels) is marked with `tx()` and translated where shown.
   `lib/i18n-keys.ts` finds every marked text in the sources, and a unit test fails on any without
   its Portuguese and Spanish or with other placeholders. The router's own words, the
-  configuration, and what the change log records stay as they were said.
+  configuration, and what the change log records stay as they were said. Translated so far (#122, #123): the
+  shell, the sign-in, the home page, a router's dashboard, tabs and banners, the BGP session sheet,
+  the activity dialog, the schedule card, and the Routers, Users, Change log, My account, Update
+  and SD-WAN pages.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

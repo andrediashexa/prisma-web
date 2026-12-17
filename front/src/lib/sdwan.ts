@@ -4,6 +4,7 @@
  * reads. Pure, so the unit tests load it: relative imports only.
  */
 
+import { tx } from "./i18n.ts"
 import type { SteeringRule } from "./steering.ts"
 import type { TunnelState } from "./tunnel-config.ts"
 
@@ -57,7 +58,7 @@ export interface Topology {
 /** The page reads the map once per prober window. */
 export const REFRESH_MS = 5000
 
-export const STATUS_LABEL: Record<PathStatus, string> = { good: "good", demoted: "demoted", down: "down", unmeasured: "not measured" }
+export const STATUS_LABEL: Record<PathStatus, string> = { good: tx("good"), demoted: tx("demoted"), down: tx("down"), unmeasured: tx("not measured") }
 /** Stroke colours, readable on light and dark backgrounds. */
 export const STATUS_COLOR: Record<PathStatus, string> = { good: "#10b981", demoted: "#ef4444", down: "#9ca3af", unmeasured: "#60a5fa" }
 
