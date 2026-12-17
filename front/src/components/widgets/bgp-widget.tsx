@@ -1,7 +1,9 @@
 "use client"
 
+import { useState } from "react"
 import useSWR from "swr"
 
+import { BgpNeighborSheet } from "@/components/routing/bgp-neighbor-sheet"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -20,6 +22,7 @@ export function BgpStateBadge({ state }: { state: string }) {
 /** BGP neighbors of a router, highlighting sessions that are not up. */
 export function BgpWidget({ routerId, title = "BGP neighbors" }: { routerId: string; title?: string }) {
   const { data } = useSWR<{ neighbors: BgpNeighbor[] }>(routerApi(routerId, "/bgp"), fetcher, { refreshInterval: 15_000 })
+  const [open, setOpen] = useState<string | null>(null)
   const up = data?.neighbors.filter((n) => n.state === "Established").length ?? 0
 
   return (
@@ -33,7 +36,13 @@ export function BgpWidget({ routerId, title = "BGP neighbors" }: { routerId: str
         {data?.neighbors.length === 0 && <p className="text-muted-foreground text-sm">No BGP neighbors configured.</p>}
         <ul className="divide-y">
           {data?.neighbors.map((n) => (
-            <li key={`${n.vrf}-${n.peer}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+            <li key={`${n.vrf}-${n.peer}`} className="first:pt-0 last:pb-0" data-bgp-widget-peer={n.peer}>
+              <button
+                type="button"
+                className="hover:bg-muted/50 -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-2.5 text-left"
+                onClick={() => setOpen(n.peer)}
+                aria-label={`Session details of ${n.peer}`}
+              >
               <div className="min-w-0 flex-1">
                 <div className="truncate font-mono text-sm">{n.peer}</div>
                 <div className="text-muted-foreground text-xs">
@@ -43,10 +52,12 @@ export function BgpWidget({ routerId, title = "BGP neighbors" }: { routerId: str
                 </div>
               </div>
               <BgpStateBadge state={n.state} />
+              </button>
             </li>
           ))}
         </ul>
       </CardContent>
+      <BgpNeighborSheet routerId={routerId} peer={open} onClose={() => setOpen(null)} />
     </Card>
   )
 }

@@ -202,6 +202,52 @@ fn hms(secs: u64) -> String {
 }
 
 /// The line-only mock stands for a box before 0.150.3 (and 0.150.6) too (#63, #64).
+/// `show bgp neighbor <peer>` in FRR 10's layout (#118), from the session the mock simulates.
+fn bgp_neighbor_text(n: &BgpNeighbor) -> String {
+    let up = n.state == "Established";
+    let v6 = n.peer.contains(':');
+    let family = if v6 { "IPv6 Unicast" } else { "IPv4 Unicast" };
+    let (local, port) = if v6 { ("2001:db8:0:1::1", 179) } else { ("203.0.113.10", 179) };
+    let link = if n.remote_as == 65000 { "internal" } else { "external" };
+    let state = if up { format!("{}, up for {}", n.state, hms(n.uptime_seconds)) } else { format!("{}, down for 00:05:00", n.state) };
+    // At least the KEEPALIVE that answers the OPEN, then one a minute.
+    let (opens, updates, keep) = if up { (1, 4_512, n.uptime_seconds / 60 + 1) } else { (0, 0, 0) };
+    let mut t = format!("BGP neighbor is {}, remote AS {}, local AS 65000, {link} link\n", n.peer, n.remote_as);
+    if !n.description.is_empty() {
+        t += &format!(" Description: {}\n", n.description);
+    }
+    t += &format!("  BGP version 4, remote router ID {}, local router ID 203.0.113.10\n", if up { "198.51.100.1" } else { "0.0.0.0" });
+    t += &format!("  BGP state = {state}\n  Last read 00:00:12, Last write 00:00:48\n");
+    t += "  Hold time is 180 seconds, keepalive interval is 60 seconds\n  Configured hold time is 180 seconds, keepalive interval is 60 seconds\n";
+    if up {
+        t += &format!(
+            "  Neighbor capabilities:\n    4 Byte AS: advertised and received\n    AddPath:\n      {family}: RX advertised\n    Route refresh: advertised and received\n    Address Family {family}: advertised and received\n    Graceful Restart Capability: advertised and received\n"
+        );
+        t += "  Graceful restart information:\n    Local GR Mode: Helper*\n    Remote GR Mode: Helper\n";
+    }
+    t += &format!(
+        "  Message statistics:\n    Inq depth is 0\n    Outq depth is 0\n                         Sent       Rcvd\n    Opens:      {opens:>13} {opens:>10}\n    Notifications:  {:>9} {:>10}\n    Updates:    {:>13} {:>10}\n    Keepalives: {keep:>13} {keep:>10}\n    Total:      {:>13} {:>10}\n\n",
+        0,
+        if up { 0 } else { 1 },
+        12,
+        updates,
+        opens + 12 + keep,
+        opens + updates + keep
+    );
+    t += "  Prefix statistics:\n    Inbound filtered: 0\n    Withdrawn: 37\n\n";
+    t += &format!(" For address family: {family}\n  Update group 1, subgroup 1\n  Packet Queue length 0\n  Route map for incoming advertisements is *TRANSIT-IN\n");
+    t += &format!("  {} accepted, 12 sent prefixes, 0 received duplicates\n\n", n.prefixes_received);
+    t += &format!("  Connections established {}; dropped {}\n", if up { 2 } else { 1 }, 1);
+    t += "  Last reset 01:12:40,  Notification received (Cease/Administrative Reset)\n";
+    if up {
+        t += &format!("Local host: {local}, Local port: {port}\nForeign host: {}, Foreign port: 52114\nNexthop: {local}\n", n.peer);
+        t += "BGP connection: shared network\nBGP Connect Retry Timer in Seconds: 120\nEstimated round trip time: 4 ms\n";
+    } else {
+        t += "BGP Connect Retry Timer in Seconds: 120\nNext connect timer due in 17 seconds\n";
+    }
+    t
+}
+
 fn before_0_150_3() -> Result<(), Status> {
     if crate::typed::disabled() {
         return Err(Status::unimplemented("MOCK_NO_TYPED: a box before 0.150.3"));
@@ -271,6 +317,13 @@ impl OperationalSvc {
             ["show", "ip", "route"] => Ok(self.routes(st, false)),
             ["show", "ipv6", "route"] => Ok(self.routes(st, true)),
             ["show", "bgp", "summary"] => Ok(self.bgp_summary(st)),
+            // FRR's per-neighbor detail, which the Prisma gives as text (#118).
+            ["show", "bgp", "neighbor" | "neighbors", peer] => self
+                .bgp(st)
+                .into_iter()
+                .find(|n| n.peer == *peer)
+                .map(|n| bgp_neighbor_text(&n))
+                .ok_or_else(|| refuse("% No such neighbor or address family".into())),
             ["show", "version"] => Ok(format!(
                 "Prisma {} ({})\nplugin 0.149.0-mock+g1a2b3c (current)\nvpp 25.06\nfrr 10.3\nuptime {}\n",
                 release(),

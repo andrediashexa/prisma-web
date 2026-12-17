@@ -1,9 +1,11 @@
 "use client"
 
+import { useState } from "react"
 import useSWR from "swr"
 
 import { ClearAction } from "@/components/clear-action"
 import { BgpPanel } from "@/components/routing/bgp-config"
+import { BgpNeighborSheet } from "@/components/routing/bgp-neighbor-sheet"
 import { useRouting } from "@/components/routing/routing-context"
 import { fetcher } from "@/lib/api"
 import { LISTEN_FROM, releaseAtLeast } from "@/lib/release"
@@ -11,6 +13,7 @@ import { routerApi, type BgpNeighbor } from "@/lib/types"
 
 export default function BgpPage() {
   const { routerId: id, routing, editable, stage, release, clears } = useRouting()
+  const [open, setOpen] = useState<string | null>(null)
   const { data: bgp, mutate: mutateBgp } = useSWR<{ neighbors: BgpNeighbor[] }>(routerApi(id, "/bgp"), fetcher, { refreshInterval: 15_000 })
   return (
     <>
@@ -21,6 +24,7 @@ export default function BgpPage() {
         stage={stage}
         release={release}
         listen={releaseAtLeast(release, LISTEN_FROM)}
+        onOpen={setOpen}
         clearOf={
           clears
             ? (peer) => (
@@ -36,6 +40,7 @@ export default function BgpPage() {
             : undefined
         }
       />
+      <BgpNeighborSheet routerId={id} peer={open} onClose={() => setOpen(null)} />
     </>
   )
 }

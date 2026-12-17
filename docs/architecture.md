@@ -463,6 +463,17 @@ sequenceDiagram
   acknowledgement, the System page "Reboot at…", and `components/schedule-card.tsx` lists what
   waits (on the overview only while something does) with `lib/schedule.ts`'s wording. The mock
   keeps the two slots and parses the moments as the box does; it does not carry them out.
+- **Everything about a BGP session (#118):** `GET /api/routers/{id}/bgp/neighbor?peer=X`
+  (`routes/bgp_detail.rs`) joins the session's `ListBgpNeighbors` summary, FRR's
+  `show bgp neighbor <peer>` read through `Show` (the Prisma types only the summary; its coverage
+  map says the rest is text) and parsed into fields (state and for how long, both ASes and router
+  IDs, timers, both ends, next hops, round trip, capabilities, messages, per family what was
+  accepted and sent, prefix statistics, graceful restart, connections and the last reset), and the
+  neighbor's lines of the running configuration with the block each is in. The text and the
+  configuration are masked. It is a fixed read for anyone who can see the router: not the console,
+  not recorded. A peer is an address or an interface name, checked before the box; one with no
+  session is 404. Clicking a session on the BGP page or in the BGP widget opens
+  `components/routing/bgp-neighbor-sheet.tsx`.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their
