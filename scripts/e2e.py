@@ -587,10 +587,13 @@ def clear_checks(admin, R, router_id):
     the box's words, and every clear is in the change log."""
     status = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
     check(status.get("system_service") == "serving", "the fleet status says the box has SystemService (and Clear)", status)
-    check(isinstance(status.get("latency_ms"), int) and isinstance(status.get("status_read_ms"), int) and status["latency_ms"] <= status["status_read_ms"]
-          and status.get("slowest_call") in ("GetVersion", "GetSystem", "GetSessionsSummary"),
-          "the latency is the round trip, apart from the status read and the call that answered last (#112)",
-          {k: status.get(k) for k in ("latency_ms", "status_read_ms", "slowest_call")})
+    lat = status.get("latency_ms")
+    check(isinstance(lat, (int, float)) and 0 < lat < 50 and round(lat, 3) == lat,
+          f"the latency is the ICMP ping to the router's address, to the microsecond ({lat} ms) (#120)", status)
+    check(isinstance(status.get("api_round_trip_ms"), int) and isinstance(status.get("status_read_ms"), int)
+          and status["api_round_trip_ms"] <= status["status_read_ms"] and status.get("slowest_call") in ("GetVersion", "GetSystem", "GetSessionsSummary"),
+          "the API's round trip stays apart, with the status read and the call that answered last (#112)",
+          {k: status.get(k) for k in ("api_round_trip_ms", "status_read_ms", "slowest_call")})
     peer = admin.get(f"{R}/bgp")[1]["neighbors"][0]["peer"]
     st, b = admin.post(f"{R}/clear", {"target": "bgp", "name": peer, "bgp": "soft_in"})
     check(st == 200 and b["command"] == f"clear ip bgp {peer} soft in", "a soft-in BGP clear reaches the box, which says the command", b)
@@ -2217,6 +2220,9 @@ def lab(admin, args):
             "real Prisma online in the fleet status",
         )[0]
         check(st_lab.get("health") == "serving", f"health check of the real Prisma: {st_lab.get('health')}", st_lab)
+        # #120: the ping, where the path lets ICMP through; the API's round trip beside it.
+        check(st_lab.get("api_round_trip_ms") is not None,
+              f"the real Prisma's ping: {st_lab.get('latency_ms') if st_lab.get('latency_ms') is not None else 'no answer to ICMP'} ms; its API answers in {st_lab.get('api_round_trip_ms')} ms", st_lab)
         st, lg = admin.get(R + "/logging")
         if st == 501:
             check(True, "GetLogging not on this box (before 0.149.15)")

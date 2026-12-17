@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.64.1 - A router's latency is its ping — 2026-12-17
+
+### Fixed
+- The latency on the Routers page and the fleet widget is the router's ping (#120): prisma-web sends an ICMP echo to the router's address every 5 seconds, as `ping` would, and shows its round trip. It was the API's round trip, which adds TLS, HTTP/2 and the router's own answer to the network, and showed several times the ping. A router that does not answer ICMP shows "no ping"; the API's round trip and the status read are in the badge's title. An offline router whose address still answers shows its ping, which says the router is there and only its API is not.
+
 ## 0.64.0 - Everything about a BGP session — 2026-12-17
 
 ### Added

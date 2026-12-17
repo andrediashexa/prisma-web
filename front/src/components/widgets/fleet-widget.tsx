@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton"
 import { useFleetStatus } from "@/hooks/use-routers"
 import { formatNumber, formatUptime } from "@/lib/format"
-import { latencyTitle } from "@/lib/latency"
+import { latencyLabel, latencyTitle } from "@/lib/latency"
 import { restartNote } from "@/lib/start-cause"
 import { cn } from "@/lib/utils"
 
@@ -65,7 +65,7 @@ export function FleetWidget() {
                     )}
                     title={r.health === "not-serving" ? "The API answers but reports NOT_SERVING: the dataplane's statistics do not answer." : r.online && !r.busy ? latencyTitle(r) : undefined}
                   >
-                    {r.busy ? "busy (console)" : r.health === "not-serving" ? "not serving" : r.online ? `${r.latency_ms} ms` : "offline"}
+                    {r.busy ? "busy (console)" : r.health === "not-serving" ? "not serving" : r.online ? latencyLabel(r) : "offline"}
                   </Badge>
                 </div>
                 {s ? (

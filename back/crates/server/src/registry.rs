@@ -28,6 +28,9 @@ use crate::grpc;
 use crate::telemetry::Telemetry;
 use crate::tls;
 
+/// The sequence of the monitor's pings (#120), one per router per poll.
+static PING_SEQ: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(1);
+
 /// Fleet monitor interval and maximum response time of each Prisma.
 const MONITOR_INTERVAL: Duration = Duration::from_secs(5);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(4);
@@ -87,9 +90,13 @@ pub struct RouterStatus {
     pub system: Option<SystemInfo>,
     pub sessions: Option<SessionsSummary>,
     pub error: Option<String>,
-    /// The round trip: the health check of `OperationalService`, which the box answers without
-    /// work, or the fastest status call on a box with no health service (#112).
-    pub latency_ms: Option<u64>,
+    /// The ping (#120): an ICMP echo from prisma-web to the host of the API address, in
+    /// milliseconds to the microsecond; None when it did not answer within a second. Taken while the
+    /// API is down too.
+    pub latency_ms: Option<f64>,
+    /// The API's round trip: the health check of `OperationalService`, which the box answers
+    /// without work, or the fastest status call on a box with no health service (#112).
+    pub api_round_trip_ms: Option<u64>,
     /// The whole status read, ended by its slowest call (#112).
     pub status_read_ms: Option<u64>,
     /// The call that took longest: "GetSystem", "GetVersion" or "GetSessionsSummary".
@@ -399,6 +406,7 @@ impl Registry {
                         sessions: None,
                         error: Some(why.clone()),
                         latency_ms: None,
+                        api_round_trip_ms: None,
                         status_read_ms: None,
                         slowest_call: None,
                         checked_at: chrono::Utc::now(),
@@ -412,7 +420,9 @@ impl Registry {
                     };
                 }
                 let started = Instant::now();
-                let ((health, health_ms), log_export, system_service, configuration, res) = tokio::join!(
+                let seq = PING_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let (ping, (health, health_ms), log_export, system_service, configuration, res) = tokio::join!(
+                    crate::ping::ping_ms(&h.api_url, seq),
                     async {
                         let t = Instant::now();
                         let answer = health(&h, "prisma.v1.OperationalService").await;
@@ -439,7 +449,8 @@ impl Registry {
                     system: None,
                     sessions: None,
                     error: None,
-                    latency_ms: None,
+                    latency_ms: ping,
+                    api_round_trip_ms: None,
                     status_read_ms: None,
                     slowest_call: None,
                     checked_at: chrono::Utc::now(),
@@ -455,7 +466,7 @@ impl Registry {
                     Ok(Ok(((v, v_ms), (s, s_ms), (ss, ss_ms)))) => {
                         st.online = true;
                         let (latency, slowest) = round_trip(health_ms, &[("GetVersion", v_ms), ("GetSystem", s_ms), ("GetSessionsSummary", ss_ms)]);
-                        (st.latency_ms, st.status_read_ms, st.slowest_call) = (Some(latency), Some(read_ms), Some(slowest));
+                        (st.api_round_trip_ms, st.status_read_ms, st.slowest_call) = (Some(latency), Some(read_ms), Some(slowest));
                         let (mut v, mut s) = (v.into_inner(), s.into_inner());
                         if v.hostname.is_empty() || s.hostname.is_empty() {
                             if let Some(name) = hostname_fallback(&h, &hostnames).await {

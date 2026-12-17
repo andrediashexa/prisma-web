@@ -423,11 +423,16 @@ sequenceDiagram
   configuration, from every text it hands over (`mask_text`) and from GetConfig. The mock leases
   addresses from documentation prefixes, follows them in its tunnels, accepts two sessions per
   range, and lists the session interfaces between 0.156.10 and 0.156.14 (`prisma-mock/src/wan.rs`).
-- **A router's latency (#112):** the status poll (`registry.rs`) times each call apart. `latency_ms`
-  is the round trip of the grpc.health.v1 check of `OperationalService`, which the box answers
-  without work (the fastest status call on a box with no health service); `status_read_ms` is the
-  whole read and `slowest_call` the call that answered last. The badge shows the round trip and
-  its title the rest, so a box's slow `GetSystem` is not read as a slow link.
+- **A router's latency is its ping (#120):** the status poll (`registry.rs`) sends an ICMP echo
+  (`ping.rs`) to the host of each router's API address on every poll, with a one-second timeout,
+  while the API is down too. It uses an unprivileged ICMP datagram socket (`SOCK_DGRAM` with
+  `IPPROTO_ICMP` or `ICMPV6`), which Docker allows by default through `net.ipv4.ping_group_range`:
+  the back end keeps running as nonroot with no capability added. `latency_ms` is that round trip to
+  the microsecond (shown as `ping` prints it, three significant figures), or null when nothing
+  answered (the badge says "no ping"). The health check's round trip, which adds TLS, HTTP/2 and the
+  box's own answer, is `api_round_trip_ms` (#112); with `status_read_ms` and `slowest_call` it goes
+  in the badge's title, so a slow API or a slow GetSystem is not read as a slow link. An offline
+  router whose address still answers shows its ping beside "offline".
 - **The CGNAT blocks left to hand out (#114):** the blocks screen (`routes/cgnat_screens.rs`,
   `blocks_json`) adds `free` to each worker of `ListBlocks` (its blocks less those in use and
   those lent to another worker, never below 0) and to each pool, and `tightest`: the worker of a
