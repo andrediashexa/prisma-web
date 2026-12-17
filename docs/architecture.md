@@ -435,6 +435,15 @@ sequenceDiagram
   its own worker's slice; `low` under 10% of its slice. It is the figure Prisma 0.158.5 gives the
   MIB (#661), computed from the reading the screen already makes; the status poll gains no call.
   The table marks that worker and the screen says it (`lib/cgnat-blocks.ts`).
+- **Why an interface dropped (#115):** `GET /api/routers/{id}/interfaces/drops` (`routes/ops.rs`)
+  answers GetInterfaceDrops (Prisma 0.158.10): each interface that dropped, its own drops (a
+  parent's counter less its sub-interfaces'), the reasons the box sums across workers, each rated
+  `expected` or `look`, the remainder no counter explains, and the reasons no one interface owns.
+  The Interfaces page's card (`components/interface-drops-card.tsx`, `lib/interface-drops.ts`)
+  reads it every 30 s, puts the drops beside what the interface received, and flags an interface
+  where a `look` reason counted. A box before 0.158.10 answers 501 and the card is not shown. The
+  mock keeps each interface's dataplane drops apart from its counters, so `clear interface
+  counters` leaves the reasons, as the box's error counters do.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

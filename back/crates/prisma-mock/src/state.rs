@@ -49,6 +49,9 @@ pub struct IfaceSim {
     /// Slowly changing variation factors, so the curve looks like real traffic.
     pub drift: (f64, f64),
     pub counters: InterfaceCounters,
+    /// Drops since the dataplane started, as its error counters hold them: `clear interface
+    /// counters` leaves them, so `show interface drops` (0.158.10, #115) still has its reasons.
+    pub dp_drops: u64,
 }
 
 pub struct State {
@@ -147,6 +150,7 @@ impl State {
                     tx_packets: base / 4 / 600,
                     ..Default::default()
                 },
+                dp_drops: crate::interface_drops::seed(name),
             }
         };
         Self {
@@ -333,7 +337,9 @@ impl State {
                 c.rx_errors += 1;
             }
             if rng.gen_ratio(1, 300) {
-                c.drops += rng.gen_range(1..20);
+                let n = rng.gen_range(1..20);
+                c.drops += n;
+                sim.dp_drops += n;
             }
         }
 

@@ -15,6 +15,7 @@ import { TransceiversCard } from "@/components/transceivers-card"
 import { ChangeReview } from "@/components/config/change-review"
 import { StagedChanges } from "@/components/config/staged-changes"
 import { DhcpLeaseInfo, PppoeSessionInfo } from "@/components/dhcp-lease"
+import { InterfaceDropsCard } from "@/components/interface-drops-card"
 import { InterfaceForm, type InterfaceEditing } from "@/components/interface-form"
 import { InterfaceIcon } from "@/components/interface-icon"
 import { LinkBadge } from "@/components/link-badge"
@@ -303,6 +304,8 @@ export default function InterfacesPage() {
         staged={cc.staged}
       />
 
+      {/* Prisma 0.158.10 (#115): why each interface dropped; nothing on a box before it. */}
+      <InterfaceDropsCard routerId={id} />
       <BundlesCard routerId={id} />
       {/* Prisma 0.150.6 (#64): the cards the host has. */}
       <HardwareCard routerId={id} />

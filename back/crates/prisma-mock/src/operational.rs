@@ -518,6 +518,14 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         before_0_150_3()?;
         Ok(Response::new(crate::cgnat_screens::drops()))
     }
+    async fn get_interface_drops(&self, _: Request<GetInterfaceDropsRequest>) -> R<InterfaceDropsReport> {
+        if !crate::interface_drops::enabled() {
+            return Err(Status::unimplemented("GetInterfaceDrops is not implemented"));
+        }
+        let _turno = self.shared.ops.lock().await;
+        let st = self.shared.state.lock().unwrap();
+        Ok(Response::new(crate::interface_drops::report(&st.sims)))
+    }
     async fn get_cgnat_memory(&self, _: Request<GetCgnatMemoryRequest>) -> R<CgnatMemory> {
         before_0_150_3()?;
         Ok(Response::new(crate::cgnat_screens::memory(&self.shared.state.lock().unwrap())))
