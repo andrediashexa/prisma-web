@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch"
 import { useFleetStatus } from "@/hooks/use-routers"
 import { api, ApiError, errorMessage } from "@/lib/api"
 import { releaseAtLeast, SCHEDULE_FROM } from "@/lib/release"
+import { tx } from "@/lib/i18n"
 import { MOMENT_EXAMPLES, momentProblem } from "@/lib/schedule"
 import {
   routerApi,
@@ -27,11 +28,12 @@ import {
   type OpenCandidateResponse,
 } from "@/lib/types"
 import type { EditBlock } from "@/lib/vty"
+import { useT } from "@/components/i18n-provider"
 
 const GATES = [
-  { key: "remap", ack: "acknowledge_remap", text: "I understand that subscribers will change public address or port block." },
-  { key: "cutoff", ack: "acknowledge_cutoff", text: "I understand that the prefix carrying this session will no longer be advertised." },
-  { key: "diverge", ack: "acknowledge_diverge", text: "I understand that these pools will be mapped differently from the HA peer." },
+  { key: "remap", ack: "acknowledge_remap", text: tx("I understand that subscribers will change public address or port block.") },
+  { key: "cutoff", ack: "acknowledge_cutoff", text: tx("I understand that the prefix carrying this session will no longer be advertised.") },
+  { key: "diverge", ack: "acknowledge_diverge", text: tx("I understand that these pools will be mapped differently from the HA peer.") },
 ] as const
 
 type Gate = (typeof GATES)[number]["key"]
@@ -83,6 +85,7 @@ export function ChangeReview({
   /** The lines the box staged for typed edits (SetConfig / DeleteConfig, #46), shown as their preview. */
   staged?: { path: string[]; lines: string[] }[]
 }) {
+  const { t } = useT()
   const { mutate } = useSWRConfig()
   const [compare, setCompare] = useState<CompareResponse | null>(null)
   const [check, setCheck] = useState<CheckResponse | null>(null)
@@ -152,10 +155,10 @@ export function ChangeReview({
       const r = await api.post<CommitResponse>(routerApi(routerId, `/config/candidates/${candidateId}/commit`), body)
       toast.success(
         scheduling
-          ? `Scheduled: ${r.output.trim() || at.trim()}. The router applies it by itself; it is listed under Scheduled until then.`
+          ? t("Scheduled: {what}. The router applies it by itself; it is listed under Scheduled until then.", { what: r.output.trim() || at.trim() })
           : confirmed
-            ? `Applied (${r.revision}). Confirm within ${minutes} min, or Prisma rolls it back on its own.`
-            : `Applied (${r.revision}).`,
+            ? t("Applied ({revision}). Confirm within {m} min, or Prisma rolls it back on its own.", { revision: r.revision, m: minutes })
+            : t("Applied ({revision}).", { revision: r.revision }),
       )
       // Anything that reads from this router may have changed.
       await mutate((key) => typeof key === "string" && key.startsWith(routerApi(routerId, "")))
@@ -173,15 +176,15 @@ export function ChangeReview({
   // A scheduled change is applied as it is: no confirm window, no acknowledgement to give.
   const offerLater = releaseAtLeast(release, SCHEDULE_FROM) && gates.length === 0
   const scheduling = later && offerLater
-  const atProblem = scheduling ? momentProblem(at) : null
+  const atProblem = scheduling ? momentProblem(at, t) : null
   const canCommit = !!check?.passed && !!compare?.changed && gatesOk && !committing && !atProblem
 
   return (
     <Dialog open={!!candidateId} onOpenChange={(o) => !o && !committing && cancel()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Review what changes on the router before applying.</DialogDescription>
+          <DialogTitle>{t(title)}</DialogTitle>
+          <DialogDescription>{t("Review what changes on the router before applying.")}</DialogDescription>
         </DialogHeader>
 
         <div className="max-h-[65vh] space-y-4 overflow-y-auto">
@@ -190,18 +193,18 @@ export function ChangeReview({
 
           {compare && (
             <section className="space-y-2">
-              <h3 className="text-sm font-medium">What changes</h3>
+              <h3 className="text-sm font-medium">{t("What changes")}</h3>
               {compare.changed ? (
                 <DiffView diff={compare.diff} />
               ) : (
-                <p className="text-muted-foreground text-sm">Nothing changes compared to the running configuration.</p>
+                <p className="text-muted-foreground text-sm">{t("Nothing changes compared to the running configuration.")}</p>
               )}
             </section>
           )}
 
           {staged.some((s) => s.lines.length > 0) && (
             <section className="space-y-2" data-testid="typed-staged">
-              <h3 className="text-sm font-medium">Lines the router wrote for the typed changes</h3>
+              <h3 className="text-sm font-medium">{t("Lines the router wrote for the typed changes")}</h3>
               {staged
                 .filter((s) => s.lines.length > 0)
                 .map((s, n) => (
@@ -216,14 +219,14 @@ export function ChangeReview({
           {check && (
             <section className="space-y-2">
               <h3 className="flex items-center gap-2 text-sm font-medium">
-                Validation (commit check)
+                {t("Validation (commit check)")}
                 {check.passed ? (
                   <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2Icon className="size-4" /> passed
+                    <CheckCircle2Icon className="size-4" /> {t("passed")}
                   </span>
                 ) : (
                   <span className="text-destructive flex items-center gap-1">
-                    <XCircleIcon className="size-4" /> failed
+                    <XCircleIcon className="size-4" /> {t("failed")}
                   </span>
                 )}
               </h3>
@@ -237,7 +240,7 @@ export function ChangeReview({
           {gates.length > 0 && (
             <section className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
               <h3 className="flex items-center gap-2 text-sm font-medium text-amber-900 dark:text-amber-200">
-                <ShieldAlertIcon className="size-4" /> This change requires acknowledgment
+                <ShieldAlertIcon className="size-4" /> {t("This change requires acknowledgment")}
               </h3>
               {gates.map((g) => (
                 <label key={g.key} className="flex items-start gap-3 text-sm">
@@ -247,7 +250,7 @@ export function ChangeReview({
                     className="mt-0.5"
                   />
                   <span>
-                    {g.text}
+                    {t(g.text)}
                     <span className="text-muted-foreground mt-1 block font-mono text-xs">{check![g.key].join(", ")}</span>
                   </span>
                 </label>
@@ -258,19 +261,19 @@ export function ChangeReview({
           {check?.passed && compare?.changed && (
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="commit-comment">Comment</FieldLabel>
-                <Input id="commit-comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={200} placeholder="What and why" />
+                <FieldLabel htmlFor="commit-comment">{t("Comment")}</FieldLabel>
+                <Input id="commit-comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={200} placeholder={t("What and why")} />
               </Field>
               {offerLater && (
                 <Field className="sm:col-span-2" data-apply-later>
-                  <FieldLabel>When</FieldLabel>
+                  <FieldLabel>{t("When")}</FieldLabel>
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="flex items-center gap-2 text-sm">
-                      <Switch checked={later} onCheckedChange={setLater} aria-label="Apply later" /> Apply later
+                      <Switch checked={later} onCheckedChange={setLater} aria-label={t("Apply later")} /> {t("Apply later")}
                     </label>
                     {later && (
                       <Input
-                        aria-label="Apply at"
+                        aria-label={t("Apply at")}
                         className="w-64"
                         value={at}
                         onChange={(e) => setAt(e.target.value)}
@@ -284,15 +287,15 @@ export function ChangeReview({
                     {later
                       ? at.trim() && atProblem
                         ? atProblem
-                        : `In the router's own time, as ${MOMENT_EXAMPLES}. The router applies the change as it is, by itself, with no confirm window; it refuses it then if the configuration changed meanwhile. The comment stays in prisma-web's change log.`
-                      : "Now, or at a moment the router carries out by itself."}
+                        : t("In the router's own time, as {examples}. The router applies the change as it is, by itself, with no confirm window; it refuses it then if the configuration changed meanwhile. The comment stays in prisma-web's change log.", { examples: MOMENT_EXAMPLES })
+                      : t("Now, or at a moment the router carries out by itself.")}
                   </FieldDescription>
                 </Field>
               )}
               <Field>
-                <FieldLabel>Commit confirmed</FieldLabel>
+                <FieldLabel>{t("Commit confirmed")}</FieldLabel>
                 <div className="flex items-center gap-3">
-                  <Switch checked={confirmed && !scheduling} onCheckedChange={setConfirmed} disabled={scheduling} aria-label="Commit confirmed" />
+                  <Switch checked={confirmed && !scheduling} onCheckedChange={setConfirmed} disabled={scheduling} aria-label={t("Commit confirmed")} />
                   <Select value={minutes} onValueChange={setMinutes} disabled={!confirmed || scheduling}>
                     <SelectTrigger className="w-32">
                       <SelectValue />
@@ -308,10 +311,10 @@ export function ChangeReview({
                 </div>
                 <FieldDescription>
                   {scheduling
-                    ? "Not with a scheduled change: nobody would be there to confirm it."
+                    ? t("Not with a scheduled change: nobody would be there to confirm it.")
                     : confirmed
-                      ? "If you lose access, Prisma rolls the change back on its own."
-                      : "The change takes effect immediately."}
+                      ? t("If you lose access, Prisma rolls the change back on its own.")
+                      : t("The change takes effect immediately.")}
                 </FieldDescription>
               </Field>
             </section>
@@ -325,7 +328,7 @@ export function ChangeReview({
               )}
               {commitError instanceof ApiError && commitError.code === "candidate_stale" && onStale && (
                 <Button size="sm" onClick={onStale}>
-                  <RotateCcwIcon /> Reopen and apply again
+                  <RotateCcwIcon /> {t("Reopen and apply again")}
                 </Button>
               )}
             </div>
@@ -334,11 +337,17 @@ export function ChangeReview({
 
         <DialogFooter>
           <Button variant="outline" onClick={cancel} disabled={committing}>
-            {keepCandidateOnCancel ? "Back" : "Discard"}
+            {keepCandidateOnCancel ? t("Back") : t("Discard")}
           </Button>
           <Button onClick={commit} disabled={!canCommit}>
             {committing && <Loader2Icon className="animate-spin" />}
-            {scheduling ? `Schedule${at.trim() && !atProblem ? ` for ${at.trim()}` : ""}` : confirmed && check?.passed ? `Apply (confirm within ${minutes} min)` : "Apply"}
+            {scheduling
+              ? at.trim() && !atProblem
+                ? t("Schedule for {at}", { at: at.trim() })
+                : t("Schedule")
+              : confirmed && check?.passed
+                ? t("Apply (confirm within {m} min)", { m: minutes })
+                : t("Apply")}
           </Button>
         </DialogFooter>
       </DialogContent>

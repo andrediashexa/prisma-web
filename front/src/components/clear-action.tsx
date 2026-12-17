@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useHasSystemService, useRouterAccess, useRouterRole } from "@/hooks/use-routers"
 import { api, errorMessage } from "@/lib/api"
 import { roleAtLeast, routerApi, type ClearResponse, type ClearTarget } from "@/lib/types"
+import { tx } from "@/lib/i18n"
+import { useT } from "@/components/i18n-provider"
 
 /**
  * The VTY's `clear` lines (Prisma 0.149.25, #48): offered on a box that has
@@ -25,10 +27,10 @@ export function useClears(routerId: string) {
 }
 
 const BGP_MODES = [
-  { value: "soft", label: "soft (in and out, the session stays up)" },
-  { value: "soft_in", label: "soft in (asks the peer to resend)" },
-  { value: "soft_out", label: "soft out (resends to the peer)" },
-  { value: "hard", label: "hard (drops the session)" },
+  { value: "soft", label: tx("soft (in and out, the session stays up)") },
+  { value: "soft_in", label: tx("soft in (asks the peer to resend)") },
+  { value: "soft_out", label: tx("soft out (resends to the peer)") },
+  { value: "hard", label: tx("hard (drops the session)") },
 ] as const
 
 /**
@@ -41,7 +43,7 @@ export function ClearAction({
   name = "",
   title,
   disrupts,
-  label = "Clear",
+  label = tx("Clear"),
   onDone,
 }: {
   routerId: string
@@ -53,6 +55,7 @@ export function ClearAction({
   label?: string
   onDone?: () => void
 }) {
+  const { t } = useT()
   const [open, setOpen] = useState(false)
   const [bgp, setBgp] = useState<string>("soft")
   const [busy, setBusy] = useState(false)
@@ -63,7 +66,7 @@ export function ClearAction({
     setError(null)
     try {
       const r = await api.post<ClearResponse>(routerApi(routerId, "/clear"), { target, name, bgp: target === "bgp" ? bgp : "" })
-      toast.success(r.command ? `Done: ${r.command}` : "Done")
+      toast.success(r.command ? t("Done: {command}", { command: r.command }) : t("Done"))
       setOpen(false)
       onDone?.()
     } catch (err) {
@@ -78,31 +81,31 @@ export function ClearAction({
       <Button
         variant="outline"
         size="sm"
-        aria-label={`${label} ${title}`}
+        aria-label={`${t(label)} ${t(title)}`}
         onClick={() => {
           setError(null)
           setOpen(true)
         }}
       >
-        <EraserIcon /> {label}
+        <EraserIcon /> {t(label)}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Clear {title}?</DialogTitle>
-            <DialogDescription>{disrupts}</DialogDescription>
+            <DialogTitle>{t("Clear {what}?", { what: t(title) })}</DialogTitle>
+            <DialogDescription>{t(disrupts)}</DialogDescription>
           </DialogHeader>
           {target === "bgp" && (
             <div className="grid gap-1">
-              <Label className="text-xs">How</Label>
+              <Label className="text-xs">{t("How")}</Label>
               <Select value={bgp} onValueChange={setBgp}>
-                <SelectTrigger aria-label="BGP clear mode">
+                <SelectTrigger aria-label={t("BGP clear mode")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {BGP_MODES.map((m) => (
                     <SelectItem key={m.value} value={m.value}>
-                      {m.label}
+                      {t(m.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -116,10 +119,10 @@ export function ClearAction({
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button variant="destructive" disabled={busy} onClick={run}>
-              Clear
+              {t("Clear")}
             </Button>
           </DialogFooter>
         </DialogContent>

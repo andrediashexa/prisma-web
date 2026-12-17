@@ -3,22 +3,25 @@
 import useSWR from "swr"
 
 import { Section } from "@/components/routing/section"
+import { tx } from "@/lib/i18n"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { fetcher } from "@/lib/api"
 import { routerApi, type Bundle } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /** The bundles and their members, an inactive member in red (moved from Routing in #88). */
 export function BundlesCard({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const { data: bundles } = useSWR<{ bundles: Bundle[] }>(routerApi(routerId, "/bundles"), fetcher, { refreshInterval: 15_000 })
   return (
-    <Section title="Bundles" loading={!bundles} empty={bundles?.bundles.length === 0}>
+    <Section title={tx("Bundles")} loading={!bundles} empty={bundles?.bundles.length === 0}>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-6">Bundle</TableHead>
-            <TableHead>Mode</TableHead>
-            <TableHead className="pr-6">Members</TableHead>
+            <TableHead className="pl-6">{t("Bundle")}</TableHead>
+            <TableHead>{t("Mode")}</TableHead>
+            <TableHead className="pr-6">{t("Members")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

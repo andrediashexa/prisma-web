@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.68.0 - Interfaces and the change review in three languages — 2026-12-17
+
+### Added
+- The Interfaces page in Portuguese and Spanish too (#124): the table, the interface and bundle forms, and the cards of drops, transceivers, management, hardware, SNMP files and third-party SFP+ modules. So are the parts every page that changes the router shares: the list of changes to review, the review itself (diff, commit check, acknowledgements, comment, confirm window, applying later), the banners of a pending confirmation and of a configuration the boot left out, the clear dialog, and the routing pages' cards and fields. The rest of the router pages follow.
+
 ## 0.67.0 - The administration pages in three languages — 2026-12-17
 
 ### Added
