@@ -20,6 +20,7 @@ import { STEERING_REFRESH_MS, type SteeringState } from "@/lib/steering"
 import type { PkiItem, TunnelState } from "@/lib/tunnel-config"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /**
  * Tunnels (Prisma 0.156.10, #626; WireGuard 0.156.11, #627; prisma-web #101): each `interface
@@ -29,6 +30,7 @@ import { roleAtLeast, routerApi } from "@/lib/types"
  * 0.157.4 (#642, prisma-web #109).
  */
 export default function TunnelsPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const release = useFleetStatus().data?.find((r) => r.id === id)?.version?.release
   const quality = releaseAtLeast(release, QUALITY_FROM)
@@ -99,7 +101,7 @@ export default function TunnelsPage() {
       <ChangeReview
         routerId={id}
         candidateId={cc.candidateId}
-        title="Apply tunnel changes"
+        title={t("Apply tunnel changes")}
         defaultComment={cc.reviewed.map((x) => x.label).join("; ")}
         onClose={cc.closeReview}
         onStale={cc.reopen}

@@ -22,6 +22,7 @@ import { MOMENT_EXAMPLES, momentProblem } from "@/lib/schedule"
 import { readEvents } from "@/lib/sse"
 import { roleAtLeast, routerApi, type UpgradeProgress } from "@/lib/types"
 import { downloadPercent, downloadText, foldUpgrade, isDownloadProgress } from "@/lib/upgrade"
+import { useT } from "@/components/i18n-provider"
 
 type Action = "restart-dataplane" | "reboot" | "reboot-at" | "shutdown"
 
@@ -66,10 +67,11 @@ const REASON_TEXT: Record<string, { text: string; force: boolean }> = {
  * shutdown, an administrator's, each after the router's name is typed.
  */
 export default function SystemPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const myRole = useRouterRole(id)
   const has = useHasSystemService(id)
-  if (!roleAtLeast(myRole, "admin")) return <p className="text-muted-foreground text-sm">The system actions are available to administrators.</p>
+  if (!roleAtLeast(myRole, "admin")) return <p className="text-muted-foreground text-sm">{t("The system actions are available to administrators.")}</p>
   if (!has) return <p className="text-muted-foreground text-sm">This router&apos;s Prisma has no system actions (they came with 0.149.25).</p>
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -136,6 +138,7 @@ const PHASE_LABEL: Record<UpgradeProgress["phase"], string> = {
 
 /** The download's latest progress (Prisma 0.153.3, #97): a bar when the box said the size, and its line. */
 function DownloadProgress({ p, live }: { p: UpgradeProgress; live: boolean }) {
+  const { t } = useT()
   const pct = downloadPercent(p)
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-1" data-download-progress={pct ?? ""}>
@@ -147,7 +150,7 @@ function DownloadProgress({ p, live }: { p: UpgradeProgress; live: boolean }) {
         {live && <Loader2Icon className="text-muted-foreground ml-2 inline size-3 animate-spin" />}
       </span>
       {pct !== null && (
-        <span className="bg-muted h-1.5 w-full max-w-sm overflow-hidden rounded-full" role="progressbar" aria-label="Download" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <span className="bg-muted h-1.5 w-full max-w-sm overflow-hidden rounded-full" role="progressbar" aria-label={t("Download")} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <span className="bg-primary block h-full transition-[width]" style={{ width: `${pct}%` }} />
         </span>
       )}
@@ -156,6 +159,7 @@ function DownloadProgress({ p, live }: { p: UpgradeProgress; live: boolean }) {
 }
 
 function UpgradeCard({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const name = useRouterName(routerId)
   // The check is every account's since 0.149.26; the upgrade itself needs `operator` (#51).
   const canOperate = useCanOperate(routerId)
@@ -207,7 +211,7 @@ function UpgradeCard({ routerId }: { routerId: string }) {
   return (
     <Card data-upgrade>
       <CardHeader>
-        <CardTitle>Upgrade</CardTitle>
+        <CardTitle>{t("Upgrade")}</CardTitle>
         <CardDescription>
           Prisma {release ?? "?"} now. The box downloads, verifies and installs the release, then restarts its API: it shows as in
           maintenance until it is back.
@@ -222,7 +226,7 @@ function UpgradeCard({ routerId }: { routerId: string }) {
             <>
               <span className="text-sm">
                 Newest: <span className="font-mono">{newest}</span>
-                {newest === release && <span className="text-muted-foreground"> (installed)</span>}
+                {newest === release && <span className="text-muted-foreground"> {t("(installed)")}</span>}
               </span>
               {newest !== release && (
                 <Button
@@ -311,6 +315,7 @@ function refusal(err: unknown): string {
 }
 
 function PowerCard({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const name = useRouterName(routerId)
   const fleet = useFleetStatus()
   const canOperate = useCanOperate(routerId)
@@ -388,7 +393,7 @@ function PowerCard({ routerId }: { routerId: string }) {
   return (
     <Card data-power>
       <CardHeader>
-        <CardTitle>Power</CardTitle>
+        <CardTitle>{t("Power")}</CardTitle>
         <CardDescription>Each stops traffic; the router&apos;s name is asked before it is sent, and every attempt is in the audit log.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -433,15 +438,15 @@ function PowerCard({ routerId }: { routerId: string }) {
           action === "reboot-at" ? (
             <div className="grid gap-1" data-reboot-at>
               <Label htmlFor="reboot-at" className="text-sm">
-                When
+                {t("When")}
               </Label>
-              <Input id="reboot-at" value={at} onChange={(e) => setAt(e.target.value)} maxLength={40} placeholder="04:00, tomorrow 03:00, in 2 hours" />
+              <Input id="reboot-at" value={at} onChange={(e) => setAt(e.target.value)} maxLength={40} placeholder={t("04:00, tomorrow 03:00, in 2 hours")} />
               <p className="text-muted-foreground text-xs">{at.trim() && atProblem ? atProblem : `In the router's own time, as ${MOMENT_EXAMPLES}.`}</p>
             </div>
           ) : (
             forceable && (
               <label className="flex items-center gap-2 text-sm">
-                <Switch checked={force} onCheckedChange={setForce} aria-label="Go on anyway" /> Go on anyway
+                <Switch checked={force} onCheckedChange={setForce} aria-label={t("Go on anyway")} /> Go on anyway
               </label>
             )
           )
@@ -483,6 +488,7 @@ function ConfirmByName({
   /** Something else in the dialog is not ready (a moment that does not read). */
   blocked?: boolean
 }) {
+  const { t } = useT()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -504,7 +510,7 @@ function ConfirmByName({
         {extra}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="destructive" disabled={busy || blocked || typed.trim() !== name} onClick={onConfirm}>
             {busy && <Loader2Icon className="animate-spin" />} {action}
