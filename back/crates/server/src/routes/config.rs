@@ -1203,7 +1203,8 @@ fn masked(mut t: ConfigText) -> ConfigText {
 /// The lines of a configuration's text directly in the block at `path` (`[]`: the top level),
 /// trimmed: a line belongs to the headers above it, by indentation.
 fn block_lines<'a>(text: &'a str, path: &[String]) -> Vec<&'a str> {
-    let lines: Vec<&str> = text.lines().filter(|l| !matches!(l.trim(), "" | "!" | "end") && !l.trim().starts_with("exit")).collect();
+    // `!` and, from Prisma 0.160.0, a sector's header (`! interfaces`, #121) are comments.
+    let lines: Vec<&str> = text.lines().filter(|l| !matches!(l.trim(), "" | "end") && !l.trim().starts_with('!') && !l.trim().starts_with("exit")).collect();
     let depth = |l: &str| l.len() - l.trim_start().len();
     let mut headers: Vec<(usize, &str)> = Vec::new();
     let mut out = Vec::new();
@@ -1466,6 +1467,14 @@ mod typed_tests {
             ..Default::default()
         });
         assert!(!format!("{r:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn a_sectors_header_is_no_statement_of_a_block() {
+        // Prisma 0.160.0 prints the configuration in labelled sectors (#121).
+        let text = "! system\nhostname hq\n! routing\nrouter bgp 64496\n neighbor 192.0.2.1 password hunter2\n";
+        assert_eq!(block_lines(text, &[]), ["hostname hq", "router bgp 64496"]);
+        assert_eq!(unmask("no neighbor 192.0.2.1 password <set, not shown>", text, &["router bgp 64496".to_string()]).as_deref(), Some("no neighbor 192.0.2.1 password hunter2"));
     }
 
     #[test]

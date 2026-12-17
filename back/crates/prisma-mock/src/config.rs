@@ -583,12 +583,21 @@ impl Config {
         self.bgp_neighbor_lines(peer).iter().find_map(|l| l.strip_prefix("description ").map(str::to_string))
     }
 
-    /// Text as `show running-config` prints it.
+    /// Text as `show running-config` prints it. From 0.160.0 in labelled sectors (#663, #121):
+    /// `! system`, `! interfaces`, `! cgnat`, `! routing` ..., comments that change nothing.
     pub fn render(&self) -> String {
-        let mut out = vec![format!("hostname {}", self.hostname)];
+        let sectors = crate::operational::release_at_least((0, 160, 0));
+        let mut out = vec![];
+        if sectors {
+            out.push("! system".to_string());
+        }
+        out.push(format!("hostname {}", self.hostname));
         // The box's own lines, as FRR writes them on a real box (#44).
         out.extend(crate::schema::BOX_OWNED.iter().map(|(l, _)| l.to_string()));
         out.push("!".to_string());
+        if sectors && !self.interfaces.is_empty() {
+            out.push("! interfaces".to_string());
+        }
         for i in &self.interfaces {
             out.push(format!("interface {}", i.name));
             if let Some(d) = &i.description {
@@ -612,7 +621,19 @@ impl Config {
             out.extend(self.lists.iter().cloned());
             out.push("!".into());
         }
+        let mut sector = "";
         for top in self.children(&[]) {
+            let now = match top.split_whitespace().next().unwrap_or_default() {
+                "nat" => "cgnat",
+                "snmp" => "snmp",
+                "user" | "aaa" => "access",
+                "router" | "route-map" | "ip" | "ipv6" | "bfd" | "bgp" | "vrf" => "routing",
+                _ => "services",
+            };
+            if sectors && now != sector {
+                out.push(format!("! {now}"));
+                sector = now;
+            }
             self.render_tree(&[top], 0, &mut out);
             out.push("!".into());
         }

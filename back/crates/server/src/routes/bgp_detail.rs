@@ -257,7 +257,8 @@ pub fn config_lines(running: &str, peer: &str) -> Vec<Value> {
     for raw in running.lines() {
         let l = raw.trim_end();
         let t = l.trim_start();
-        if t.is_empty() || t == "!" {
+        // `!` and, from Prisma 0.160.0, a sector's header (`! routing`, #121) are comments.
+        if t.is_empty() || t.starts_with('!') {
             continue;
         }
         let ind = indent(l);
@@ -417,6 +418,13 @@ Read thread: on  Write thread: on  FD used: 31
                 ("router bgp 64496 > address-family ipv4 unicast".into(), "neighbor 192.0.2.250 route-map TRANSIT-IN in".into()),
             ]
         );
+    }
+
+    #[test]
+    fn a_sectors_header_is_a_comment() {
+        // Prisma 0.160.0 prints the configuration in labelled sectors (#121).
+        let running = "! system\nhostname hq\n! routing\nrouter bgp 64496\n neighbor 192.0.2.250 remote-as 64496\n! services\n";
+        assert_eq!(config_lines(running, "192.0.2.250").len(), 1);
     }
 
     #[test]

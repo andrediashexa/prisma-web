@@ -513,6 +513,14 @@ mod tests {
     }
 
     #[test]
+    fn a_sectors_header_is_a_comment() {
+        // Prisma 0.160.0 prints the configuration in labelled sectors (#121).
+        let t = tree("! system\nhostname hq\n! interfaces\ninterface lan0\n mtu 1500\n exit\n! routing\nrouter bgp 64496\n neighbor 192.0.2.1 remote-as 64511\n");
+        assert_eq!(t.iter().map(|n| n.line.as_str()).collect::<Vec<_>>(), ["hostname hq", "interface lan0", "router bgp 64496"]);
+        assert_eq!(t[1].children.len(), 1);
+    }
+
+    #[test]
     fn a_blanked_secret_is_one_word() {
         assert_eq!(words("server 192.0.2.10 secret <set, not shown> priority 1"), ["server", "192.0.2.10", "secret", "<set, not shown>", "priority", "1"]);
         assert_eq!(words("local-user lab password <set, not shown>"), ["local-user", "lab", "password", "<set, not shown>"]);

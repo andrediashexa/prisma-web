@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.65.1 - Prisma 0.160.0 — 2026-12-17
+
+### Changed
+- prisma-web follows Prisma up to 0.160.0 (#121). The API is the same; the router's configuration text now comes in labelled sectors (`! interfaces`, `! cgnat`, `! routing`...), which prisma-web reads as the comments they are wherever it reads that text. On 0.160.0 the traffic chart no longer reads 0 bps for minutes after a dataplane restart, and a worker no longer dies on a TCP fragment.
+
+### Internal
+- The contract is pinned at v0.160.0; the main mock prints the sectors, and it and the SD-WAN branch mock report 0.160.0 (#121).
+
 ## 0.65.0 - What exactly was done — 2026-12-17
 
 ### Added
