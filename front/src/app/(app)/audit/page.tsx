@@ -15,18 +15,21 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { fetcher } from "@/lib/api"
 import { formatDateTime } from "@/lib/format"
 import type { AuditPage } from "@/lib/types"
+import { tx } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 const FILTERS = [
-  { value: "all", label: "All events" },
-  { value: "config.", label: "Configuration changes" },
-  { value: "box.", label: "Device events" },
-  { value: "router.", label: "Routers and commands" },
-  { value: "user.", label: "Users" },
-  { value: "auth.", label: "Logins" },
+  { value: "all", label: tx("All events") },
+  { value: "config.", label: tx("Configuration changes") },
+  { value: "box.", label: tx("Device events") },
+  { value: "router.", label: tx("Routers and commands") },
+  { value: "user.", label: tx("Users") },
+  { value: "auth.", label: tx("Logins") },
 ]
 
 export default function AuditPageView() {
+  const { t } = useT()
   const [action, setAction] = useState("all")
   const [open, setOpen] = useState<number | null>(null)
 
@@ -47,7 +50,7 @@ export default function AuditPageView() {
 
   return (
     <>
-      <PageHeader title="Change log" description="Record of changes and logins. Events cannot be edited or deleted from the UI.">
+      <PageHeader title={t("Change log")} description={t("Record of changes and logins. Events cannot be edited or deleted from the UI.")}>
         <Select value={action} onValueChange={(v) => { setAction(v); setOpen(null) }}>
           <SelectTrigger className="w-56">
             <SelectValue />
@@ -55,7 +58,7 @@ export default function AuditPageView() {
           <SelectContent>
             {FILTERS.map((f) => (
               <SelectItem key={f.value} value={f.value}>
-                {f.label}
+                {t(f.label)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -68,11 +71,11 @@ export default function AuditPageView() {
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8" />
-                <TableHead>When</TableHead>
-                <TableHead>User</TableHead>
-                <TableHead>Action</TableHead>
-                <TableHead className="hidden sm:table-cell">Target</TableHead>
-                <TableHead className="hidden sm:table-cell">Source</TableHead>
+                <TableHead>{t("When")}</TableHead>
+                <TableHead>{t("User")}</TableHead>
+                <TableHead>{t("Action")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Target")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("Source")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -86,7 +89,7 @@ export default function AuditPageView() {
               {data && items.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="text-muted-foreground py-10 text-center">
-                    No events found.
+                    {t("No events found.")}
                   </TableCell>
                 </TableRow>
               )}
@@ -123,7 +126,7 @@ export default function AuditPageView() {
         <div className="flex justify-center">
           <Button variant="outline" onClick={() => setSize(size + 1)} disabled={isValidating}>
             {isValidating && <Loader2Icon className="animate-spin" />}
-            Load more
+            {t("Load more")}
           </Button>
         </div>
       )}

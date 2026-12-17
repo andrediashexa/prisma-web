@@ -1,12 +1,12 @@
 /**
- * The texts the interface marks for translation (#122): every `t("…")`, `tx("…")`, and the
+ * The texts the interface marks for translation (#122): every `t("…")` (or `tr`), `tx("…")`, and the
  * labels the change log's descriptions pass to `take("…")` and `say("…")`, in the sources under
  * `src/`. The unit test checks each has its Portuguese and Spanish. Node only (it reads files).
  */
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 
-const CALL = /\b(?:t|tx|take|say)\(\s*"((?:[^"\\]|\\.)*)"/g
+const CALL = /\b(?:t|tr|tx|take|say)\(\s*"((?:[^"\\]|\\.)*)"/g
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {

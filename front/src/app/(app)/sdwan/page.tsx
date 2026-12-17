@@ -36,6 +36,7 @@ import {
 import { matchText, ruleState } from "@/lib/steering"
 import { MODE_LABEL } from "@/lib/tunnel-config"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 const SIZE = 1000
 
@@ -45,6 +46,7 @@ const SIZE = 1000
  * that carries steering rules says so, and which of them fell back (#110).
  */
 export default function SdwanPage() {
+  const { t } = useT()
   const { data, error } = useSWR<Topology>("/sdwan/topology", fetcher, { refreshInterval: REFRESH_MS })
   const [selected, setSelected] = useState<{ kind: "edge" | "node"; id: string } | null>(null)
 
@@ -74,26 +76,26 @@ export default function SdwanPage() {
 
   return (
     <>
-      <PageHeader title="SD-WAN" description="Every tunnel of the routers you can see, both ends joined, each path coloured by the quality its prober measures." />
+      <PageHeader title="SD-WAN" description={t("Every tunnel of the routers you can see, both ends joined, each path coloured by the quality its prober measures.")} />
       <Card data-sdwan-map>
         <CardHeader>
-          <CardTitle>Map</CardTitle>
+          <CardTitle>{t("Map")}</CardTitle>
           <CardDescription className="flex flex-wrap gap-3" data-sdwan-legend>
             {(Object.keys(STATUS_LABEL) as PathStatus[]).map((s) => (
               <span key={s} className="flex items-center gap-1">
                 <span className="inline-block h-1 w-5 rounded" style={{ background: STATUS_COLOR[s] }} />
-                {STATUS_LABEL[s]} ({tally[s]})
+                {t(STATUS_LABEL[s])} ({tally[s]})
               </span>
             ))}
             <span className="flex items-center gap-1">
-              <LockOpenIcon className="size-3" /> in clear
+              <LockOpenIcon className="size-3" /> {t("in clear")}
             </span>
           </CardDescription>
         </CardHeader>
         <CardContent>
           {data.edges.length === 0 ? (
             <p className="text-muted-foreground text-sm" data-sdwan-empty>
-              None of these routers has a tunnel.
+              {t("None of these routers has a tunnel.")}
             </p>
           ) : (
             <MapSvg data={data} selected={selected} onSelect={setSelected} />
@@ -106,14 +108,14 @@ export default function SdwanPage() {
       {apart.length > 0 && (
         <Card data-sdwan-apart>
           <CardHeader>
-            <CardTitle>Not in the overlay</CardTitle>
-            <CardDescription>Routers with no tunnel, or none read (a box before Prisma 0.156.10, or one that does not answer).</CardDescription>
+            <CardTitle>{t("Not in the overlay")}</CardTitle>
+            <CardDescription>{t("Routers with no tunnel, or none read (a box before Prisma 0.156.10, or one that does not answer).")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             {apart.map((n) => (
               <Badge key={n.id} variant="outline" data-sdwan-apart-router={n.name} title={n.error ?? undefined}>
                 {n.name}
-                {!n.online || n.error ? " (not answering)" : ""}
+                {!n.online || n.error ? ` ${t("(not answering)")}` : ""}
               </Badge>
             ))}
           </CardContent>
@@ -197,6 +199,7 @@ function MapSvg({ data, selected, onSelect }: { data: Topology; selected: { kind
 const nodeName = (nodes: Record<string, MapNode>, id: string) => nodes[id]?.name ?? id
 
 function SideCard({ s, nodes }: { s: Side; nodes: Record<string, MapNode> }) {
+  const { t: tr } = useT()
   const t = s.tunnel
   const probe = t.quality_probe
   return (
@@ -227,8 +230,8 @@ function SideCard({ s, nodes }: { s: Side; nodes: Record<string, MapNode> }) {
       {(s.steering ?? []).length > 0 && (
         <div className="space-y-1 pt-1" data-sdwan-steering-side>
           <p className="text-xs font-medium">
-            Steers over it
-            {s.steering_unreadable && <span className="text-muted-foreground font-normal"> · state unknown: {s.steering_unreadable}</span>}
+            {tr("Steers over it")}
+            {s.steering_unreadable && <span className="text-muted-foreground font-normal"> · {tr("state unknown: {why}", { why: s.steering_unreadable })}</span>}
           </p>
           {s.steering.map((r) => {
             const st = ruleState(r, s.steering_unreadable)
@@ -269,6 +272,7 @@ function SideCard({ s, nodes }: { s: Side; nodes: Record<string, MapNode> }) {
 }
 
 function EdgeDetails({ e, nodes }: { e: MapEdge; nodes: Record<string, MapNode> }) {
+  const { t: tr } = useT()
   const t = e.a.tunnel
   return (
     <Card data-sdwan-details={e.id}>
@@ -278,19 +282,19 @@ function EdgeDetails({ e, nodes }: { e: MapEdge; nodes: Record<string, MapNode> 
           <Badge variant="outline">{MODE_LABEL[t.mode] ?? t.mode}</Badge>
           {inClear(e) ? (
             <Badge variant="destructive">
-              <LockOpenIcon /> NOT ENCRYPTED
+              <LockOpenIcon /> {tr("NOT ENCRYPTED")}
             </Badge>
           ) : (
             <Badge variant="outline">
-              <LockIcon /> encrypted
+              <LockIcon /> {tr("encrypted")}
             </Badge>
           )}
           <Badge style={{ background: STATUS_COLOR[e.status] }} className="text-white">
-            {STATUS_LABEL[e.status]}
+            {tr(STATUS_LABEL[e.status])}
           </Badge>
         </CardTitle>
         <CardDescription>
-          {e.b ? `Both ends are registered routers, joined by their ${e.joined_by}.` : "The far end is not a router registered here: only this end is known."}
+          {e.b ? tr("Both ends are registered routers, joined by their {how}.", { how: e.joined_by }) : tr("The far end is not a router registered here: only this end is known.")}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-2">
@@ -302,6 +306,7 @@ function EdgeDetails({ e, nodes }: { e: MapEdge; nodes: Record<string, MapNode> 
 }
 
 function NodeDetails({ n, edges }: { n: MapNode; edges: MapEdge[] }) {
+  const { t } = useT()
   return (
     <Card data-sdwan-node-details={n.name}>
       <CardHeader>
@@ -311,14 +316,16 @@ function NodeDetails({ n, edges }: { n: MapNode; edges: MapEdge[] }) {
         </CardTitle>
         <CardDescription>
           {n.kind === "external"
-            ? `A far end no registered router answers for: ${n.tunnels} tunnel${n.tunnels === 1 ? "" : "s"} reach it.`
-            : `${n.hostname || "—"} · Prisma ${n.release || "—"} · ${edges.length} path${edges.length === 1 ? "" : "s"}`}
+            ? n.tunnels === 1
+              ? t("A far end no registered router answers for: 1 tunnel reaches it.")
+              : t("A far end no registered router answers for: {n} tunnels reach it.", { n: n.tunnels })
+            : `${n.hostname || "—"} · Prisma ${n.release || "—"} · ${edges.length === 1 ? t("1 path") : t("{n} paths", { n: edges.length })}`}
         </CardDescription>
       </CardHeader>
       {n.kind === "router" && (
         <CardContent>
           <Link href={`/routers/${n.id}/tunnels`} className="text-sm underline" data-sdwan-tunnels-link>
-            Open its tunnels
+            {t("Open its tunnels")}
           </Link>
         </CardContent>
       )}
@@ -327,23 +334,24 @@ function NodeDetails({ n, edges }: { n: MapNode; edges: MapEdge[] }) {
 }
 
 function PathsTable({ edges, nodes, onSelect }: { edges: MapEdge[]; nodes: Record<string, MapNode>; onSelect: (id: string) => void }) {
+  const { t } = useT()
   if (!edges.length) return null
   return (
     <Card data-sdwan-paths>
       <CardHeader>
-        <CardTitle>Paths</CardTitle>
+        <CardTitle>{t("Paths")}</CardTitle>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-muted-foreground text-left text-xs">
             <tr>
-              <th className="py-1 pr-3 font-normal">From</th>
-              <th className="py-1 pr-3 font-normal">To</th>
-              <th className="py-1 pr-3 font-normal">Tunnel</th>
-              <th className="py-1 pr-3 font-normal">State</th>
-              <th className="py-1 pr-3 font-normal">Measured</th>
+              <th className="py-1 pr-3 font-normal">{t("From")}</th>
+              <th className="py-1 pr-3 font-normal">{t("To")}</th>
+              <th className="py-1 pr-3 font-normal">{t("Tunnel")}</th>
+              <th className="py-1 pr-3 font-normal">{t("State")}</th>
+              <th className="py-1 pr-3 font-normal">{t("Measured")}</th>
               <th className="py-1 pr-3 font-normal">BGP</th>
-              <th className="py-1 font-normal">Steering</th>
+              <th className="py-1 font-normal">{t("Steering")}</th>
             </tr>
           </thead>
           <tbody>
@@ -359,7 +367,7 @@ function PathsTable({ edges, nodes, onSelect }: { edges: MapEdge[]; nodes: Recor
                 <td className="py-1 pr-3">
                   <span className="flex items-center gap-1" data-status={e.status}>
                     <span className="inline-block size-2 rounded-full" style={{ background: STATUS_COLOR[e.status] }} />
-                    {STATUS_LABEL[e.status]}
+                    {t(STATUS_LABEL[e.status])}
                   </span>
                 </td>
                 <td className="py-1 pr-3 tabular-nums">{edgeLabel(e)}</td>
@@ -369,7 +377,7 @@ function PathsTable({ edges, nodes, onSelect }: { edges: MapEdge[]; nodes: Recor
                     ? steered(e).map(({ side, rule }) => (
                         <span key={`${side.node}/${rule.name}`} className={cn("mr-2 font-mono", rule.state === "fallen back" && "text-destructive")} data-state={rule.state}>
                           {rule.name}
-                          {rule.state === "fallen back" ? " (fallen back)" : ""}
+                          {rule.state === "fallen back" ? ` ${t("(fallen back)")}` : ""}
                         </span>
                       ))
                     : "—"}
