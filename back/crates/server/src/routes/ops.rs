@@ -135,6 +135,34 @@ pub async fn interface_drops(State(st): State<AppState>, _: CurrentUser, Path(id
     Ok(Json(resp))
 }
 
+#[derive(Deserialize)]
+pub struct LoadQuery {
+    seconds: Option<String>,
+}
+
+/// The window prisma-web measures the load over (#116): 1-10 s, 2 by default. The box takes
+/// 1-60, but the call holds the account's operational process for the window, and the status
+/// read every 5 s gives up after 4 s.
+fn load_window(seconds: Option<&str>) -> Result<u32, AppError> {
+    match seconds.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(2),
+        Some(s) => match s.parse::<u32>() {
+            Ok(n) if (1..=10).contains(&n) => Ok(n),
+            _ => Err(AppError::BadRequest(format!("'{s}' is not a window of 1 to 10 seconds"))),
+        },
+    }
+}
+
+/// `show system load` (Prisma 0.158.11, prismarouting #671, #116), measured when asked and never
+/// polled: per worker the packets a second over the window, the busiest worker and a floor on its
+/// headroom. Every account; 501 before 0.158.11. The deadline is the window plus 10 s.
+pub async fn system_load(State(st): State<AppState>, _: CurrentUser, Path(id): Path<Uuid>, Query(q): Query<LoadQuery>) -> AppResult<Json<SystemLoad>> {
+    let seconds = load_window(q.seconds.as_deref())?;
+    let r = st.routers.get(id).await?;
+    let timeout = std::time::Duration::from_secs(u64::from(seconds) + 10);
+    Ok(Json(r.ops().get_system_load(grpc::req_with(GetSystemLoadRequest { seconds }, timeout)).await?.into_inner()))
+}
+
 passthrough!(policies, list_policies, ListPoliciesRequest {}, ListPoliciesResponse);
 
 #[derive(serde::Serialize)]
@@ -411,6 +439,16 @@ pub async fn cgnat(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_load_window_is_1_to_10_seconds_and_2_by_default() {
+        assert_eq!(load_window(None).unwrap(), 2);
+        assert_eq!(load_window(Some(" ")).unwrap(), 2);
+        assert_eq!(load_window(Some("10")).unwrap(), 10);
+        for bad in ["0", "11", "60", "two", "-1"] {
+            assert!(load_window(Some(bad)).is_err(), "{bad}");
+        }
+    }
 
     fn body(target: &str, name: &str, bgp: &str) -> ClearBody {
         ClearBody { target: target.into(), name: name.into(), bgp: bgp.into() }

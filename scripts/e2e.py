@@ -548,6 +548,8 @@ def line_fallback_checks(admin, args):
         check(st == 501, "a box before 0.151.15 has no ListTransceivers: 501, the card not shown", b)
         st, b = admin.get(f"{R}/interfaces/drops")
         check(st == 501, "a box before 0.158.10 has no GetInterfaceDrops: 501, the card not shown", b)
+        st, b = admin.get(f"{R}/system/load?seconds=1")
+        check(st == 501, "a box before 0.158.11 has no GetSystemLoad: 501, the headroom not offered", b)
         st, sy = admin.get(f"{R}/system")
         check(st == 200 and not sy.get("management"), "a box before 0.152.4 reports no management state: the card not shown", sy.get("management"))
         check(not sy.get("cpu_topology") and not sy.get("cpu_usage"), "a box before 0.152.9 reports no CPU topology or usage", sy)
@@ -1821,6 +1823,22 @@ def interface_drops_checks(admin, R):
     check(by["lan0"]["drops"] == by["lan0"]["own_drops"] + by["lan0.20"]["own_drops"], "a parent's drops include its sub-interface's", (by["lan0"]["drops"], by["lan0"]["own_drops"]))
 
 
+def system_load_checks(admin, R):
+    """`show system load` through the API (Prisma 0.158.11, prismarouting #671, #116), on demand."""
+    t0 = time.time()
+    st, b = admin.get(f"{R}/system/load?seconds=1")
+    took = time.time() - t0
+    busiest = max((b or {}).get("workers", []), key=lambda w: w["busy_ratio"], default={})
+    check(st == 200 and b["window_seconds"] == 1 and b["busiest_worker"] == busiest.get("worker") and b["busiest_pps_in"] == busiest.get("pps_in") and b.get("text"),
+          "GetSystemLoad names the busiest worker over the window asked, with the screen", {k: b.get(k) for k in ("window_seconds", "busiest_worker", "busiest_busy_ratio")} if b else b)
+    check(b["headroom_known"] and b["headroom_floor_pps"] > 0 and b["cards"] and b["buffers_total"] >= b["buffers_used"] > 0,
+          "over 5% busy it gives a headroom floor, the cards' losses and the buffer pool", (b["headroom_floor_pps"], b["buffers_used"]))
+    check(took >= 1, f"it takes the window to answer ({took:.1f} s)")
+    for bad in ("0", "11", "x"):
+        st, e = admin.get(f"{R}/system/load?seconds={bad}")
+        check(st == 422, f"a window of {bad!r} is refused before the box: 1 to 10 seconds", e)
+
+
 def commit_deadline_checks(admin, R):
     """A commit that takes longer than 10 s (Prisma 0.152.7, a VRF move waiting for zebra, #84)."""
     st, b = admin.post(f"{R}/show", {"command": "mock commit-delay 12"})
@@ -1938,7 +1956,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.158.10"), "the main mock reports 0.158.10 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.158.11"), "the main mock reports 0.158.11 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -2154,6 +2172,13 @@ def lab(admin, args):
         else:
             check(st == 200 and isinstance(dr.get("interfaces"), list),
                   f"the real Prisma's interface drops: {[(i['name'], i['own_drops'], i['unexplained']) for i in dr.get('interfaces', [])]}", dr.get("text", "")[:200])
+        # Prisma 0.158.11 (#116): read only, the headroom over a 1 s window.
+        st, ld = admin.get(R + "/system/load?seconds=1")
+        if st == 501:
+            check(True, "GetSystemLoad not on this box (before 0.158.11)")
+        else:
+            check(st == 200 and isinstance(ld.get("workers"), list),
+                  f"the real Prisma's load: busiest worker {ld.get('busiest_worker')} at {ld.get('busiest_busy_ratio')}, floor {ld.get('headroom_floor_pps') if ld.get('headroom_known') else 'unknown'}", ld.get("text", "")[:200])
         # Prisma 0.151.14 (#75): read only, the box's log and the start causes.
         st, ev = admin.get(R + "/events?last=20")
         if st == 501:
@@ -2467,6 +2492,7 @@ def main():
         box_log_checks(admin, R)
         transceiver_checks(admin, R)
         interface_drops_checks(admin, R)
+        system_load_checks(admin, R)
         management_checks(admin, R)
         commit_deadline_checks(admin, R)
         line_fallback_checks(admin, args)

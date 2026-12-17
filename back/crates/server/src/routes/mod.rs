@@ -51,6 +51,7 @@ pub fn router(state: AppState) -> Router {
         // Operational data and telemetry
         .route("/routers/{id}/version", get(ops::version))
         .route("/routers/{id}/system", get(ops::system))
+        .route("/routers/{id}/system/load", get(ops::system_load))
         .route("/routers/{id}/interfaces", get(ops::interfaces))
         .route("/routers/{id}/interfaces/drops", get(ops::interface_drops))
         .route("/routers/{id}/pools", get(ops::pools))

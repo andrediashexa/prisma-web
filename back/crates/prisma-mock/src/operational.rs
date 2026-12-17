@@ -518,6 +518,16 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         before_0_150_3()?;
         Ok(Response::new(crate::cgnat_screens::drops()))
     }
+    async fn get_system_load(&self, req: Request<GetSystemLoadRequest>) -> R<SystemLoad> {
+        if !crate::system_load::enabled() {
+            return Err(Status::unimplemented("GetSystemLoad is not implemented"));
+        }
+        let seconds = crate::system_load::window(req.into_inner().seconds).map_err(Status::invalid_argument)?;
+        // It takes the window to answer, in the account's operational process, as the box does.
+        let _turno = self.shared.ops.lock().await;
+        tokio::time::sleep(std::time::Duration::from_secs(u64::from(seconds))).await;
+        Ok(Response::new(crate::system_load::measure(chrono::Utc::now(), seconds)))
+    }
     async fn get_interface_drops(&self, _: Request<GetInterfaceDropsRequest>) -> R<InterfaceDropsReport> {
         if !crate::interface_drops::enabled() {
             return Err(Status::unimplemented("GetInterfaceDrops is not implemented"));

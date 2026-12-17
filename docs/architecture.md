@@ -444,6 +444,13 @@ sequenceDiagram
   where a `look` reason counted. A box before 0.158.10 answers 501 and the card is not shown. The
   mock keeps each interface's dataplane drops apart from its counters, so `clear interface
   counters` leaves the reasons, as the box's error counters do.
+- **The forwarding headroom (#116):** `GET /api/routers/{id}/system/load?seconds=N`
+  (`routes/ops.rs`, `system_load`) answers GetSystemLoad (Prisma 0.158.11) over a window of 1 to
+  10 s, 2 by default, with the call's deadline at the window plus 10 s. The box takes the window to
+  answer in the account's operational process, so nothing polls it: the dataplane load widget's
+  "Measure headroom" asks once (`lib/system-load.ts`). It names the busiest worker, the box's
+  limit, and states the headroom as a floor; under 5% busy the box gives none and the widget says
+  so. The action is offered from 0.158.11 (`SYSTEM_LOAD_FROM`). The mock sleeps the window.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

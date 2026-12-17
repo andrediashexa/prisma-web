@@ -1,11 +1,17 @@
 "use client"
 
+import { useState } from "react"
 import useSWR from "swr"
+import { GaugeIcon, Loader2Icon } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { fetcher } from "@/lib/api"
+import { useFleetStatus } from "@/hooks/use-routers"
+import { api, errorMessage, fetcher } from "@/lib/api"
 import { BUSY_SATURATED, formatBytes, formatCompact, formatPercent, workerFill } from "@/lib/format"
+import { releaseAtLeast, SYSTEM_LOAD_FROM } from "@/lib/release"
+import { formatPps, headroomLabel, limitLabel, losingCards, type SystemLoad } from "@/lib/system-load"
 import { routerApi, type SystemInfo, type WorkerLoad } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -55,10 +61,80 @@ export function LoadWidget({ routerId, title = "Dataplane load" }: { routerId: s
           ) : (
             <Verbatim label="CPU" text={sys.cpu_text} />
           ))}
+        <Headroom routerId={routerId} />
       </CardContent>
     </Card>
   )
 }
+
+/** Seconds the headroom is measured over: short, since the router answers nothing else of this account meanwhile. */
+const LOAD_WINDOW = 2
+
+/**
+ * The forwarding headroom (Prisma 0.158.11, #116): measured only when asked, never polled, since
+ * the router spends the window on it. Names the busiest worker, the box's limit, and a floor on
+ * how much more it carries. Not offered on a box before 0.158.11.
+ */
+function Headroom({ routerId }: { routerId: string }) {
+  const release = useFleetStatus().data?.find((r) => r.id === routerId)?.version?.release
+  const [load, setLoad] = useState<SystemLoad | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!releaseAtLeast(release, SYSTEM_LOAD_FROM)) return null
+  async function measure() {
+    setBusy(true)
+    setError(null)
+    try {
+      setLoad(await api.get<SystemLoad>(routerApi(routerId, `/system/load?seconds=${LOAD_WINDOW}`)))
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const lost = load ? losingCards(load) : []
+  return (
+    <div className="space-y-2 border-t pt-4" data-headroom>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium">Headroom</span>
+        <Button size="sm" variant="outline" onClick={measure} disabled={busy}>
+          {busy ? <Loader2Icon className="animate-spin" /> : <GaugeIcon />}
+          {busy ? `Measuring for ${LOAD_WINDOW} s…` : load ? "Measure again" : "Measure headroom"}
+        </Button>
+      </div>
+      {!load && !error && (
+        <p className="text-muted-foreground text-xs">
+          How much more the busiest worker can forward. The router measures it over {LOAD_WINDOW} s when asked.
+        </p>
+      )}
+      {error && (
+        <p className="text-destructive text-sm" role="alert">
+          {error}
+        </p>
+      )}
+      {load && (
+        <div className="space-y-1 text-sm">
+          <p data-headroom-limit>{limitLabel(load)}</p>
+          <p data-headroom-floor data-known={load.headroom_known ? "true" : "false"} className={load.headroom_known ? "font-medium" : "text-muted-foreground"}>
+            {headroomLabel(load)}
+          </p>
+          {lost.map((c) => (
+            <p key={c.name} className="text-xs text-amber-700 dark:text-amber-300" data-headroom-card={c.name}>
+              {c.name} lost {formatNumberShort(c.rx_miss_window + c.rx_no_buf_window)} packets before the dataplane saw them in the window
+              {c.tx_error_window > 0 && ` and failed to send ${formatNumberShort(c.tx_error_window)}`}.
+            </p>
+          ))}
+          <p className="text-muted-foreground text-xs tabular-nums">
+            Buffers {formatNumberShort(load.buffers_used)} of {formatNumberShort(load.buffers_total)} in use · workers{" "}
+            {load.workers.map((w) => `${w.worker}: ${formatPps(w.pps_in)}`).join(", ")}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const formatNumberShort = (n: number) => n.toLocaleString("en-US")
 
 function MemoryBar({ sys }: { sys: SystemInfo & { memory_total_bytes: number } }) {
   const total = sys.memory_total_bytes
