@@ -504,7 +504,10 @@ sequenceDiagram
   the activity dialog, the schedule card, and the Routers, Users, Change log, My account, Update
   and SD-WAN pages (#122, #123); the Interfaces page with its form and cards, the change review,
   the staged changes, the pending banners, the clear dialog and the shared fields and sections
-  every router page uses (#124).
+  every router page uses (#124); the configuration editor, the router's Settings, System and
+  Console pages and the Tunnels page with its steering and certificates (#125). From #125 the
+  pages' JSX text and text attributes are wrapped by a script and reviewed by hand; a component
+  that already has a `t` of its own (a tunnel, a token) calls the translator `tr`.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

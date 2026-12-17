@@ -54,6 +54,7 @@ import {
   type TypedTunnel,
 } from "@/lib/tunnel-config"
 import type { TypedInterface } from "@/lib/typed-config"
+import { useT } from "@/components/i18n-provider"
 
 type Stage = (c: ConfigChange) => void
 
@@ -70,12 +71,13 @@ const mono = (v: string) => <span className="font-mono">{v || "—"}</span>
 
 /** Encrypted or not, as the box's screens say it: a GRE or IPIP tunnel carries its traffic in clear. */
 export function Encryption({ encrypted }: { encrypted: boolean }) {
+  const { t } = useT()
   return encrypted ? (
     <Badge variant="outline" data-encrypted>
       <LockIcon /> encrypted
     </Badge>
   ) : (
-    <Badge variant="destructive" data-not-encrypted title="What the tunnel carries crosses the underlay in clear">
+    <Badge variant="destructive" data-not-encrypted title={t("What the tunnel carries crosses the underlay in clear")}>
       <LockOpenIcon /> {NOT_ENCRYPTED}
     </Badge>
   )
@@ -113,6 +115,7 @@ function TunnelCard({
   onEdit: () => void
   onRemove: () => void
 }) {
+  const { t: tr } = useT()
   const wg = t.mode === "wireguard"
   const ipsec = isProtected({ mode: t.mode, protection: t.protection === "ipsec" })
   return (
@@ -130,8 +133,8 @@ function TunnelCard({
               {live.state}
             </Badge>
           ) : (
-            <Badge variant="secondary" data-tunnel-state="absent" title="The dataplane does not have it: not committed, or refused">
-              not in the dataplane
+            <Badge variant="secondary" data-tunnel-state="absent" title={tr("The dataplane does not have it: not committed, or refused")}>
+              {tr("not in the dataplane")}
             </Badge>
           )}
         </CardTitle>
@@ -149,7 +152,7 @@ function TunnelCard({
       </CardHeader>
       <CardContent className="space-y-4">
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Item label="Source → destination">
+          <Item label={tr("Source → destination")}>
             <span className="font-mono">
               {t.source_interface ? (
                 <span data-source-interface={t.source_interface}>
@@ -167,23 +170,23 @@ function TunnelCard({
               </span>
             )}
           </Item>
-          <Item label="Underlay table">{t.underlay_vrf ? `vrf ${t.underlay_vrf}` : "default"}</Item>
-          <Item label="Addresses">{mono([...(iface?.ipv4 ?? []), ...(iface?.ipv6 ?? [])].join(", "))}</Item>
-          <Item label="Overlay table">{iface?.vrf ? `vrf ${iface.vrf}` : "default"}</Item>
-          <Item label="MTU / overhead">{live ? `${live.mtu} / ${live.overhead_bytes} bytes` : "—"}</Item>
-          <Item label="TCP MSS clamp">{iface?.tcp_mss ? `${iface.tcp_mss} (IPv6 ${iface.tcp_mss - 20})` : "none"}</Item>
-          <Item label="Linux">{mono(live?.linux_name ?? "")}</Item>
+          <Item label={tr("Underlay table")}>{t.underlay_vrf ? `vrf ${t.underlay_vrf}` : "default"}</Item>
+          <Item label={tr("Addresses")}>{mono([...(iface?.ipv4 ?? []), ...(iface?.ipv6 ?? [])].join(", "))}</Item>
+          <Item label={tr("Overlay table")}>{iface?.vrf ? `vrf ${iface.vrf}` : "default"}</Item>
+          <Item label={tr("MTU / overhead")}>{live ? `${live.mtu} / ${live.overhead_bytes} bytes` : "—"}</Item>
+          <Item label={tr("TCP MSS clamp")}>{iface?.tcp_mss ? `${iface.tcp_mss} (IPv6 ${iface.tcp_mss - 20})` : "none"}</Item>
+          <Item label={tr("Linux")}>{mono(live?.linux_name ?? "")}</Item>
         </dl>
         {wg && (
           <section className="space-y-3 rounded-md border p-3" data-wireguard>
             <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Item label="This box's public key">
+              <Item label={tr("This box's public key")}>
                 {t.public_key ? (
                   <span className="flex items-center gap-1">
                     <span className="font-mono text-xs break-all" data-public-key>
                       {t.public_key}
                     </span>
-                    <Button variant="ghost" size="icon" className="size-6" aria-label="Copy the public key" onClick={() => copy(t.public_key)}>
+                    <Button variant="ghost" size="icon" className="size-6" aria-label={tr("Copy the public key")} onClick={() => copy(t.public_key)}>
                       <CopyIcon />
                     </Button>
                   </span>
@@ -191,18 +194,18 @@ function TunnelCard({
                   "no private key"
                 )}
               </Item>
-              <Item label="Listen port">{t.listen_port || WG_PORT}</Item>
-              <Item label="Keys">
+              <Item label={tr("Listen port")}>{t.listen_port || WG_PORT}</Item>
+              <Item label={tr("Keys")}>
                 private {t.private_key_set ? "set" : "not set"}, preshared {t.preshared_key_set ? "set" : "none"}
               </Item>
-              <Item label="Keepalive">{t.keepalive ? `${t.keepalive} s` : "none"}</Item>
-              <Item label="Peer's public key">
+              <Item label={tr("Keepalive")}>{t.keepalive ? `${t.keepalive} s` : "none"}</Item>
+              <Item label={tr("Peer's public key")}>
                 <span className="font-mono text-xs break-all">{t.peer_public_key || "—"}</span>
               </Item>
-              <Item label="Peer allowed from">{mono(t.allowed_prefixes.join(", ") || "any address")}</Item>
+              <Item label={tr("Peer allowed from")}>{mono(t.allowed_prefixes.join(", ") || "any address")}</Item>
               {live && (
                 <>
-                  <Item label="Peer">
+                  <Item label={tr("Peer")}>
                     <span className="flex flex-wrap items-center gap-2">
                       <PeerState state={live.peer_state} />
                       <span className="font-mono text-xs" data-peer-endpoint>
@@ -210,15 +213,15 @@ function TunnelCard({
                       </span>
                     </span>
                   </Item>
-                  <Item label="Last handshake / packet">
+                  <Item label={tr("Last handshake / packet")}>
                     <span data-handshake>
                       {formatAge(live.handshake_age_seconds)} / {formatAge(live.last_received_seconds)}
                     </span>
                   </Item>
-                  <Item label="Received">
+                  <Item label={tr("Received")}>
                     {formatBytes(live.rx_bytes)} · {formatNumber(live.rx_packets)} packets
                   </Item>
-                  <Item label="Sent">
+                  <Item label={tr("Sent")}>
                     {formatBytes(live.tx_bytes)} · {formatNumber(live.tx_packets)} packets
                   </Item>
                 </>
@@ -245,6 +248,7 @@ function QualityBadge({ s }: { s: QualityState }) {
 
 /** A measured path (#105): how it is probed, its thresholds, the prober's figures and, demoted, why and what it did. */
 function QualityDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
+  const { t: tr } = useT()
   const probe = live?.quality_probe || t.quality_probe || ""
   const stamp = probe === "stamp"
   const st = live?.quality_probe ? qualityState(live) : null
@@ -252,21 +256,21 @@ function QualityDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
   return (
     <section className="space-y-3 rounded-md border p-3" data-quality={t.name}>
       <h3 className="flex items-center gap-2 text-sm font-medium">
-        Path quality {live?.quality_probe ? <QualityBadge s={live} /> : <Badge variant="secondary">not measured yet</Badge>}
+        Path quality {live?.quality_probe ? <QualityBadge s={live} /> : <Badge variant="secondary">{tr("not measured yet")}</Badge>}
         {live?.quality_since_seconds !== undefined && live.quality_since_seconds >= 0 && st !== "unreadable" && (
           <span className="text-muted-foreground text-xs font-normal">for {formatSpan(live.quality_since_seconds)}</span>
         )}
       </h3>
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Item label="Probe">
+        <Item label={tr("Probe")}>
           <span data-quality-probe={probe}>
             {PROBE_LABEL[probe] ?? probe} to <span className="font-mono">{live?.quality_destination || t.quality_destination || "the far end"}</span>
           </span>
           <span className="text-muted-foreground block text-xs">{PROBE_HINT[probe]}</span>
         </Item>
-        <Item label="Thresholds">{thresholdsText(t)}</Item>
+        <Item label={tr("Thresholds")}>{thresholdsText(t)}</Item>
         {st === "unreadable" ? (
-          <Item label="Measured">
+          <Item label={tr("Measured")}>
             <span className="text-amber-600 dark:text-amber-400" data-quality-unreadable>
               the prober cannot be read{live?.quality_unreadable ? `: ${live.quality_unreadable}` : ""}
             </span>
@@ -274,13 +278,13 @@ function QualityDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
         ) : (
           live?.quality_probe && (
             <>
-              <Item label="Measured, last 5 s">
+              <Item label={tr("Measured, last 5 s")}>
                 <span data-quality-figures>
                   loss {figure(live.quality_loss_percent, "%")}, latency {figure(live.quality_latency_ms, " ms")}, jitter {figure(live.quality_jitter_ms, " ms")}
                 </span>
                 <span className="text-muted-foreground block text-xs">{live.quality_probes ?? 0} probes</span>
               </Item>
-              <Item label="Each way">
+              <Item label={tr("Each way")}>
                 {stamp ? (
                   <span data-quality-each-way>
                     out: loss {figure(live.quality_out_loss_percent, "%")}, jitter {figure(live.quality_out_jitter_ms, " ms")}; back: loss{" "}
@@ -288,7 +292,7 @@ function QualityDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
                   </span>
                 ) : (
                   <span className="text-muted-foreground" data-quality-each-way="none">
-                    no one-way figure: ICMP gives the round trip only
+                    {tr("no one-way figure: ICMP gives the round trip only")}
                   </span>
                 )}
               </Item>
@@ -313,24 +317,25 @@ function QualityDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
 
 /** Every measured path at a glance, as `show quality` lists them (#105). */
 function QualityTable({ live }: { live: TunnelState[] }) {
+  const { t } = useT()
   const paths = live.filter((l) => l.quality_probe)
   if (!paths.length) return null
   return (
     <Card data-quality-table>
       <CardHeader>
-        <CardTitle>Path quality</CardTitle>
+        <CardTitle>{t("Path quality")}</CardTitle>
         <CardDescription>Each measured tunnel over the last 5 s of probes; a demoted path still carries traffic when nothing better is up.</CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-muted-foreground text-left text-xs">
             <tr>
-              <th className="py-1 pr-3 font-normal">Tunnel</th>
-              <th className="py-1 pr-3 font-normal">By</th>
-              <th className="py-1 pr-3 text-right font-normal">Loss</th>
-              <th className="py-1 pr-3 text-right font-normal">Latency</th>
-              <th className="py-1 pr-3 text-right font-normal">Jitter</th>
-              <th className="py-1 font-normal">State</th>
+              <th className="py-1 pr-3 font-normal">{t("Tunnel")}</th>
+              <th className="py-1 pr-3 font-normal">{t("By")}</th>
+              <th className="py-1 pr-3 text-right font-normal">{t("Loss")}</th>
+              <th className="py-1 pr-3 text-right font-normal">{t("Latency")}</th>
+              <th className="py-1 pr-3 text-right font-normal">{t("Jitter")}</th>
+              <th className="py-1 font-normal">{t("State")}</th>
             </tr>
           </thead>
           <tbody>
@@ -364,15 +369,16 @@ function IkeState({ state }: { state: string }) {
 
 /** An IPsec tunnel: how it authenticates and what it offers, and what IKE has agreed now. */
 function IpsecDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
+  const { t: tr } = useT()
   const list = (v: string[] | undefined, dflt: string[]) => (v?.length ? v.join(", ") : `default: ${dflt.join(", ")}`)
   const children = live?.child_sas ?? []
   return (
     <section className="space-y-3 rounded-md border p-3" data-ipsec>
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Item label="Authentication">
+        <Item label={tr("Authentication")}>
           {t.ike_certificate ? (
             <span>
-              certificate <span className="font-mono">{t.ike_certificate}</span>, CA <span className="font-mono">{t.ike_ca || "—"}</span>
+              certificate <span className="font-mono">{t.ike_certificate}</span>{tr(", CA")} <span className="font-mono">{t.ike_ca || "—"}</span>
             </span>
           ) : t.ike_preshared_key_set ? (
             "preshared key, set"
@@ -380,23 +386,23 @@ function IpsecDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
             "none set"
           )}
         </Item>
-        <Item label="Local / remote id">
+        <Item label={tr("Local / remote id")}>
           <span className="font-mono text-xs">
             {t.ike_local_id || "the source address"} / {t.ike_remote_id || "any"}
           </span>
         </Item>
-        <Item label="Lifetimes / DPD">
+        <Item label={tr("Lifetimes / DPD")}>
           IKE {t.ike_lifetime || 14400} s, CHILD {t.sa_lifetime || 3600} s, dpd {t.dpd === 0 ? "off" : `${t.dpd && t.dpd > 0 ? t.dpd : 10} s`}
         </Item>
-        <Item label="Selectors">
+        <Item label={tr("Selectors")}>
           {t.ike_local_selectors?.length || t.ike_remote_selectors?.length
             ? `${t.ike_local_selectors?.join(", ") || "any"} ⇄ ${t.ike_remote_selectors?.join(", ") || "any"}`
             : "everything: the routing decides"}
         </Item>
-        <Item label="IKE proposals">
+        <Item label={tr("IKE proposals")}>
           <span className="font-mono text-xs break-all">{list(t.ike_proposals, DEFAULT_IKE.slice(0, 1).concat(`${DEFAULT_IKE.length - 1} more`))}</span>
         </Item>
-        <Item label="ESP proposals">
+        <Item label={tr("ESP proposals")}>
           <span className="font-mono text-xs break-all">{list(t.esp_proposals, DEFAULT_ESP)}</span>
         </Item>
       </dl>
@@ -407,26 +413,26 @@ function IpsecDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
           </p>
         ) : (
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Item label="IKE SA">
+            <Item label={tr("IKE SA")}>
               <span className="flex flex-wrap items-center gap-2">
                 <IkeState state={live.ike_state ?? ""} />
                 {(live.ike_established_seconds ?? -1) >= 0 && <span className="text-xs">{formatSpan(live.ike_established_seconds ?? -1)} old</span>}
               </span>
             </Item>
-            <Item label="Peer now">
+            <Item label={tr("Peer now")}>
               <span className="font-mono text-xs" data-ike-peer>
                 {live.ike_peer || (t.destination ? "—" : "waiting for a peer")}
               </span>
               {live.ike_peer_behind_nat && (
                 <Badge variant="secondary" className="ml-2" data-behind-nat>
-                  behind NAT
+                  {tr("behind NAT")}
                 </Badge>
               )}
             </Item>
-            <Item label="IKE suite">
+            <Item label={tr("IKE suite")}>
               <span className="font-mono text-xs break-all">{live.ike_suite || "—"}</span>
             </Item>
-            <Item label="Last failure">
+            <Item label={tr("Last failure")}>
               <span className="text-xs" data-last-failure>
                 {live.last_failure ? `${live.last_failure_at}: ${live.last_failure}` : "none recorded"}
               </span>
@@ -438,12 +444,12 @@ function IpsecDetails({ t, live }: { t: TypedTunnel; live?: TunnelState }) {
           <table className="w-full text-xs">
             <thead className="text-muted-foreground text-left">
               <tr>
-                <th className="pr-3 font-normal">CHILD SA (in / out)</th>
-                <th className="pr-3 font-normal">State</th>
-                <th className="pr-3 font-normal">Age / rekey in</th>
-                <th className="pr-3 font-normal">Suite</th>
-                <th className="pr-3 font-normal">In</th>
-                <th className="font-normal">Out</th>
+                <th className="pr-3 font-normal">{tr("CHILD SA (in / out)")}</th>
+                <th className="pr-3 font-normal">{tr("State")}</th>
+                <th className="pr-3 font-normal">{tr("Age / rekey in")}</th>
+                <th className="pr-3 font-normal">{tr("Suite")}</th>
+                <th className="pr-3 font-normal">{tr("In")}</th>
+                <th className="font-normal">{tr("Out")}</th>
               </tr>
             </thead>
             <tbody>
@@ -502,6 +508,7 @@ export function TunnelsSection({
   /** The path's quality is measured (0.156.16, #105). */
   quality?: boolean
 }) {
+  const { t: tr } = useT()
   const [editing, setEditing] = useState<{ name: string; isNew: boolean } | null>(null)
   const iface = (n: string) => interfaces.find((i) => i.name === n)
   const translates = live.some((l) => l.cgnat_translates)
@@ -525,7 +532,7 @@ export function TunnelsSection({
           <CardContent className="flex gap-2 text-sm">
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
             <span>
-              This router has a CGNAT pool: a subscriber&apos;s traffic into a tunnel is translated, unless the pool has <code>bypass destination</code> for the far
+              This router has a CGNAT pool: a subscriber&apos;s traffic into a tunnel is translated, unless the pool has <code>{tr("bypass destination")}</code> for the far
               side.
             </span>
           </CardContent>
@@ -533,7 +540,7 @@ export function TunnelsSection({
       )}
       <Card>
         <CardHeader>
-          <CardTitle>Tunnels</CardTitle>
+          <CardTitle>{tr("Tunnels")}</CardTitle>
           <CardDescription>
             GRE and IPIP carry their traffic in clear; WireGuard{ipsec ? " and IPsec encrypt" : " encrypts"} it. Each tunnel is an interface, tun0 to tun1023.
           </CardDescription>
@@ -547,7 +554,7 @@ export function TunnelsSection({
         </CardHeader>
         {tunnels.length === 0 && (
           <CardContent>
-            <p className="text-muted-foreground text-sm">No tunnel is configured.</p>
+            <p className="text-muted-foreground text-sm">{tr("No tunnel is configured.")}</p>
           </CardContent>
         )}
       </Card>
@@ -597,6 +604,7 @@ function KeyField({
   error?: string
   onChange: (action: KeyAction, text: string) => void
 }) {
+  const { t } = useT()
   const actions: [KeyAction, string][] = [
     ...(held ? [["keep", "keep the one set"] as [KeyAction, string]] : optional ? [["keep", "none"] as [KeyAction, string]] : []),
     ["generate", "generate on the router"],
@@ -619,7 +627,7 @@ function KeyField({
         </SelectContent>
       </Select>
       {action === "type" && (
-        <TextField label={`${label}, base64`} type="password" value={text} onChange={(v) => onChange(action, v)} error={error ?? null} hint="never shown again" />
+        <TextField label={`${label}, base64`} type="password" value={text} onChange={(v) => onChange(action, v)} error={error ?? null} hint={t("never shown again")} />
       )}
       {action !== "type" && error && <span className="text-destructive text-xs">{error}</span>}
     </div>
@@ -653,6 +661,7 @@ function TunnelDialog({
   /** The box measures a path's quality (0.156.16). */
   quality: boolean
 }) {
+  const { t } = useT()
   const [f, setF] = useState<TunnelForm>(before ?? tunnelForm(name))
   const [shown, setShown] = useState(false)
   if (open !== shown) {
@@ -678,11 +687,11 @@ function TunnelDialog({
           <DialogDescription>An empty field is no statement: the box&apos;s default. Lists take commas or spaces.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {isNew ? text("name", "Name", "tun0", "tun0 to tun1023") : <TextField label="Name" value={f.name} onChange={() => {}} disabled />}
+          {isNew ? text("name", "Name", "tun0", "tun0 to tun1023") : <TextField label={t("Name")} value={f.name} onChange={() => {}} disabled />}
           <div className="grid gap-1">
-            <Label className="text-xs">Mode</Label>
+            <Label className="text-xs">{t("Mode")}</Label>
             <Select value={f.mode || "gre"} onValueChange={(v) => set({ mode: v as Mode })}>
-              <SelectTrigger className="h-8 w-full" aria-label="Mode">
+              <SelectTrigger className="h-8 w-full" aria-label={t("Mode")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -697,24 +706,24 @@ function TunnelDialog({
           </div>
           {candidates || f.sourceInterface ? (
             <div className="grid gap-1" data-source-kind>
-              <Label className="text-xs">Source</Label>
+              <Label className="text-xs">{t("Source")}</Label>
               <div className="flex gap-2">
                 <Select
                   value={following ? "interface" : "address"}
                   onValueChange={(v) => set(v === "interface" ? { source: "", sourceInterface: (candidates?.find((c) => c.addressed) ?? candidates?.[0])?.name ?? "" } : { source: "", sourceInterface: "" })}
                 >
-                  <SelectTrigger className="h-8 w-40 shrink-0" aria-label="Address or interface">
+                  <SelectTrigger className="h-8 w-40 shrink-0" aria-label={t("Address or interface")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="address">an address</SelectItem>
+                    <SelectItem value="address">{t("an address")}</SelectItem>
                     <SelectItem value="interface">an interface&apos;s address</SelectItem>
                   </SelectContent>
                 </Select>
                 {following ? (
                   <Select value={f.sourceInterface} onValueChange={(v) => set({ sourceInterface: v })}>
-                    <SelectTrigger className="h-8 w-full font-mono" aria-label="Interface followed">
-                      <SelectValue placeholder="an interface" />
+                    <SelectTrigger className="h-8 w-full font-mono" aria-label={t("Interface followed")}>
+                      <SelectValue placeholder={t("an interface")} />
                     </SelectTrigger>
                     <SelectContent>
                       {(candidates ?? []).map((c) => (
@@ -727,7 +736,7 @@ function TunnelDialog({
                     </SelectContent>
                   </Select>
                 ) : (
-                  <Input className="h-8 font-mono" aria-label="Source" value={f.source} placeholder="203.0.113.10" onChange={(ev) => set({ source: ev.target.value })} />
+                  <Input className="h-8 font-mono" aria-label={t("Source")} value={f.source} placeholder="203.0.113.10" onChange={(ev) => set({ source: ev.target.value })} />
                 )}
               </div>
               {e.source || e.sourceInterface ? (
@@ -760,10 +769,10 @@ function TunnelDialog({
         </div>
         {wg && (
           <section className="space-y-3 rounded-md border p-3">
-            <h3 className="text-sm font-medium">WireGuard</h3>
+            <h3 className="text-sm font-medium">{t("WireGuard")}</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <KeyField
-                label="Private key"
+                label={t("Private key")}
                 action={f.privateKey}
                 text={f.privateText}
                 held={f.privateHeld}
@@ -776,7 +785,7 @@ function TunnelDialog({
               {text("allowed", "Peer allowed from", "any address", "the prefixes the peer may send from")}
               {text("keepalive", "Keepalive (s)", "none", "behind NAT it holds the mapping open")}
               <KeyField
-                label="Preshared key"
+                label={t("Preshared key")}
                 action={f.preshared}
                 text={f.presharedText}
                 held={f.presharedHeld}
@@ -789,11 +798,11 @@ function TunnelDialog({
           </section>
         )}
         {f.mode === "gre" && (ipsec || f.protection) && (
-          <SwitchField label="Protect with IPsec (GRE over IPsec)" checked={f.protection} onChange={(protection) => set({ protection })} />
+          <SwitchField label={t("Protect with IPsec (GRE over IPsec)")} checked={f.protection} onChange={(protection) => set({ protection })} />
         )}
         {protectedNow && <IpsecFields f={f} e={e} set={set} store={store} />}
         {(quality || !!before?.qProbe) && <QualityFormFields f={f} e={e} set={set} />}
-        <SwitchField label="Shut down" checked={f.shutdown} onChange={(shutdown) => set({ shutdown })} />
+        <SwitchField label={t("Shut down")} checked={f.shutdown} onChange={(shutdown) => set({ shutdown })} />
         <DialogFooter className="items-center">
           {problem && (
             <span className="text-destructive mr-auto text-xs" data-tunnel-problem>
@@ -801,7 +810,7 @@ function TunnelDialog({
             </span>
           )}
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             disabled={!!problem || change.lines.length === 0}
@@ -810,7 +819,7 @@ function TunnelDialog({
               onClose()
             }}
           >
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -820,12 +829,13 @@ function TunnelDialog({
 
 /** The preshared key: kept, made here and shown once so the peer can be given it, or typed. */
 function PskField({ f, error, set }: { f: TunnelForm; error?: string; set: (p: Partial<TunnelForm>) => void }) {
+  const { t } = useT()
   const actions: [KeyAction, string][] = [...(f.pskHeld ? [["keep", "keep the one set"] as [KeyAction, string]] : []), ["generate", "generate here"], ["type", "type one"]]
   return (
     <div className="grid gap-1 sm:col-span-2" data-psk>
-      <Label className="text-xs">Preshared key</Label>
+      <Label className="text-xs">{t("Preshared key")}</Label>
       <Select value={f.psk} onValueChange={(v) => set({ psk: v as KeyAction, pskText: v === "generate" ? generatePsk() : "" })}>
-        <SelectTrigger className="h-8 w-full" aria-label="Preshared key">
+        <SelectTrigger className="h-8 w-full" aria-label={t("Preshared key")}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -841,14 +851,14 @@ function PskField({ f, error, set }: { f: TunnelForm; error?: string; set: (p: P
           <span className="font-mono text-xs break-all" data-generated-psk>
             {f.pskText}
           </span>
-          <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label="Copy the preshared key" onClick={() => copy(f.pskText, "Preshared key")}>
+          <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label={t("Copy the preshared key")} onClick={() => copy(f.pskText, "Preshared key")}>
             <CopyIcon />
           </Button>
         </div>
       )}
-      {f.psk === "generate" && <span className="text-muted-foreground text-xs">The peer needs this same key. It is shown only here: once staged, nobody sees it again.</span>}
+      {f.psk === "generate" && <span className="text-muted-foreground text-xs">{t("The peer needs this same key. It is shown only here: once staged, nobody sees it again.")}</span>}
       {f.psk === "type" && (
-        <TextField label="Preshared key, typed" type="password" value={f.pskText} onChange={(pskText) => set({ pskText })} error={error ?? null} hint="16 to 128 characters; never shown again" />
+        <TextField label={t("Preshared key, typed")} type="password" value={f.pskText} onChange={(pskText) => set({ pskText })} error={error ?? null} hint={t("16 to 128 characters; never shown again")} />
       )}
       {f.psk !== "type" && error && <span className="text-destructive text-xs">{error}</span>}
     </div>
@@ -878,22 +888,23 @@ function StoreSelect({ label, value, items, error, onChange }: { label: string; 
 
 /** IPsec's statements: authentication, identities, what is offered, and the selectors. */
 function IpsecFields({ f, e, set, store }: { f: TunnelForm; e: Record<string, string>; set: (p: Partial<TunnelForm>) => void; store?: PkiItem[] }) {
+  const { t } = useT()
   const text = (k: keyof TunnelForm, label: string, placeholder?: string, hint?: string) => (
     <TextField label={label} value={String(f[k])} onChange={(v) => set({ [k]: v })} error={e[k] ?? null} placeholder={placeholder} hint={hint} />
   )
   return (
     <section className="space-y-3 rounded-md border p-3" data-ipsec-fields>
-      <h3 className="text-sm font-medium">IPsec (IKEv2)</h3>
+      <h3 className="text-sm font-medium">{t("IPsec (IKEv2)")}</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="grid gap-1 sm:col-span-2">
-          <Label className="text-xs">Authentication</Label>
+          <Label className="text-xs">{t("Authentication")}</Label>
           <Select value={f.auth} onValueChange={(v) => set({ auth: v as TunnelForm["auth"] })}>
-            <SelectTrigger className="h-8 w-full" aria-label="Authentication">
+            <SelectTrigger className="h-8 w-full" aria-label={t("Authentication")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="psk">a preshared key</SelectItem>
-              <SelectItem value="certificate">a certificate from the store</SelectItem>
+              <SelectItem value="psk">{t("a preshared key")}</SelectItem>
+              <SelectItem value="certificate">{t("a certificate from the store")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -901,7 +912,7 @@ function IpsecFields({ f, e, set, store }: { f: TunnelForm; e: Record<string, st
           <PskField f={f} error={e.psk} set={set} />
         ) : (
           <>
-            <StoreSelect label="Certificate" value={f.certificate} items={(store ?? []).filter((i) => i.kind === "certificate")} error={e.certificate} onChange={(certificate) => set({ certificate })} />
+            <StoreSelect label={t("Certificate")} value={f.certificate} items={(store ?? []).filter((i) => i.kind === "certificate")} error={e.certificate} onChange={(certificate) => set({ certificate })} />
             <StoreSelect label="CA" value={f.ca} items={(store ?? []).filter((i) => i.kind === "ca")} error={e.ca} onChange={(ca) => set({ ca })} />
           </>
         )}
@@ -921,6 +932,7 @@ function IpsecFields({ f, e, set, store }: { f: TunnelForm; e: Record<string, st
 
 /** The path's quality (#105): how it is probed, the thresholds past which it is demoted, and the timers. */
 function QualityFormFields({ f, e, set }: { f: TunnelForm; e: Record<string, string>; set: (p: Partial<TunnelForm>) => void }) {
+  const { t } = useT()
   const text = (k: keyof TunnelForm, label: string, placeholder?: string, hint?: string) => (
     <TextField label={label} value={String(f[k])} onChange={(v) => set({ [k]: v })} error={e[k] ?? null} placeholder={placeholder} hint={hint} />
   )
@@ -929,18 +941,18 @@ function QualityFormFields({ f, e, set }: { f: TunnelForm; e: Record<string, str
   const thresholds = [f.qLoss, f.qLatency, f.qJitter].some((v) => v.trim())
   return (
     <section className="space-y-3 rounded-md border p-3" data-quality-fields>
-      <h3 className="text-sm font-medium">Path quality</h3>
+      <h3 className="text-sm font-medium">{t("Path quality")}</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="grid gap-1">
-          <Label className="text-xs">Probe</Label>
+          <Label className="text-xs">{t("Probe")}</Label>
           <Select value={f.qProbe || "none"} onValueChange={(v) => set({ qProbe: (v === "none" ? "" : v) as Probe })}>
-            <SelectTrigger className="h-8 w-full" aria-label="Probe">
+            <SelectTrigger className="h-8 w-full" aria-label={t("Probe")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="none">not measured</SelectItem>
-              <SelectItem value="stamp">STAMP: a Prisma at the far end</SelectItem>
-              <SelectItem value="icmp">ICMP: anybody else</SelectItem>
+              <SelectItem value="none">{t("not measured")}</SelectItem>
+              <SelectItem value="stamp">{t("STAMP: a Prisma at the far end")}</SelectItem>
+              <SelectItem value="icmp">{t("ICMP: anybody else")}</SelectItem>
             </SelectContent>
           </Select>
           <span className="text-muted-foreground text-xs">{f.qProbe ? PROBE_HINT[f.qProbe] : "removing the probe removes every quality statement"}</span>

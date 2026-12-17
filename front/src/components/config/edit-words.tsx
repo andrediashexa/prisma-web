@@ -19,6 +19,7 @@ import {
   type ReplaceForm,
 } from "@/lib/edit-words"
 import type { Diagnostic, EditResponse } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /**
  * `replace pattern` and `rename` (Prisma 0.151.13, #74): a pattern replaced statement by
@@ -37,6 +38,7 @@ export function EditWords({
   path: string[]
   onApplied: (edit: { path: string[]; lines: string[]; diagnostics: Diagnostic[] }) => void
 }) {
+  const { t } = useT()
   const [replace, setReplace] = useState<ReplaceForm>({ pattern: "", replacement: "", upto: "" })
   const [rename, setRename] = useState<RenameForm>({ kind: "cgnat-pool", name: "", to: "", asn: "" })
   const [busy, setBusy] = useState(false)
@@ -64,24 +66,24 @@ export function EditWords({
 
   return (
     <section className="mt-6 space-y-3" data-edit-words>
-      <h3 className="text-sm font-medium">Replace or rename</h3>
+      <h3 className="text-sm font-medium">{t("Replace or rename")}</h3>
       <Tabs defaultValue="replace" onValueChange={() => (setPreview(null), setRefusal(null))}>
         <TabsList>
-          <TabsTrigger value="replace">Replace</TabsTrigger>
-          <TabsTrigger value="rename">Rename</TabsTrigger>
+          <TabsTrigger value="replace">{t("Replace")}</TabsTrigger>
+          <TabsTrigger value="rename">{t("Rename")}</TabsTrigger>
         </TabsList>
         <TabsContent value="replace" className="space-y-3">
           <p className="text-muted-foreground text-xs">
             A regular expression, matched in each statement of {at} on its own; the level&apos;s own header is not touched. \1 in the
             replacement is the first group.
           </p>
-          <TextField label="Pattern" value={replace.pattern} placeholder="block-size 512" onChange={(pattern) => setReplace((f) => ({ ...f, pattern }))} />
-          <TextField label="Replacement" value={replace.replacement} placeholder="block-size 1024" onChange={(replacement) => setReplace((f) => ({ ...f, replacement }))} />
+          <TextField label={t("Pattern")} value={replace.pattern} placeholder={t("block-size 512")} onChange={(pattern) => setReplace((f) => ({ ...f, pattern }))} />
+          <TextField label={t("Replacement")} value={replace.replacement} placeholder={t("block-size 1024")} onChange={(replacement) => setReplace((f) => ({ ...f, replacement }))} />
           <TextField
-            label="At most (substitutions)"
+            label={t("At most (substitutions)")}
             value={replace.upto}
             numeric
-            placeholder="every match"
+            placeholder={t("every match")}
             error={replace.upto && replaceWhy?.startsWith("upto") ? replaceWhy : undefined}
             onChange={(upto) => setReplace((f) => ({ ...f, upto }))}
           />
@@ -90,25 +92,25 @@ export function EditWords({
               {busy && <Loader2Icon className="animate-spin" />} Preview
             </Button>
             <Button type="button" disabled={busy || !!replaceWhy} onClick={() => send(replaceLine(replace, false), path, false)}>
-              Replace in the candidate
+              {t("Replace in the candidate")}
             </Button>
           </div>
         </TabsContent>
         <TabsContent value="rename" className="space-y-3">
-          <p className="text-muted-foreground text-xs">The box renames it and every reference to it it can follow, or refuses the whole rename.</p>
+          <p className="text-muted-foreground text-xs">{t("The box renames it and every reference to it it can follow, or refuses the whole rename.")}</p>
           <ChoiceField<RenameKind>
-            label="What"
+            label={t("What")}
             value={rename.kind}
             onChange={(v) => v && setRename((f) => ({ ...f, kind: v }))}
             options={RENAME_KINDS.map((k) => [k.value, k.label] as [RenameKind, string])}
           />
-          {rename.kind === "peer-group" && <TextField label="BGP AS" value={rename.asn} numeric placeholder="65000" onChange={(asn) => setRename((f) => ({ ...f, asn }))} />}
+          {rename.kind === "peer-group" && <TextField label={t("BGP AS")} value={rename.asn} numeric placeholder="65000" onChange={(asn) => setRename((f) => ({ ...f, asn }))} />}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <TextField label="Current name" value={rename.name} onChange={(name) => setRename((f) => ({ ...f, name }))} />
-            <TextField label="New name" value={rename.to} onChange={(to) => setRename((f) => ({ ...f, to }))} />
+            <TextField label={t("Current name")} value={rename.name} onChange={(name) => setRename((f) => ({ ...f, name }))} />
+            <TextField label={t("New name")} value={rename.to} onChange={(to) => setRename((f) => ({ ...f, to }))} />
           </div>
           <Button type="button" disabled={busy || !!renameWhy} onClick={() => send(renameLine(rename), [], false)}>
-            Rename in the candidate
+            {t("Rename in the candidate")}
           </Button>
         </TabsContent>
       </Tabs>

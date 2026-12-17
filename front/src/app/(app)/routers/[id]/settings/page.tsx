@@ -32,6 +32,7 @@ import {
 } from "@/lib/config-model"
 import { roleAtLeast, routerApi } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 /** A mode instance added in this session, before its first line exists on the box. */
 interface Draft {
@@ -47,6 +48,7 @@ function sameHeads(template: string[], concrete: string[]) {
 }
 
 export default function SettingsPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const myRole = useRouterRole(id)
   const { access, readOnly } = useRouterAccess(id)
@@ -103,7 +105,7 @@ export default function SettingsPage() {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]">
       <Card className="h-fit">
         <CardHeader>
-          <CardTitle>Settings</CardTitle>
+          <CardTitle>{t("Settings")}</CardTitle>
           <CardDescription>
             Every part of the configuration, read from revision {tree.revision}.{" "}
             {grammar.source.startsWith("box") ? `Grammar from the router (${grammar.source.slice(4)}).` : "Grammar from the vendored coverage map."}
@@ -112,7 +114,7 @@ export default function SettingsPage() {
         <CardContent className="space-y-3">
           <div className="relative">
             <SearchIcon className="text-muted-foreground absolute top-2.5 left-2 size-4" />
-            <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" className="pl-8" />
+            <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("Filter")} className="pl-8" />
           </div>
           <nav className="max-h-[60vh] space-y-3 overflow-y-auto text-sm">
             {[...nav.entries()].map(([title, list]) => (
@@ -147,7 +149,7 @@ export default function SettingsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {current.lines.length === 0 && <p className="text-muted-foreground text-sm">Nothing set here yet.</p>}
+            {current.lines.length === 0 && <p className="text-muted-foreground text-sm">{t("Nothing set here yet.")}</p>}
             {current.lines.map((l) => {
               const st = l.statement ? mode.groups[l.statement[0]].statements[l.statement[1]] : null
               return (
@@ -159,7 +161,7 @@ export default function SettingsPage() {
                     </Badge>
                   ) : (
                     !st && (
-                      <Badge variant="outline" title="No statement of the grammar matches it: shown read-only.">
+                      <Badge variant="outline" title={t("No statement of the grammar matches it: shown read-only.")}>
                         read-only
                       </Badge>
                     )
@@ -263,7 +265,7 @@ export default function SettingsPage() {
       <ChangeReview
         routerId={id}
         candidateId={cc.candidateId}
-        title="Apply settings"
+        title={t("Apply settings")}
         onClose={cc.closeReview}
         onStale={cc.reopen}
         onCommitted={() => {
@@ -287,16 +289,17 @@ function AddDialog({
   onClose: () => void
   onPick: (s: Statement) => void
 }) {
+  const { t } = useT()
   const [q, setQ] = useState("")
   const shown = statements.filter(({ s }) => s.syntax.toLowerCase().includes(q.toLowerCase()))
   return (
     <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Add a setting</DialogTitle>
+          <DialogTitle>{t("Add a setting")}</DialogTitle>
           <DialogDescription>{target?.mode.title}: what the VTY takes here.</DialogDescription>
         </DialogHeader>
-        <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search, e.g. mtu, neighbor, timeout" />
+        <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search, e.g. mtu, neighbor, timeout")} />
         <div className="max-h-[50vh] space-y-1 overflow-y-auto">
           {shown.map(({ s, group }) => (
             <button key={`${group}-${s.syntax}`} onClick={() => onPick(s)} className="hover:bg-accent block w-full rounded px-2 py-1.5 text-left">
@@ -304,7 +307,7 @@ function AddDialog({
               {group !== target?.mode.title && <span className="text-muted-foreground ml-2 text-xs">{group}</span>}
             </button>
           ))}
-          {shown.length === 0 && <p className="text-muted-foreground p-2 text-sm">No setting matches.</p>}
+          {shown.length === 0 && <p className="text-muted-foreground p-2 text-sm">{t("No setting matches.")}</p>}
         </div>
       </DialogContent>
     </Dialog>
@@ -322,6 +325,7 @@ function StatementDialog({
   onClose: () => void
   onSave: (line: string) => void
 }) {
+  const { t } = useT()
   const [form, setForm] = useState<FormState | null>(null)
   const [shownFor, setShownFor] = useState<typeof editing>(null)
   // The VTY's own verdict on the line (ValidateLines, Prisma 0.149.20); null until asked.
@@ -375,18 +379,18 @@ function StatementDialog({
           </p>
         )}
         {verdict === "unavailable" && (
-          <p className="text-muted-foreground text-sm">This router cannot check lines before staging them (Prisma before 0.149.20).</p>
+          <p className="text-muted-foreground text-sm">{t("This router cannot check lines before staging them (Prisma before 0.149.20).")}</p>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="outline" disabled={!line || checking} onClick={check}>
             {checking && <Loader2Icon className="animate-spin" />}
-            Check with the router
+            {t("Check with the router")}
           </Button>
           <Button disabled={!line} onClick={() => line && onSave(line)}>
-            Add to the changes
+            {t("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -403,6 +407,7 @@ function CreateDialog({
   onClose: () => void
   onCreate: (element: string) => void
 }) {
+  const { t } = useT()
   const [form, setForm] = useState<FormState>(emptyForm())
   const [shownFor, setShownFor] = useState<typeof creating>(null)
   if (creating !== shownFor) {
@@ -424,10 +429,10 @@ function CreateDialog({
         {built && "error" in built && <p className="text-muted-foreground text-sm">{built.error}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button disabled={!built || "error" in built} onClick={() => built && "line" in built && onCreate(built.line)}>
-            Add
+            {t("Add")}
           </Button>
         </DialogFooter>
       </DialogContent>

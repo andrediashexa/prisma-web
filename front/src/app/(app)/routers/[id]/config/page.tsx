@@ -43,6 +43,7 @@ import {
 } from "@/lib/types"
 import { editWordsOffered } from "@/lib/edit-words"
 import { parsePath } from "@/lib/vty"
+import { useT } from "@/components/i18n-provider"
 
 interface AppliedEdit {
   path: string[]
@@ -51,6 +52,7 @@ interface AppliedEdit {
 }
 
 export default function ConfigPage() {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const { readOnly } = useRouterAccess(id)
   const myRole = useRouterRole(id)
@@ -159,7 +161,7 @@ export default function ConfigPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-muted-foreground flex items-center gap-2 text-sm">
-          Running configuration
+          {t("Running configuration")}
           {running && <Badge variant="outline" className="font-mono">{running.revision}</Badge>}
         </div>
         {canEdit && (
@@ -176,7 +178,7 @@ export default function ConfigPage() {
 
       <Tabs defaultValue="running">
         <TabsList>
-          <TabsTrigger value="running">Running</TabsTrigger>
+          <TabsTrigger value="running">{t("Running")}</TabsTrigger>
           <TabsTrigger value="revisions">
             <HistoryIcon /> Revisions {revs && `(${revs.revisions.length})`}
           </TabsTrigger>
@@ -190,8 +192,8 @@ export default function ConfigPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-16 pl-4">#</TableHead>
-                  <TableHead>When</TableHead>
-                  <TableHead>Comment</TableHead>
+                  <TableHead>{t("When")}</TableHead>
+                  <TableHead>{t("Comment")}</TableHead>
                   {canEdit && <TableHead className="w-40" />}
                 </TableRow>
               </TableHeader>
@@ -212,7 +214,7 @@ export default function ConfigPage() {
                       <TableCell className="text-right">
                         {r.number > 0 && (
                           <Button variant="ghost" size="sm" onClick={() => openCandidate(r.number)} disabled={opening}>
-                            Roll back to this
+                            {t("Roll back to this")}
                           </Button>
                         )}
                       </TableCell>
@@ -228,15 +230,15 @@ export default function ConfigPage() {
       <AlertDialog open={askSave} onOpenChange={setAskSave}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Save the running configuration?</AlertDialogTitle>
+            <AlertDialogTitle>{t("Save the running configuration?")}</AlertDialogTitle>
             <AlertDialogDescription>
               Writes the current configuration to the file Prisma loads at boot (<span className="font-mono">save</span>).
               Without this, applied changes are lost on the next reboot.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={save}>Save</AlertDialogAction>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={save}>{t("Save")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -272,6 +274,7 @@ function CandidateEditor({
   onReopen: (edits: AppliedEdit[]) => Promise<void>
   onDone: (committed: boolean) => Promise<void>
 }) {
+  const { t } = useT()
   const base = routerApi(routerId, `/config/candidates/${candidate.candidate_id}`)
   const { data: text, mutate, error: textError } = useSWR<{ text: string }>(base, fetcher, { fallbackData: { text: candidate.text } })
   const [path, setPath] = useState(carried.draft?.path ?? "")
@@ -319,7 +322,7 @@ function CandidateEditor({
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm">
-          <Badge variant="secondary">Candidate open</Badge>
+          <Badge variant="secondary">{t("Candidate open")}</Badge>
           <span className="text-muted-foreground">
             based on revision <span className="font-mono">{candidate.base_revision}</span>. Nothing changes on the router until you apply.
             {expiresAt && <> Prisma closes it at {formatTime(expiresAt)} if left idle.</>}
@@ -338,7 +341,7 @@ function CandidateEditor({
       {expired && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
           <span>
-            This change sat idle for over 25 minutes and Prisma closed it. Nothing was applied to the router.
+            {t("This change sat idle for over 25 minutes and Prisma closed it. Nothing was applied to the router.")}
             {applied.length > 0 && ` Your ${applied.length} edit(s) can be applied again on a new candidate.`}
           </span>
           <Button
@@ -362,24 +365,24 @@ function CandidateEditor({
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
         <Card className="xl:col-span-2">
           <CardHeader>
-            <CardTitle>Edit</CardTitle>
-            <CardDescription>Lines are applied as if typed at the prompt, at the given level.</CardDescription>
+            <CardTitle>{t("Edit")}</CardTitle>
+            <CardDescription>{t("Lines are applied as if typed at the prompt, at the given level.")}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={apply} className="space-y-4">
               <Field>
-                <FieldLabel htmlFor="edit-path">Level</FieldLabel>
+                <FieldLabel htmlFor="edit-path">{t("Level")}</FieldLabel>
                 <Input
                   id="edit-path"
                   value={path}
                   onChange={(e) => setPath(e.target.value)}
-                  placeholder="nat / cgnat / pool RFC6598"
+                  placeholder={t("nat / cgnat / pool RFC6598")}
                   className="font-mono"
                 />
-                <FieldDescription>Empty means top level. Separate levels with “/”.</FieldDescription>
+                <FieldDescription>{t("Empty means top level. Separate levels with “/”.")}</FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor="edit-lines">Lines</FieldLabel>
+                <FieldLabel htmlFor="edit-lines">{t("Lines")}</FieldLabel>
                 <Textarea
                   id="edit-lines"
                   value={lines}
@@ -391,12 +394,12 @@ function CandidateEditor({
                     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) apply(e)
                   }}
                 />
-                <FieldDescription>One per line. Ctrl+Enter applies.</FieldDescription>
+                <FieldDescription>{t("One per line. Ctrl+Enter applies.")}</FieldDescription>
               </Field>
               {refusal && (
                 // Lines before the rejected one remain applied (VTY rule).
                 <div className="border-destructive/40 bg-destructive/5 space-y-2 rounded-lg border p-3">
-                  <p className="text-destructive text-sm font-medium">The VTY rejected the change</p>
+                  <p className="text-destructive text-sm font-medium">{t("The VTY rejected the change")}</p>
                   {refusal.items.length > 0 ? (
                     <DiagnosticsList items={refusal.items} />
                   ) : (
@@ -406,7 +409,7 @@ function CandidateEditor({
               )}
               <Button type="submit" disabled={applying || !lines.trim()}>
                 {applying && <Loader2Icon className="animate-spin" />}
-                Apply to candidate
+                {t("Apply to candidate")}
               </Button>
             </form>
 
@@ -423,7 +426,7 @@ function CandidateEditor({
 
             {applied.length > 0 && (
               <div className="mt-6 space-y-3">
-                <h3 className="text-sm font-medium">Applied to this candidate</h3>
+                <h3 className="text-sm font-medium">{t("Applied to this candidate")}</h3>
                 <ol className="space-y-2">
                   {applied.map((a, i) => (
                     <li key={i} className="bg-muted/50 rounded-md border p-2 font-mono text-xs">
@@ -442,8 +445,8 @@ function CandidateEditor({
 
         <Card className="xl:col-span-3">
           <CardHeader>
-            <CardTitle>Candidate</CardTitle>
-            <CardDescription>What show running-config will look like after the commit</CardDescription>
+            <CardTitle>{t("Candidate")}</CardTitle>
+            <CardDescription>{t("What show running-config will look like after the commit")}</CardDescription>
             <CardAction>
               <Badge variant="outline" className="font-mono">
                 {candidate.candidate_id.slice(0, 8)}
@@ -459,7 +462,7 @@ function CandidateEditor({
       <ChangeReview
         routerId={routerId}
         candidateId={reviewing ? candidate.candidate_id : null}
-        title="Apply change"
+        title={t("Apply change")}
         keepCandidateOnCancel
         onClose={() => setReviewing(false)}
         onCommitted={() => void onDone(true)}

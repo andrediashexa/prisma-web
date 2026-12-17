@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.69.0 - Configuration, tunnels, System and Console in three languages — 2026-12-17
+
+### Added
+- The configuration editor, the router's Settings, System and Console pages, and the Tunnels page with traffic steering and the IPsec certificates in Portuguese and Spanish too (#125). Routing, policies, CGNAT and BNG follow.
+
 ## 0.68.0 - Interfaces and the change review in three languages — 2026-12-17
 
 ### Added

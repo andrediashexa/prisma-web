@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { describe, invalidParam, type FormState, type Kind, type Tok } from "@/lib/config-model"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 const PLACEHOLDER: Partial<Record<Kind["k"], string>> = {
   ipv4: "192.0.2.1",
@@ -33,6 +34,7 @@ export function StatementForm({
   onChange: (s: FormState) => void
   pathKey?: string
 }) {
+  const { t: tr } = useT()
   return (
     <div className="flex flex-wrap items-center gap-2">
       {tokens.map((t, i) => {
@@ -85,7 +87,7 @@ export function StatementForm({
         return (
           <Fragment key={k}>
             <Select value={String(choice)} onValueChange={(c) => onChange({ ...state, alts: { ...state.alts, [k]: Number(c) } })}>
-              <SelectTrigger className="h-8 w-auto max-w-80 font-mono" aria-label="Choice">
+              <SelectTrigger className="h-8 w-auto max-w-80 font-mono" aria-label={tr("Choice")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

@@ -85,3 +85,17 @@ test("the Interfaces page and the change review follow the language (#124)", asy
   await page.getByRole("menuitemradio", { name: "English" }).click()
   await expect(page.getByText("Why packets were dropped")).toBeVisible()
 })
+
+test("the configuration, tunnels and console pages follow the language (#125)", async ({ page }) => {
+  await page.goto(`/routers/${routerId()}/config`)
+  await page.getByRole("button", { name: "Language" }).click()
+  await page.getByRole("menuitemradio", { name: "Español" }).click()
+  await expect(page.getByText("Configuración en ejecución").first()).toBeVisible()
+  await page.goto(`/routers/${routerId()}/tunnels`)
+  await expect(page.getByText("Direccionamiento de tráfico").first()).toBeVisible()
+  await page.goto(`/routers/${routerId()}/console`)
+  await expect(page.getByText("Comandos operativos de la VTY. Cada comando queda en el registro de cambios.")).toBeVisible()
+  await page.getByRole("button", { name: "Idioma" }).click()
+  await page.getByRole("menuitemradio", { name: "English" }).click()
+  await expect(page.getByText("Operational VTY commands. Every command is recorded in the change log.")).toBeVisible()
+})

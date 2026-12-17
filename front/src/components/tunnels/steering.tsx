@@ -31,6 +31,7 @@ import type { TypedTunnel } from "@/lib/tunnel-config"
 import type { TypedInterface } from "@/lib/typed-config"
 import { cn } from "@/lib/utils"
 import { networkOf, isSessionInterface } from "@/lib/wan"
+import { useT } from "@/components/i18n-provider"
 
 type Stage = (c: ConfigChange) => void
 
@@ -65,6 +66,7 @@ export function SteeringSection({
   editable: boolean
   onStage: Stage
 }) {
+  const { t: tr } = useT()
   const [editing, setEditing] = useState<{ rule: SteeringRuleConfig; isNew: boolean } | null>(null)
   const [adding, setAdding] = useState("")
   const unreadable = live?.unreadable ?? ""
@@ -89,7 +91,7 @@ export function SteeringSection({
   return (
     <Card data-steering>
       <CardHeader>
-        <CardTitle>Traffic steering</CardTitle>
+        <CardTitle>{tr("Traffic steering")}</CardTitle>
         <CardDescription>
           Traffic arriving on the interfaces below that matches a rule leaves by the rule&apos;s tunnel. While that tunnel is down, demoted by its quality or
           has its BFD session down, the traffic goes where the routing table sends it. The most specific prefix decides between rules.
@@ -110,8 +112,8 @@ export function SteeringSection({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2 text-sm" data-steering-interfaces>
-          <span className="text-muted-foreground">Arriving on</span>
-          {config.interfaces.length === 0 && <span className="text-muted-foreground italic">no interface</span>}
+          <span className="text-muted-foreground">{tr("Arriving on")}</span>
+          {config.interfaces.length === 0 && <span className="text-muted-foreground italic">{tr("no interface")}</span>}
           {config.interfaces.map((n) => (
             <Badge key={n} variant="secondary" className="font-mono" data-steering-interface={n}>
               {n}
@@ -130,8 +132,8 @@ export function SteeringSection({
                 setAdding("")
               }}
             >
-              <SelectTrigger className="h-7 w-44" aria-label="Add an interface to steer">
-                <SelectValue placeholder="add an interface" />
+              <SelectTrigger className="h-7 w-44" aria-label={tr("Add an interface to steer")}>
+                <SelectValue placeholder={tr("add an interface")} />
               </SelectTrigger>
               <SelectContent>
                 {candidates.map((n) => (
@@ -144,17 +146,17 @@ export function SteeringSection({
           )}
         </div>
         {config.rules.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No rule: every packet goes where the routing table sends it.</p>
+          <p className="text-muted-foreground text-sm">{tr("No rule: every packet goes where the routing table sends it.")}</p>
         ) : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Rule</TableHead>
-                  <TableHead>Matches</TableHead>
-                  <TableHead>Via</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead className="text-right">Packets</TableHead>
+                  <TableHead>{tr("Rule")}</TableHead>
+                  <TableHead>{tr("Matches")}</TableHead>
+                  <TableHead>{tr("Via")}</TableHead>
+                  <TableHead>{tr("State")}</TableHead>
+                  <TableHead className="text-right">{tr("Packets")}</TableHead>
                   {editable && <TableHead className="w-20" />}
                 </TableRow>
               </TableHeader>
@@ -231,6 +233,7 @@ function RuleDialog({
   onClose: () => void
   onStage: Stage
 }) {
+  const { t: tr } = useT()
   const [f, setF] = useState(start)
   const set = (p: Partial<SteeringRuleConfig>) => setF({ ...f, ...p })
   const isNew = !before
@@ -247,22 +250,22 @@ function RuleDialog({
         </DialogHeader>
         <div className="grid gap-3">
           {isNew ? (
-            <TextField label="Name" value={f.name} onChange={(v) => set({ name: v })} error={e.name ?? null} placeholder="VOICE" hint="1-32 letters, digits, '.', '_', '-'" />
+            <TextField label={tr("Name")} value={f.name} onChange={(v) => set({ name: v })} error={e.name ?? null} placeholder="VOICE" hint={tr("1-32 letters, digits, '.', '_', '-'")} />
           ) : (
-            <TextField label="Name" value={f.name} onChange={() => {}} disabled />
+            <TextField label={tr("Name")} value={f.name} onChange={() => {}} disabled />
           )}
-          <TextField label="Destination prefix" value={f.destination} onChange={(v) => set({ destination: v.trim() })} error={e.destination ?? null} placeholder="any destination" />
-          <TextField label="DSCP" value={f.dscp} onChange={(v) => set({ dscp: v.trim() })} error={e.dscp ?? null} placeholder="any DSCP" hint="0-63 or a name: ef, af41, cs6..." list="steering-dscp" />
+          <TextField label={tr("Destination prefix")} value={f.destination} onChange={(v) => set({ destination: v.trim() })} error={e.destination ?? null} placeholder={tr("any destination")} />
+          <TextField label="DSCP" value={f.dscp} onChange={(v) => set({ dscp: v.trim() })} error={e.dscp ?? null} placeholder={tr("any DSCP")} hint={tr("0-63 or a name: ef, af41, cs6...")} list="steering-dscp" />
           <datalist id="steering-dscp">
             {DSCP_NAMES.map((d) => (
               <option key={d} value={d} />
             ))}
           </datalist>
           <div className="grid gap-1">
-            <Label className="text-xs">Via</Label>
+            <Label className="text-xs">{tr("Via")}</Label>
             <Select value={f.via} onValueChange={(via) => set({ via })}>
-              <SelectTrigger className="h-8 w-full font-mono" aria-label="Via">
-                <SelectValue placeholder="a tunnel" />
+              <SelectTrigger className="h-8 w-full font-mono" aria-label={tr("Via")}>
+                <SelectValue placeholder={tr("a tunnel")} />
               </SelectTrigger>
               <SelectContent>
                 {tunnels.map((t) => (
@@ -282,7 +285,7 @@ function RuleDialog({
             </span>
           )}
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             disabled={!!problem || lines.length === 0}
@@ -291,7 +294,7 @@ function RuleDialog({
               onClose()
             }}
           >
-            Add to the changes
+            {tr("Add to the changes")}
           </Button>
         </DialogFooter>
       </DialogContent>
