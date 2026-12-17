@@ -11,12 +11,14 @@ import { buckets, cpusOf, historyRows, loadOf, USAGE_RANGES, USAGE_VIEWS, type C
 import { BUSY_SATURATED, formatDateTime, formatPercent } from "@/lib/format"
 import { cpuPlanes } from "@/lib/resources"
 import { routerApi, type SystemInfo } from "@/lib/types"
+import { tx } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 const RANGE_LABEL: Record<number, string> = { 15: "15 min", 60: "1 h", 360: "6 h", 1440: "24 h" }
 
 type Plane = "control" | "main" | "worker" | "none"
-const PLANE_LABEL: Record<Plane, string> = { control: "control plane", main: "main thread", worker: "worker", none: "no plane" }
+const PLANE_LABEL: Record<Plane, string> = { control: tx("control plane"), main: tx("main thread"), worker: tx("worker"), none: tx("no plane") }
 const PLANE_TONE: Record<Plane, string> = { control: "bg-chart-2", main: "bg-chart-4", worker: "bg-primary", none: "bg-muted-foreground/40" }
 /** Lines per plane, in shades of its colour. */
 const PLANE_STROKE: Record<Plane, string[]> = {
@@ -46,6 +48,7 @@ const time = (ms: number, minutes: number) =>
 
 /** Now: one tile per CPU, its load and what the figure is. */
 function NowStrip({ usage, plane }: { usage: CpuUsage[]; plane: (cpu: number) => Plane }) {
+  const { t } = useT()
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2" data-cpu-now>
       {usage.map((u) => {
@@ -72,10 +75,10 @@ function NowStrip({ usage, plane }: { usage: CpuUsage[]; plane: (cpu: number) =>
               )}
             </div>
             <div className="text-muted-foreground mt-1 truncate">
-              {PLANE_LABEL[p]}
-              {u.polling && p === "worker" ? " · VPP load" : ""}
+              {t(PLANE_LABEL[p])}
+              {u.polling && p === "worker" ? ` · ${t("VPP load")}` : ""}
             </div>
-            {u.steal_percent > 0 && <div className="text-amber-700 dark:text-amber-300">steal {formatPercent(u.steal_percent)}</div>}
+            {u.steal_percent > 0 && <div className="text-amber-700 dark:text-amber-300">{t("steal {pct}", { pct: formatPercent(u.steal_percent) })}</div>}
           </div>
         )
       })}
@@ -154,7 +157,7 @@ function HeatmapView({ rows, cpus, plane, minutes }: { rows: ReturnType<typeof h
  */
 export function CpuUsageWidget({
   routerId,
-  title = "CPU usage",
+  title,
   view: initialView,
   minutes: initialMinutes,
 }: {
@@ -163,6 +166,7 @@ export function CpuUsageWidget({
   view?: UsageView
   minutes?: number
 }) {
+  const { t } = useT()
   const [view, setView] = useState<UsageView>(initialView ?? "lines")
   const [minutes, setMinutes] = useState<number>(initialMinutes ?? 60)
   const { data: sys } = useSWR<System>(routerApi(routerId, "/system"), fetcher, { refreshInterval: 30_000 })
@@ -177,10 +181,10 @@ export function CpuUsageWidget({
   return (
     <Card className="h-full" data-cpu-usage data-view={view}>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>Each core&apos;s load: a polling worker&apos;s from the dataplane, the others from the system</CardDescription>
+        <CardTitle>{title ?? t("CPU usage")}</CardTitle>
+        <CardDescription>{t("Each core's load: a polling worker's from the dataplane, the others from the system")}</CardDescription>
         <CardAction className="flex flex-wrap justify-end gap-1">
-          <div role="radiogroup" aria-label="View" className="bg-muted inline-flex rounded-lg p-0.5">
+          <div role="radiogroup" aria-label={t("View")} className="bg-muted inline-flex rounded-lg p-0.5">
             {USAGE_VIEWS.map((v) => (
               <button
                 key={v.value}
@@ -190,11 +194,11 @@ export function CpuUsageWidget({
                 onClick={() => setView(v.value)}
                 className={cn("rounded-md px-2 py-0.5 text-xs font-medium", view === v.value ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}
               >
-                {v.label}
+                {t(v.label)}
               </button>
             ))}
           </div>
-          <div role="radiogroup" aria-label="Range" className="bg-muted inline-flex rounded-lg p-0.5">
+          <div role="radiogroup" aria-label={t("Range")} className="bg-muted inline-flex rounded-lg p-0.5">
             {USAGE_RANGES.map((m) => (
               <button
                 key={m}
@@ -214,31 +218,32 @@ export function CpuUsageWidget({
         {!sys && <Skeleton className="h-24 w-full" />}
         {sys && reports && usage.length === 0 && (
           <p className="text-muted-foreground text-sm" data-cpu-waiting>
-            The router measures its CPUs once a minute: the first reading comes a minute after its API starts.
+            {t("The router measures its CPUs once a minute: the first reading comes a minute after its API starts.")}
           </p>
         )}
         {usage.length > 0 && (
           <section className="space-y-2">
             <div className="text-muted-foreground flex flex-wrap justify-between gap-2 text-xs">
-              <span>Now, over the router&apos;s last minute</span>
-              {sys?.cpu_usage_at && <span>measured {formatDateTime(sys.cpu_usage_at)}</span>}
+              <span>{t("Now, over the router's last minute")}</span>
+              {sys?.cpu_usage_at && <span>{t("measured {when}", { when: formatDateTime(sys.cpu_usage_at) })}</span>}
             </div>
             <NowStrip usage={usage} plane={plane} />
           </section>
         )}
         {sys && !reports && (
           <p className="text-muted-foreground text-xs" data-cpu-not-reported>
-            This router reports no per-CPU usage (it comes with Prisma 0.152.9){workersOnly ? ": the history below is its dataplane workers' load only." : "."}
+            {workersOnly
+              ? t("This router reports no per-CPU usage (it comes with Prisma 0.152.9): the history below is its dataplane workers' load only.")
+              : t("This router reports no per-CPU usage (it comes with Prisma 0.152.9).")}
           </p>
         )}
-        {error && <p className="text-destructive text-sm">{error instanceof Error ? error.message : "The router's history could not be read"}</p>}
+        {error && <p className="text-destructive text-sm">{error instanceof Error ? error.message : t("The router's history could not be read")}</p>}
         {!hist && !error && <Skeleton className="h-48 w-full" />}
-        {hist && rows.length === 0 && <p className="text-muted-foreground text-sm">No reading in this range yet.</p>}
+        {hist && rows.length === 0 && <p className="text-muted-foreground text-sm">{t("No reading in this range yet.")}</p>}
         {rows.length > 0 && view === "lines" && <LinesView rows={rows} cpus={cpus} plane={plane} minutes={minutes} />}
         {rows.length > 0 && view === "heatmap" && <HeatmapView rows={rows} cpus={cpus} plane={plane} minutes={minutes} />}
         <p className="text-muted-foreground text-xs">
-          A worker&apos;s load is full at the dataplane&apos;s saturation ({BUSY_SATURATED} busy); its CPU reads ~100% to the system whatever it
-          forwards, as a polling thread does.
+          {t("A worker's load is full at the dataplane's saturation ({n} busy); its CPU reads ~100% to the system whatever it forwards, as a polling thread does.", { n: BUSY_SATURATED })}
         </p>
       </CardContent>
     </Card>

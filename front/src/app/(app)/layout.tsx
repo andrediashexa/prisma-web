@@ -7,14 +7,17 @@ import { TriangleAlertIcon } from "lucide-react"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { RouterStatus } from "@/components/router-status"
+import { LanguageSelect } from "@/components/language-select"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useMe } from "@/hooks/use-me"
+import { useT } from "@/components/i18n-provider"
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { t } = useT()
   const router = useRouter()
   const { data: user, error } = useMe()
 
@@ -45,14 +48,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
           <RouterStatus />
           <div className="flex-1" />
+          <LanguageSelect />
           <ThemeToggle />
         </header>
         {user.must_change_password && (
           <div className="flex flex-wrap items-center gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200">
             <TriangleAlertIcon className="size-4 shrink-0" />
-            <span className="flex-1">Your password is temporary. Set a personal password before continuing.</span>
+            <span className="flex-1">{t("Your password is temporary. Set a personal password before continuing.")}</span>
             <Button size="sm" variant="outline" asChild>
-              <Link href="/settings">Change password</Link>
+              <Link href="/settings">{t("Change password")}</Link>
             </Button>
           </div>
         )}

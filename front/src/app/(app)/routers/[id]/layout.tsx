@@ -11,23 +11,26 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useFleetStatus, useRouterAccess, useRouterRole, useRouters } from "@/hooks/use-routers"
 import { Badge } from "@/components/ui/badge"
 import { roleAtLeast } from "@/lib/types"
+import { tx } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 const TABS = [
-  { href: "", label: "Dashboard" },
-  { href: "/interfaces", label: "Interfaces" },
-  { href: "/tunnels", label: "Tunnels" },
-  { href: "/settings", label: "Settings" },
-  { href: "/config", label: "Configuration" },
+  { href: "", label: tx("Dashboard") },
+  { href: "/interfaces", label: tx("Interfaces") },
+  { href: "/tunnels", label: tx("Tunnels") },
+  { href: "/settings", label: tx("Settings") },
+  { href: "/config", label: tx("Configuration") },
   { href: "/cgnat", label: "CGNAT" },
-  { href: "/routing", label: "Routing" },
-  { href: "/policies", label: "Policies" },
-  { href: "/console", label: "Console" },
+  { href: "/routing", label: tx("Routing") },
+  { href: "/policies", label: tx("Policies") },
+  { href: "/console", label: tx("Console") },
   // An administrator's, on a box with SystemService (Prisma 0.149.25, #50).
-  { href: "/system", label: "System" },
+  { href: "/system", label: tx("System") },
 ]
 
 export default function RouterLayout({ children }: { children: React.ReactNode }) {
+  const { t } = useT()
   const { id } = useParams<{ id: string }>()
   const pathname = usePathname()
   const { data: routers } = useRouters()
@@ -36,16 +39,16 @@ export default function RouterLayout({ children }: { children: React.ReactNode }
   const status = fleet?.find((r) => r.id === id)
   const { access, reason } = useRouterAccess(id)
   const myRole = useRouterRole(id)
-  const tabs = TABS.filter((t) => t.href !== "/system" || (!!status?.system_service && roleAtLeast(myRole, "admin")))
+  const tabs = TABS.filter((tab) => tab.href !== "/system" || (!!status?.system_service && roleAtLeast(myRole, "admin")))
 
   if (!routers) return <Skeleton className="h-96 w-full rounded-xl" />
   if (!router) {
     return (
       <div className="text-muted-foreground flex min-h-64 flex-col items-center justify-center gap-3 text-sm">
         <ServerOffIcon className="size-6" />
-        Router not found. It may have been removed.
+        {t("Router not found. It may have been removed.")}
         <Button variant="outline" asChild>
-          <Link href="/routers">View routers</Link>
+          <Link href="/routers">{t("View routers")}</Link>
         </Button>
       </div>
     )
@@ -71,7 +74,7 @@ export default function RouterLayout({ children }: { children: React.ReactNode }
             <span className="font-mono text-xs">{router.api_url}</span>
             {status?.version && <span className="ml-2 text-xs">· Prisma {status.version.release}</span>}
             {access && (
-              <Badge variant="outline" className="ml-2 align-middle font-normal" title="The account the box sees prisma-web as (client certificate CN) and its VTY role.">
+              <Badge variant="outline" className="ml-2 align-middle font-normal" title={t("The account the box sees prisma-web as (client certificate CN) and its VTY role.")}>
                 {access.account} · {access.role}
                 {access.can_operate && " · operator"}
               </Badge>
@@ -80,22 +83,22 @@ export default function RouterLayout({ children }: { children: React.ReactNode }
         </div>
         {/* On a phone the tabs wrap, every one in sight (#80); from md up, one row. */}
         <nav
-          aria-label="Router sections"
+          aria-label={t("Router sections")}
           className="bg-muted text-muted-foreground flex max-w-full flex-wrap items-center gap-0.5 rounded-lg p-1 md:inline-flex md:h-9 md:flex-nowrap md:overflow-x-auto"
         >
-          {tabs.map((t) => {
-            const href = base + t.href
-            const active = t.href === "" ? pathname === base : pathname.startsWith(href)
+          {tabs.map((tab) => {
+            const href = base + tab.href
+            const active = tab.href === "" ? pathname === base : pathname.startsWith(href)
             return (
               <Link
-                key={t.label}
+                key={tab.label}
                 href={href}
                 className={cn(
                   "rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap transition-colors",
                   active ? "bg-background text-foreground shadow-sm" : "hover:text-foreground",
                 )}
               >
-                {t.label}
+                {t(tab.label)}
               </Link>
             )
           })}
@@ -107,11 +110,10 @@ export default function RouterLayout({ children }: { children: React.ReactNode }
       {status?.maintenance && (
         <div className="flex items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-800 dark:text-sky-200" data-maintenance>
           <WrenchIcon className="size-4 shrink-0" />
-          In maintenance (
-          {{ upgrade: "upgrading", reboot: "rebooting", shutdown: "shut down", dataplane: "the dataplane restart took it off the network" }[status.maintenance.what]})
+          {t("In maintenance ({what})", { what: t({ upgrade: tx("upgrading"), reboot: tx("rebooting"), shutdown: tx("shut down"), dataplane: tx("the dataplane restart took it off the network") }[status.maintenance.what] ?? status.maintenance.what) })}
           {status.maintenance.until
-            ? `: its API is back at about ${new Date(status.maintenance.until).toLocaleTimeString("en-US", { hour12: false })}.`
-            : ": until it answers again."}
+            ? t(": its API is back at about {time}.", { time: new Date(status.maintenance.until).toLocaleTimeString("en-US", { hour12: false }) })
+            : t(": until it answers again.")}
         </div>
       )}
       {reason && (
@@ -121,20 +123,20 @@ export default function RouterLayout({ children }: { children: React.ReactNode }
       )}
       {status?.log_export === "not-serving" && (
         <div className="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-sm">
-          The CGNAT log export is stalled: a collector has had records to take and got nothing for a minute.{" "}
+          {t("The CGNAT log export is stalled: a collector has had records to take and got nothing for a minute.")}{" "}
           <Link href={`${base}/cgnat`} className="font-medium underline underline-offset-4">
-            See the log export
+            {t("See the log export")}
           </Link>
         </div>
       )}
       {status?.health === "not-serving" && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
-          The router&apos;s API answers but reports <span className="font-mono">NOT_SERVING</span>: the dataplane&apos;s statistics do not answer, so counters and telemetry may be stale or missing.
+          {t("The router's API answers but reports NOT_SERVING: the dataplane's statistics do not answer, so counters and telemetry may be stale or missing.")}
         </div>
       )}
       {status && !status.online && status.health !== "not-serving" && !status.maintenance && (
         <div className="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-sm">
-          Could not reach this router: {status.error}
+          {t("Could not reach this router: {error}", { error: status.error })}
         </div>
       )}
       {/* Grid, not flex: in flex, cards with overflow-hidden shrink when a widget uses h-full.

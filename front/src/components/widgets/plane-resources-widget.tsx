@@ -22,14 +22,16 @@ import {
   type ResourceView,
 } from "@/lib/resources"
 import { routerApi, type CpuTopology, type SystemInfo } from "@/lib/types"
+import { tx } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 const CPU_TONE = { control: "bg-chart-2", main: "bg-chart-4", workers: "bg-primary" } as const
 const CPU_FILL = { control: "var(--chart-2)", main: "var(--chart-4)", workers: "var(--primary)" } as const
 const MEM_PARTS = [
-  { key: "dataplane", label: "Dataplane", hint: "Its 1G hugepages, reserved at boot: buffers, sessions, the heap", tone: "bg-primary", fill: "var(--primary)" },
-  { key: "control", label: "Control plane and system", hint: "The rest of what is used: Linux, FRR, the management", tone: "bg-chart-2", fill: "var(--chart-2)" },
-  { key: "free", label: "Free", hint: "Available to Linux", tone: "bg-muted-foreground/30", fill: "var(--muted-foreground)" },
+  { key: "dataplane", label: tx("Dataplane"), hint: tx("Its 1G hugepages, reserved at boot: buffers, sessions, the heap"), tone: "bg-primary", fill: "var(--primary)" },
+  { key: "control", label: tx("Control plane and system"), hint: tx("The rest of what is used: Linux, FRR, the management"), tone: "bg-chart-2", fill: "var(--chart-2)" },
+  { key: "free", label: tx("Free"), hint: tx("Available to Linux"), tone: "bg-muted-foreground/30", fill: "var(--muted-foreground)" },
 ] as const
 
 /** The router page remembers the last view in this browser (#85). */
@@ -46,9 +48,10 @@ function storedView(): ResourceView | null {
 
 /** One segmented bar: each part's share of the whole. */
 function Bar({ label, parts }: { label: string; parts: { key: string; value: number; tone: string; title: string }[] }) {
+  const { t } = useT()
   const total = parts.reduce((s, p) => s + p.value, 0)
   return (
-    <div className="bg-muted flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={label}>
+    <div className="bg-muted flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={t(label)}>
       {total > 0 &&
         parts
           .filter((p) => p.value > 0)
@@ -58,16 +61,17 @@ function Bar({ label, parts }: { label: string; parts: { key: string; value: num
 }
 
 function Row({ tone, label, hint, value, detail }: { tone: string; label: string; hint: string; value: string; detail: string }) {
+  const { t } = useT()
   return (
     <div className="flex items-start gap-2 text-sm">
       <span className={cn("mt-1.5 size-2.5 shrink-0 rounded-sm", tone)} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <span className="font-medium">{label}</span>
+          <span className="font-medium">{t(label)}</span>
           <span className="tabular-nums">{value}</span>
         </div>
         <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-xs">
-          <span>{hint}</span>
+          <span>{t(hint)}</span>
           <span className="font-mono tabular-nums">{detail}</span>
         </div>
       </div>
@@ -78,10 +82,11 @@ function Row({ tone, label, hint, value, detail }: { tone: string; label: string
 const memValue = (m: MemorySplit, key: (typeof MEM_PARTS)[number]["key"]) => m[key]
 
 function BarsView({ planes, total, mem }: { planes: Plane[]; total: number; mem: MemorySplit | null }) {
+  const { t } = useT()
   return (
     <>
       <section className="space-y-3" data-resources-cpu>
-        <Bar label="CPUs by plane" parts={planes.map((p) => ({ key: p.key, value: p.cpus.length, tone: CPU_TONE[p.key], title: `${p.label}: ${p.cpus.length}` }))} />
+        <Bar label={tx("CPUs by plane")} parts={planes.map((p) => ({ key: p.key, value: p.cpus.length, tone: CPU_TONE[p.key], title: `${t(p.label)}: ${p.cpus.length}` }))} />
         {planes.map((p) => (
           <div key={p.key} data-plane={p.key}>
             <Row
@@ -89,7 +94,7 @@ function BarsView({ planes, total, mem }: { planes: Plane[]; total: number; mem:
               label={p.label}
               hint={p.hint}
               value={`${p.cpus.length} ${p.cpus.length === 1 ? "CPU" : "CPUs"} · ${formatPercent((p.cpus.length / total) * 100)}`}
-              detail={p.cpus.length ? `CPU ${showCpus(p.cpus)}` : "none"}
+              detail={p.cpus.length ? `CPU ${showCpus(p.cpus)}` : t("none")}
             />
           </div>
         ))}
@@ -97,10 +102,10 @@ function BarsView({ planes, total, mem }: { planes: Plane[]; total: number; mem:
       {mem && (
         <section className="space-y-3" data-resources-memory>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-medium">Memory</h3>
-            <span className="text-sm tabular-nums">{formatBytes(mem.total)} of RAM</span>
+            <h3 className="text-sm font-medium">{t("Memory")}</h3>
+            <span className="text-sm tabular-nums">{t("{size} of RAM", { size: formatBytes(mem.total) })}</span>
           </div>
-          <Bar label="RAM by plane" parts={MEM_PARTS.map((p) => ({ key: p.key, value: memValue(mem, p.key), tone: p.tone, title: `${p.label}: ${formatBytes(memValue(mem, p.key))}` }))} />
+          <Bar label={tx("RAM by plane")} parts={MEM_PARTS.map((p) => ({ key: p.key, value: memValue(mem, p.key), tone: p.tone, title: `${t(p.label)}: ${formatBytes(memValue(mem, p.key))}` }))} />
           {MEM_PARTS.map((p) => (
             <div key={p.key} data-plane={`${p.key}-memory`}>
               <Row tone={p.tone} label={p.label} hint={p.hint} value={formatBytes(memValue(mem, p.key))} detail={formatPercent((memValue(mem, p.key) / mem.total) * 100)} />
@@ -196,21 +201,22 @@ function DonutView({ planes, total, mem }: { planes: Plane[]; total: number; mem
 }
 
 function TableView({ planes, total, mem }: { planes: Plane[]; total: number; mem: MemorySplit | null }) {
+  const { t } = useT()
   return (
     <section className="space-y-4" data-resources-table>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Plane</TableHead>
+            <TableHead>{t("Plane")}</TableHead>
             <TableHead className="text-right">CPUs</TableHead>
-            <TableHead>Which</TableHead>
-            <TableHead className="text-right">Share</TableHead>
+            <TableHead>{t("Which")}</TableHead>
+            <TableHead className="text-right">{t("Share")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {planes.map((p) => (
             <TableRow key={p.key} data-plane={p.key}>
-              <TableCell className="font-medium">{p.label}</TableCell>
+              <TableCell className="font-medium">{t(p.label)}</TableCell>
               <TableCell className="text-right tabular-nums">{p.cpus.length}</TableCell>
               <TableCell className="font-mono text-xs">{p.cpus.length ? showCpus(p.cpus) : "—"}</TableCell>
               <TableCell className="text-right tabular-nums">{formatPercent((p.cpus.length / total) * 100)}</TableCell>
@@ -222,15 +228,15 @@ function TableView({ planes, total, mem }: { planes: Plane[]; total: number; mem
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Memory</TableHead>
-              <TableHead className="text-right">Size</TableHead>
-              <TableHead className="text-right">Share</TableHead>
+              <TableHead>{t("Memory")}</TableHead>
+              <TableHead className="text-right">{t("Size")}</TableHead>
+              <TableHead className="text-right">{t("Share")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {MEM_PARTS.map((p) => (
               <TableRow key={p.key}>
-                <TableCell className="font-medium">{p.label}</TableCell>
+                <TableCell className="font-medium">{t(p.label)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatBytes(memValue(mem, p.key))}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatPercent((memValue(mem, p.key) / mem.total) * 100)}</TableCell>
               </TableRow>
@@ -280,10 +286,11 @@ function TopologyView({ t }: { t: CpuTopology }) {
 }
 
 function Verbatim({ title, text }: { title: string; text?: string }) {
+  const { t } = useT()
   if (!text?.trim()) return null
   return (
     <details className="text-sm">
-      <summary className="text-muted-foreground cursor-pointer text-xs">{title}</summary>
+      <summary className="text-muted-foreground cursor-pointer text-xs">{t(title)}</summary>
       <pre className="bg-muted/50 mt-2 overflow-x-auto rounded-md border p-2 font-mono text-xs">{text.trimEnd()}</pre>
     </details>
   )
@@ -295,7 +302,8 @@ function Verbatim({ title, text }: { title: string; text?: string }) {
  * bars, a CPU map with each worker's load, donuts and a table. On the router page the last view
  * is remembered in the browser; a dashboard widget passes its own (`view`).
  */
-export function PlaneResourcesWidget({ routerId, title = "Resources", view: initial }: { routerId: string; title?: string; view?: ResourceView }) {
+export function PlaneResourcesWidget({ routerId, title, view: initial }: { routerId: string; title?: string; view?: ResourceView }) {
+  const { t } = useT()
   const { data: sys } = useSWR<SystemInfo>(routerApi(routerId, "/system"), fetcher, { refreshInterval: 30_000 })
   const [view, setView] = useState<ResourceView>(initial ?? "bars")
   // The router page (no view given) takes the one remembered, once on the client.
@@ -322,10 +330,10 @@ export function PlaneResourcesWidget({ routerId, title = "Resources", view: init
   return (
     <Card className="h-full" data-resources data-view={view}>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>The router&apos;s CPUs and RAM, and what each plane has of them this boot</CardDescription>
+        <CardTitle>{title ?? t("Resources")}</CardTitle>
+        <CardDescription>{t("The router's CPUs and RAM, and what each plane has of them this boot")}</CardDescription>
         <CardAction>
-          <div role="radiogroup" aria-label="View" className="bg-muted inline-flex flex-wrap rounded-lg p-0.5">
+          <div role="radiogroup" aria-label={t("View")} className="bg-muted inline-flex flex-wrap rounded-lg p-0.5">
             {RESOURCE_VIEWS.map((v) => (
               <button
                 key={v.value}
@@ -335,7 +343,7 @@ export function PlaneResourcesWidget({ routerId, title = "Resources", view: init
                 onClick={() => choose(v.value)}
                 className={cn("rounded-md px-2 py-0.5 text-xs font-medium", view === v.value ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}
               >
-                {v.label}
+                {t(v.label)}
               </button>
             ))}
           </div>
@@ -345,9 +353,9 @@ export function PlaneResourcesWidget({ routerId, title = "Resources", view: init
         {!sys && <Skeleton className="h-40 w-full" />}
         {sys && (
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-medium">Processors</h3>
+            <h3 className="text-sm font-medium">{t("Processors")}</h3>
             <span className="text-sm tabular-nums" data-cpu-total>
-              {total > 0 ? `${total} logical CPUs in use` : "layout not reported"}
+              {total > 0 ? t("{n} logical CPUs in use", { n: total }) : t("layout not reported")}
             </span>
           </div>
         )}
@@ -358,15 +366,14 @@ export function PlaneResourcesWidget({ routerId, title = "Resources", view: init
         {sys?.cpu_topology && <TopologyView t={sys.cpu_topology} />}
         {sys && !sys.cpu_topology && (
           <p className="text-muted-foreground text-xs" data-not-reported>
-            Physical processors (sockets), physical cores against threads and the CPU model are not reported by the router; the counts are the
-            logical CPUs its layout gives each plane. A router on Prisma 0.152.9 or later reports them.
+            {t("Physical processors (sockets), physical cores against threads and the CPU model are not reported by the router; the counts are the logical CPUs its layout gives each plane. A router on Prisma 0.152.9 or later reports them.")}
           </p>
         )}
         {sys && (
           <div className="space-y-2 border-t pt-3">
-            <Verbatim title="The router's CPU layout (show system cpu)" text={sys.cpu_text} />
-            {sys.cpu_cores_text && <Verbatim title="The router's processors (show system cpu cores)" text={sys.cpu_cores_text} />}
-            <Verbatim title="The router's memory (show system memory)" text={sys.memory_text} />
+            <Verbatim title={tx("The router's CPU layout (show system cpu)")} text={sys.cpu_text} />
+            {sys.cpu_cores_text && <Verbatim title={tx("The router's processors (show system cpu cores)")} text={sys.cpu_cores_text} />}
+            <Verbatim title={tx("The router's memory (show system memory)")} text={sys.memory_text} />
           </div>
         )}
       </CardContent>

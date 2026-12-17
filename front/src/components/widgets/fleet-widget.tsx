@@ -11,25 +11,27 @@ import { formatNumber, formatUptime } from "@/lib/format"
 import { latencyLabel, latencyTitle } from "@/lib/latency"
 import { restartNote } from "@/lib/start-cause"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 /** Every registered router, with state and resources. */
 export function FleetWidget() {
+  const { t } = useT()
   const { data } = useFleetStatus()
   const online = data?.filter((r) => r.online).length ?? 0
 
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle>Routers</CardTitle>
+        <CardTitle>{t("Routers")}</CardTitle>
         <CardDescription>
-          {data ? `${online} of ${data.length} online` : "Polling the routers…"}
+          {data ? t("{online} of {total} online", { online, total: data.length }) : t("Polling the routers…")}
         </CardDescription>
       </CardHeader>
       <CardContent>
         {!data && <Skeleton className="h-28 w-full" />}
         {data?.length === 0 && (
           <p className="text-muted-foreground text-sm">
-            No routers registered. <Link href="/routers" className="text-primary underline-offset-4 hover:underline">Add one</Link>
+            {t("No routers registered.")} <Link href="/routers" className="text-primary underline-offset-4 hover:underline">{t("Add one")}</Link>
           </p>
         )}
         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(15rem,100%),1fr))] *:min-w-0">
@@ -63,38 +65,38 @@ export function FleetWidget() {
                           ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
                           : "border-destructive/40 text-destructive",
                     )}
-                    title={r.health === "not-serving" ? "The API answers but reports NOT_SERVING: the dataplane's statistics do not answer." : r.online && !r.busy ? latencyTitle(r) : undefined}
+                    title={r.health === "not-serving" ? t("The API answers but reports NOT_SERVING: the dataplane's statistics do not answer.") : r.online && !r.busy ? latencyTitle(r, t) : undefined}
                   >
-                    {r.busy ? "busy (console)" : r.health === "not-serving" ? "not serving" : r.online ? latencyLabel(r) : "offline"}
+                    {r.busy ? t("busy (console)") : r.health === "not-serving" ? t("not serving") : r.online ? latencyLabel(r, t) : t("offline")}
                   </Badge>
                 </div>
                 {s ? (
                   <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-                    <Metric label="Sessions" value={ses ? formatNumber(ses.sessions) : "—"} pct={occ} />
+                    <Metric label={t("Sessions")} value={ses ? formatNumber(ses.sessions) : "—"} pct={occ} />
                     <div>
-                      <div className="text-muted-foreground">Subscribers</div>
+                      <div className="text-muted-foreground">{t("Subscribers")}</div>
                       <div className="font-medium tabular-nums">{ses ? formatNumber(ses.subscribers) : "—"}</div>
                     </div>
                     <div>
-                      <div className="text-muted-foreground">Uptime</div>
+                      <div className="text-muted-foreground">{t("Uptime")}</div>
                       <div className="font-medium tabular-nums">{formatUptime(s.uptime_seconds)}</div>
                     </div>
                     {r.version && (
                       <div className="text-muted-foreground col-span-3 truncate">
                         Prisma {r.version.release}
                         {r.log_export === "not-serving" && (
-                          <span className="text-destructive" title="A configured CGNAT log stream has had something to send and got nothing out for a minute.">
-                            {" "}· log export stalled
+                          <span className="text-destructive" title={t("A configured CGNAT log stream has had something to send and got nothing out for a minute.")}>
+                            {" "}· {t("log export stalled")}
                           </span>
                         )}
                         {restartNote(s) && (
-                          <span className={restartNote(s)!.tone === "destructive" ? "text-destructive" : "text-amber-600 dark:text-amber-400"} title={restartNote(s)!.long}>
-                            {" "}· {restartNote(s)!.short}
+                          <span className={restartNote(s)!.tone === "destructive" ? "text-destructive" : "text-amber-600 dark:text-amber-400"} title={t(restartNote(s)!.long)}>
+                            {" "}· {t(restartNote(s)!.short)}
                           </span>
                         )}
                         {!r.version.dataplane_current && (
-                          <span className="text-amber-600 dark:text-amber-400" title="The upgrade replaced the VTY and the files, but the dataplane (VPP and the CGNAT plugin) only switches to the new version on the next reboot.">
-                            {" "}· reboot pending
+                          <span className="text-amber-600 dark:text-amber-400" title={t("The upgrade replaced the VTY and the files, but the dataplane (VPP and the CGNAT plugin) only switches to the new version on the next reboot.")}>
+                            {" "}· {t("reboot pending")}
                           </span>
                         )}
                       </div>

@@ -7,6 +7,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Skeleton } from "@/components/ui/skeleton"
 import { useFleetStatus } from "@/hooks/use-routers"
 import { formatNumber } from "@/lib/format"
+import { useT } from "@/components/i18n-provider"
 
 const config = {
   occupancy: { label: "Session table usage", color: "var(--chart-1)" },
@@ -14,6 +15,7 @@ const config = {
 
 /** Compares session table usage across the online routers. */
 export function ResourcesWidget() {
+  const { t } = useT()
   const { data } = useFleetStatus()
   const rows =
     data
@@ -28,14 +30,14 @@ export function ResourcesWidget() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle>Sessions per router</CardTitle>
-        <CardDescription>Dataplane session table usage (%)</CardDescription>
+        <CardTitle>{t("Sessions per router")}</CardTitle>
+        <CardDescription>{t("Dataplane session table usage (%)")}</CardDescription>
       </CardHeader>
       <CardContent>
         {!data ? (
           <Skeleton className="h-56 w-full" />
         ) : rows.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No routers online.</p>
+          <p className="text-muted-foreground text-sm">{t("No routers online.")}</p>
         ) : (
           <ChartContainer config={config} className="aspect-auto h-56 w-full">
             <BarChart data={rows} margin={{ left: -16, right: 4 }}>

@@ -1,4 +1,9 @@
 /** `show system load` through the API (Prisma 0.158.11, prismarouting #671, #116). */
+import { translate, type Vars } from "./i18n.ts"
+
+/** A translator, `t` of the interface's language (#122); English by default. */
+type T = (text: string, vars?: Vars) => string
+const en: T = (text, vars) => translate("en", text, vars)
 export interface WorkerWindow {
   worker: number
   pps_in: number
@@ -39,14 +44,14 @@ export function formatPps(pps: number): string {
 }
 
 /** Which worker is the limit, what it takes in and how busy it is. */
-export function limitLabel(l: SystemLoad): string {
-  return `Worker ${l.busiest_worker} is the limit: ${formatPps(l.busiest_pps_in)} in at ${(l.busiest_busy_ratio * 100).toFixed(1)}% busy over ${l.window_seconds} s.`
+export function limitLabel(l: SystemLoad, t: T = en): string {
+  return t("Worker {worker} is the limit: {pps} in at {busy}% busy over {s} s.", { worker: l.busiest_worker, pps: formatPps(l.busiest_pps_in), busy: (l.busiest_busy_ratio * 100).toFixed(1), s: l.window_seconds })
 }
 
 /** The headroom, always as a floor: the box carries more, since a packet costs less as the vectors grow. */
-export function headroomLabel(l: SystemLoad): string {
-  if (!l.headroom_known) return "Under 5% busy: too little traffic to estimate how much more it carries."
-  return `At least ${formatPps(l.headroom_floor_pps)} more, probably more: a packet costs less as the load grows.`
+export function headroomLabel(l: SystemLoad, t: T = en): string {
+  if (!l.headroom_known) return t("Under 5% busy: too little traffic to estimate how much more it carries.")
+  return t("At least {pps} more, probably more: a packet costs less as the load grows.", { pps: formatPps(l.headroom_floor_pps) })
 }
 
 /** The cards that lost packets before the dataplane saw them, in the window. */

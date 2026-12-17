@@ -11,6 +11,7 @@ import { useRouterRole } from "@/hooks/use-routers"
 import { api, ApiError, errorMessage, fetcher } from "@/lib/api"
 import { anyPending, pendingLine, type Schedule } from "@/lib/schedule"
 import { roleAtLeast, routerApi } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /**
  * What the router will do by itself (Prisma 0.159.0, prismarouting #666, #117): a staged change
@@ -19,6 +20,7 @@ import { roleAtLeast, routerApi } from "@/lib/types"
  * 0.159.0 (the back answers 501), nor with `onlyPending` while nothing waits.
  */
 export function ScheduleCard({ routerId, onlyPending = false }: { routerId: string; onlyPending?: boolean }) {
+  const { t } = useT()
   const role = useRouterRole(routerId)
   const { data, error, mutate } = useSWR<Schedule>(routerApi(routerId, "/schedule"), fetcher, { refreshInterval: 30_000 })
   const [busy, setBusy] = useState<string | null>(null)
@@ -29,7 +31,7 @@ export function ScheduleCard({ routerId, onlyPending = false }: { routerId: stri
     setBusy(target)
     try {
       const r = await api.post<{ output: string; command: string }>(routerApi(routerId, "/clear"), { target })
-      toast.success(r.output || `Done: ${r.command}`)
+      toast.success(r.output || t("Done: {command}", { command: r.command }))
       await mutate()
     } catch (err) {
       toast.error(errorMessage(err))
@@ -39,16 +41,16 @@ export function ScheduleCard({ routerId, onlyPending = false }: { routerId: stri
   }
 
   const rows = [
-    { kind: "commit" as const, a: data?.commit, target: "schedule_commit" as const, may: roleAtLeast(role, "operator"), label: "Cancel the change" },
-    { kind: "reboot" as const, a: data?.reboot, target: "schedule_reboot" as const, may: roleAtLeast(role, "admin"), label: "Cancel the reboot" },
+    { kind: "commit" as const, a: data?.commit, target: "schedule_commit" as const, may: roleAtLeast(role, "operator"), label: t("Cancel the change") },
+    { kind: "reboot" as const, a: data?.reboot, target: "schedule_reboot" as const, may: roleAtLeast(role, "admin"), label: t("Cancel the reboot") },
   ]
   return (
     <Card data-schedule>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <CalendarClockIcon className="size-4" /> Scheduled
+          <CalendarClockIcon className="size-4" /> {t("Scheduled")}
         </CardTitle>
-        <CardDescription>What the router carries out by itself at the moment named, even with nobody logged in</CardDescription>
+        <CardDescription>{t("What the router carries out by itself at the moment named, even with nobody logged in")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {error && (
@@ -59,7 +61,7 @@ export function ScheduleCard({ routerId, onlyPending = false }: { routerId: stri
         {data &&
           rows.map(({ kind, a, target, may, label }) => (
             <div key={kind} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-schedule-row={kind} data-scheduled={a?.scheduled ? "true" : "false"}>
-              <span className={a?.scheduled ? "font-medium" : "text-muted-foreground"}>{pendingLine(kind, a ?? { scheduled: false, when: null, by: "" })}</span>
+              <span className={a?.scheduled ? "font-medium" : "text-muted-foreground"}>{pendingLine(kind, a ?? { scheduled: false, when: null, by: "" }, undefined, undefined, t)}</span>
               {a?.scheduled && may && (
                 <Button size="sm" variant="outline" onClick={() => void cancel(target)} disabled={busy !== null}>
                   {busy === target ? <Loader2Icon className="animate-spin" /> : <XIcon />} {label}

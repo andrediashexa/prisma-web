@@ -1,3 +1,4 @@
+import { tx } from "./i18n.ts"
 import type { CpuUsage } from "./cpu-usage"
 
 export type { CpuUsage }
@@ -388,9 +389,9 @@ export const MTU_MAX = 9216
 export const PASSWORD_MIN_LEN = 10
 
 export const ROLE_LABEL: Record<Role, string> = {
-  admin: "Administrator",
-  operator: "Operator",
-  viewer: "Read-only",
+  admin: tx("Administrator"),
+  operator: tx("Operator"),
+  viewer: tx("Read-only"),
 }
 
 const ROLE_RANK: Record<Role, number> = { viewer: 0, operator: 1, admin: 2 }

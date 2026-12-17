@@ -2,9 +2,11 @@
 
 import { useFleetStatus } from "@/hooks/use-routers"
 import { cn } from "@/lib/utils"
+import { useT } from "@/components/i18n-provider"
 
 /** Fleet summary in the header: how many Prisma routers are responding. */
 export function RouterStatus() {
+  const { t } = useT()
   const { data, error } = useFleetStatus()
   const total = data?.length ?? 0
   const online = data?.filter((r) => r.online).length ?? 0
@@ -19,7 +21,7 @@ export function RouterStatus() {
         <span className={cn("relative inline-flex size-2.5 rounded-full", color)} />
       </span>
       <span className="truncate font-medium">
-        {error ? "No connection to the back end" : !data ? "Connecting…" : total === 0 ? "No routers registered" : `${online} of ${total} routers online`}
+        {error ? t("No connection to the back end") : !data ? t("Connecting…") : total === 0 ? t("No routers registered") : t("{online} of {total} routers online", { online, total })}
       </span>
     </div>
   )

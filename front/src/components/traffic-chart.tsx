@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fetcher } from "@/lib/api"
 import { formatBps, formatBpsShort } from "@/lib/format"
 import { routerApi, type RouterInterface, type TrafficSeries } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 const RANGES = [
   { value: "15", label: "15 min" },
@@ -27,14 +28,15 @@ const RANGES = [
   { value: "1440", label: "24 h" },
 ]
 
-const config = {
-  rx: { label: "Download", color: "var(--chart-1)" },
-  tx: { label: "Upload", color: "var(--chart-2)" },
-} satisfies ChartConfig
+const chartConfig = (t: (s: string) => string) =>
+  ({
+    rx: { label: t("Download"), color: "var(--chart-1)" },
+    tx: { label: t("Upload"), color: "var(--chart-2)" },
+  }) satisfies ChartConfig
 
 export function TrafficChart({
   routerId,
-  title = "Traffic",
+  title,
   defaultInterface,
   defaultMinutes = 60,
 }: {
@@ -43,6 +45,8 @@ export function TrafficChart({
   defaultInterface?: string
   defaultMinutes?: number
 }) {
+  const { t } = useT()
+  const config = chartConfig(t)
   const { data: ifs } = useSWR<{ interfaces: RouterInterface[] }>(routerApi(routerId, "/interfaces"), fetcher, {
     refreshInterval: 30_000,
   })
@@ -72,7 +76,7 @@ export function TrafficChart({
     <Card className="h-full">
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-        <CardTitle>{title}</CardTitle>
+        <CardTitle>{title ?? t("Traffic")}</CardTitle>
         <CardDescription>
           {last ? (
             <span className="tabular-nums">
@@ -81,15 +85,15 @@ export function TrafficChart({
               <span className="text-chart-2">↑ {formatBps(last.tx)}</span>
             </span>
           ) : (
-            "Throughput per interface"
+            t("Throughput per interface")
           )}
-          {data && !data.live && points.length > 0 && <span className="text-destructive ml-2">· telemetry disconnected</span>}
+          {data && !data.live && points.length > 0 && <span className="text-destructive ml-2">· {t("telemetry disconnected")}</span>}
         </CardDescription>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={selected} onValueChange={setIface}>
-            <SelectTrigger size="sm" className="w-36" aria-label="Interface">
-              <SelectValue placeholder="Interface" />
+            <SelectTrigger size="sm" className="w-36" aria-label={t("Interface")}>
+              <SelectValue placeholder={t("Interface")} />
             </SelectTrigger>
             <SelectContent>
               {candidates.map((i) => (
@@ -117,11 +121,11 @@ export function TrafficChart({
           <div className="text-muted-foreground flex h-72 flex-col items-center justify-center gap-1 text-center text-sm">
             {data.live ? (
               <>
-                <span>Collecting samples…</span>
-                <span className="text-xs">prisma-web builds the history from Prisma&apos;s telemetry.</span>
+                <span>{t("Collecting samples…")}</span>
+                <span className="text-xs">{t("prisma-web builds the history from Prisma's telemetry.")}</span>
               </>
             ) : (
-              <span className="text-destructive">No telemetry from this router right now.</span>
+              <span className="text-destructive">{t("No telemetry from this router right now.")}</span>
             )}
           </div>
         ) : (

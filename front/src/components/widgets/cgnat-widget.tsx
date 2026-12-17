@@ -18,16 +18,19 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fetcher } from "@/lib/api"
 import { formatNumber } from "@/lib/format"
 import { routerApi, type CgnatSample, type Series } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
-const config = {
-  sessions: { label: "Sessions", color: "var(--chart-1)" },
-  subscribers: { label: "Subscribers", color: "var(--chart-3)" },
-} satisfies ChartConfig
+const chartConfig = (t: (s: string) => string) =>
+  ({
+    sessions: { label: t("Sessions"), color: "var(--chart-1)" },
+    subscribers: { label: t("Subscribers"), color: "var(--chart-3)" },
+  }) satisfies ChartConfig
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
 
 /** CGNAT sessions and subscribers over time (from telemetry). */
 export function CgnatWidget({ routerId, title = "CGNAT" }: { routerId: string; title?: string }) {
+  const { t } = useT()
   const [minutes, setMinutes] = useState("60")
   const { data } = useSWR<Series<CgnatSample>>(routerApi(routerId, `/metrics/cgnat?minutes=${minutes}`), fetcher, {
     refreshInterval: 5_000,
@@ -35,6 +38,7 @@ export function CgnatWidget({ routerId, title = "CGNAT" }: { routerId: string; t
   })
   const points = data?.samples.map((s) => ({ t: new Date(s.timestamp).getTime(), ...s })) ?? []
   const last = points.at(-1)
+  const config = chartConfig(t)
 
   return (
     <Card className="h-full">
@@ -43,8 +47,8 @@ export function CgnatWidget({ routerId, title = "CGNAT" }: { routerId: string; t
           <CardTitle>{title}</CardTitle>
           <CardDescription>
             {last
-              ? `${formatNumber(last.sessions)} sessions · ${formatNumber(last.subscribers)} subscribers · ${formatNumber(last.refusals)} refusals`
-              : "Sessions and subscribers"}
+              ? t("{sessions} sessions · {subscribers} subscribers · {refusals} refusals", { sessions: formatNumber(last.sessions), subscribers: formatNumber(last.subscribers), refusals: formatNumber(last.refusals) })
+              : t("Sessions and subscribers")}
           </CardDescription>
         </div>
         <Tabs value={minutes} onValueChange={setMinutes}>
@@ -67,7 +71,7 @@ export function CgnatWidget({ routerId, title = "CGNAT" }: { routerId: string; t
           <Skeleton className="h-56 w-full" />
         ) : points.length < 2 ? (
           <div className="text-muted-foreground flex h-56 items-center justify-center text-sm">
-            {data.live ? "Collecting samples…" : "No telemetry from this router right now."}
+            {data.live ? t("Collecting samples…") : t("No telemetry from this router right now.")}
           </div>
         ) : (
           <ChartContainer config={config} className="aspect-auto h-56 w-full">

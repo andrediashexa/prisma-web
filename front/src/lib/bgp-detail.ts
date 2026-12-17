@@ -1,5 +1,10 @@
 /** Everything about one BGP session (#118): `GET /api/routers/{id}/bgp/neighbor?peer=X`. */
+import { translate, type Vars } from "./i18n.ts"
 import type { BgpNeighbor } from "./types"
+
+/** A translator, `t` of the interface's language (#122); English by default. */
+type T = (text: string, vars?: Vars) => string
+const en: T = (text, vars) => translate("en", text, vars)
 
 export interface Named {
   name: string
@@ -62,32 +67,30 @@ export interface BgpSession {
 const hostPort = (h: string, p: number | null) => (h ? (p ? `${h.includes(":") ? `[${h}]` : h}:${p}` : h) : "")
 
 /** The facts of a session as label and value, in reading order, leaving out what the router did not say. */
-export function sessionFacts(d: BgpDetail): [string, string][] {
+export function sessionFacts(d: BgpDetail, t: T = en): [string, string][] {
   const facts: [string, string | null | undefined][] = [
-    ["State", d.state ? `${d.state}${d.state_for ? `, ${d.state_for}` : ""}` : ""],
-    ["Remote AS", d.remote_as != null ? `AS${d.remote_as}${d.link ? ` (${d.link})` : ""}` : ""],
-    ["Local AS", d.local_as != null ? `AS${d.local_as}` : ""],
-    ["Remote router ID", d.remote_router_id],
-    ["Local router ID", d.local_router_id],
-    ["Hold time / keepalive", d.hold_time != null ? `${d.hold_time} s / ${d.keepalive ?? "?"} s` : ""],
-    [
-      "Configured",
+    [t("State"), d.state ? `${d.state}${d.state_for ? `, ${d.state_for}` : ""}` : ""],
+    [t("Remote AS"), d.remote_as != null ? `AS${d.remote_as}${d.link ? ` (${d.link})` : ""}` : ""],
+    [t("Local AS"), d.local_as != null ? `AS${d.local_as}` : ""],
+    [t("Remote router ID"), d.remote_router_id],
+    [t("Local router ID"), d.local_router_id],
+    [t("Hold time / keepalive"), d.hold_time != null ? `${d.hold_time} s / ${d.keepalive ?? "?"} s` : ""],
+    [t("Configured"),
       d.configured_hold_time != null && (d.configured_hold_time !== d.hold_time || d.configured_keepalive !== d.keepalive)
         ? `${d.configured_hold_time} s / ${d.configured_keepalive ?? "?"} s`
         : "",
     ],
-    ["Last read / write", d.last_read ? `${d.last_read} / ${d.last_write || "?"} ago` : ""],
-    ["Local end", hostPort(d.local_host, d.local_port)],
-    ["Remote end", hostPort(d.foreign_host, d.foreign_port)],
-    ["Next hop", [d.nexthop, d.nexthop_global, d.nexthop_local].filter(Boolean).join(" · ")],
-    ["Round trip", d.round_trip_ms != null ? `${d.round_trip_ms} ms` : ""],
-    ["Connection", d.connection],
-    [
-      "Connections",
-      d.connections_established != null ? `${d.connections_established} established, ${d.connections_dropped ?? 0} dropped` : "",
+    [t("Last read / write"), d.last_read ? t("{read} / {write} ago", { read: d.last_read, write: d.last_write || "?" }) : ""],
+    [t("Local end"), hostPort(d.local_host, d.local_port)],
+    [t("Remote end"), hostPort(d.foreign_host, d.foreign_port)],
+    [t("Next hop"), [d.nexthop, d.nexthop_global, d.nexthop_local].filter(Boolean).join(" · ")],
+    [t("Round trip"), d.round_trip_ms != null ? `${d.round_trip_ms} ms` : ""],
+    [t("Connection"), d.connection],
+    [t("Connections"),
+      d.connections_established != null ? t("{up} established, {down} dropped", { up: d.connections_established, down: d.connections_dropped ?? 0 }) : "",
     ],
-    ["Last reset", d.last_reset],
-    ["Connect retry", d.connect_retry_seconds != null ? `every ${d.connect_retry_seconds} s` : ""],
+    [t("Last reset"), d.last_reset],
+    [t("Connect retry"), d.connect_retry_seconds != null ? t("every {s} s", { s: d.connect_retry_seconds }) : ""],
   ]
   return facts.filter((f): f is [string, string] => !!f[1])
 }

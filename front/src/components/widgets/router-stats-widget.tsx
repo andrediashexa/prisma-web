@@ -17,9 +17,11 @@ import {
 } from "@/lib/types"
 
 import { hasMemoryNumbers } from "./load-widget"
+import { useT } from "@/components/i18n-provider"
 
 /** The key metrics of a router; memory only when the box reports it in numbers (0.149.2). */
 export function RouterStatsWidget({ routerId }: { routerId: string }) {
+  const { t } = useT()
   const opts = { refreshInterval: 5_000 }
   const { data: sys } = useSWR<SystemInfo>(routerApi(routerId, "/system"), fetcher, opts)
   const { data: ver } = useSWR<VersionInfo>(routerApi(routerId, "/version"), fetcher, { refreshInterval: 60_000 })
@@ -36,7 +38,7 @@ export function RouterStatsWidget({ routerId }: { routerId: string }) {
     // A track is never wider than the screen, and a card never wider than its track (#80).
     <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr))] *:min-w-0">
       <StatCard
-        label="Uptime"
+        label={t("Uptime")}
         icon={ClockIcon}
         loading={!sys}
         value={sys && formatUptime(sys.uptime_seconds)}
@@ -45,17 +47,17 @@ export function RouterStatsWidget({ routerId }: { routerId: string }) {
             <span className="flex flex-wrap items-center gap-1.5">
               Prisma {ver.release}
               {restartNote(sys) && (
-                <Badge variant={restartNote(sys)!.tone === "destructive" ? "destructive" : "outline"} title={restartNote(sys)!.long}>
-                  {restartNote(sys)!.short}
+                <Badge variant={restartNote(sys)!.tone === "destructive" ? "destructive" : "outline"} title={t(restartNote(sys)!.long)}>
+                  {t(restartNote(sys)!.short)}
                 </Badge>
               )}
               {!ver.dataplane_current && (
                 <Badge
                   variant="outline"
                   className="border-amber-500/40 text-amber-700 dark:text-amber-300"
-                  title="The upgrade replaced the VTY and the files, but the dataplane (VPP and the CGNAT plugin) only switches to the new version on the next reboot."
+                  title={t("The upgrade replaced the VTY and the files, but the dataplane (VPP and the CGNAT plugin) only switches to the new version on the next reboot.")}
                 >
-                  reboot pending to finish the upgrade
+                  {t("reboot pending to finish the upgrade")}
                 </Badge>
               )}
             </span>
@@ -63,35 +65,35 @@ export function RouterStatsWidget({ routerId }: { routerId: string }) {
         }
       />
       <StatCard
-        label="Dataplane"
+        label={t("Dataplane")}
         icon={CpuIcon}
         loading={!sys}
-        value={sys && `${sys.workers} workers`}
-        hint={sys && `CPUs ${sys.worker_cpus} · main ${sys.main_thread_cpu} · ${sys.hugepages} hugepages 1G`}
+        value={sys && t("{n} workers", { n: sys.workers })}
+        hint={sys && t("CPUs {cpus} · main {main} · {pages} hugepages 1G", { cpus: sys.worker_cpus, main: sys.main_thread_cpu, pages: sys.hugepages })}
       />
       {hasMemoryNumbers(sys) && (
         <StatCard
-          label="Memory"
+          label={t("Memory")}
           icon={MemoryStickIcon}
           value={formatBytes(sys.memory_used_bytes ?? 0)}
           percent={memPct}
-          hint={`${formatPercent(memPct ?? 0)} of ${formatBytes(sys.memory_total_bytes)} · ${formatBytes(sys.memory_hugepages_bytes ?? 0)} of it hugepages`}
+          hint={t("{pct} of {total} · {huge} of it hugepages", { pct: formatPercent(memPct ?? 0), total: formatBytes(sys.memory_total_bytes), huge: formatBytes(sys.memory_hugepages_bytes ?? 0) })}
         />
       )}
       <StatCard
-        label="CGNAT sessions"
+        label={t("CGNAT sessions")}
         icon={UsersIcon}
         loading={!ses}
         value={ses && formatNumber(ses.sessions)}
         percent={sessPct}
-        hint={ses && `${formatNumber(ses.subscribers)} subscribers · ${sessPct?.toFixed(1) ?? "?"}% of table`}
+        hint={ses && t("{subs} subscribers · {pct}% of table", { subs: formatNumber(ses.subscribers), pct: sessPct?.toFixed(1) ?? "?" })}
       />
       <StatCard
-        label="Interfaces with link"
+        label={t("Interfaces with link")}
         icon={NetworkIcon}
         loading={!ifs}
         value={ifs && `${up} / ${physical.length}`}
-        hint={ifs && `${v6} global IPv6 prefixes`}
+        hint={ifs && t("{n} global IPv6 prefixes", { n: v6 })}
       />
     </div>
   )

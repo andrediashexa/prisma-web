@@ -5,6 +5,12 @@
  * (#112). Pure, so the unit tests load it: relative imports only.
  */
 
+import { translate, type Vars } from "./i18n.ts"
+
+/** A translator, `t` of the interface's language (#122); English by default. */
+type T = (text: string, vars?: Vars) => string
+const en: T = (text, vars) => translate("en", text, vars)
+
 export interface LatencyFigures {
   latency_ms: number | null
   api_round_trip_ms?: number | null
@@ -19,18 +25,20 @@ export function formatPing(ms: number): string {
 }
 
 /** The badge's text: the ping, or "no ping" when the router did not answer ICMP. */
-export function latencyLabel(s: LatencyFigures): string {
-  return s.latency_ms == null ? "no ping" : formatPing(s.latency_ms)
+export function latencyLabel(s: LatencyFigures, t: T = en): string {
+  return s.latency_ms == null ? t("no ping") : formatPing(s.latency_ms)
 }
 
 /** The badge's title: "Ping 12.5 ms. The API answers in 28 ms; the status read took 642 ms; GetSystem answered last." */
-export function latencyTitle(s: LatencyFigures): string | undefined {
-  const parts = [
-    s.latency_ms == null ? "No ping: the router did not answer ICMP within a second." : `Ping ${formatPing(s.latency_ms)}.`,
-  ]
+export function latencyTitle(s: LatencyFigures, t: T = en): string | undefined {
+  const parts = [s.latency_ms == null ? t("No ping: the router did not answer ICMP within a second.") : t("Ping {ms}.", { ms: formatPing(s.latency_ms) })]
   if (s.api_round_trip_ms != null) {
     parts.push(
-      `The API answers in ${s.api_round_trip_ms} ms${s.status_read_ms != null ? `; the status read took ${s.status_read_ms} ms${s.slowest_call ? `; ${s.slowest_call} answered last` : ""}` : ""}.`,
+      s.status_read_ms == null
+        ? t("The API answers in {api} ms.", { api: s.api_round_trip_ms })
+        : s.slowest_call
+          ? t("The API answers in {api} ms; the status read took {read} ms; {call} answered last.", { api: s.api_round_trip_ms, read: s.status_read_ms, call: s.slowest_call })
+          : t("The API answers in {api} ms; the status read took {read} ms.", { api: s.api_round_trip_ms, read: s.status_read_ms }),
     )
   }
   return parts.join(" ")

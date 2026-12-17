@@ -57,10 +57,12 @@ import { cn } from "@/lib/utils"
 
 import { defaultLayout, newWidget, SIZE_CLASS, SIZE_LABEL, WIDGETS, widgetTitle, WidgetView } from "./registry"
 import type { DashboardLayout, Widget, WidgetConfig, WidgetSize, WidgetType } from "./types"
+import { useT } from "@/components/i18n-provider"
 
 const ALL_ROUTERS = "__all__"
 
 export function DashboardEditor() {
+  const { t } = useT()
   const { data: routers } = useRouters()
   const { data: saved, mutate } = useSWR<{ layout: DashboardLayout | null }>("/dashboard", fetcher)
   const [draft, setDraft] = useState<DashboardLayout | null>(null)
@@ -82,7 +84,7 @@ export function DashboardEditor() {
   if (!current || !routers) {
     return (
       <>
-        <PageHeader title="Overview" />
+        <PageHeader title={t("Overview")} />
         <Skeleton className="h-96 w-full rounded-xl" />
       </>
     )
@@ -99,7 +101,7 @@ export function DashboardEditor() {
       await api.put("/dashboard", draft)
       await mutate({ layout: draft }, { revalidate: false })
       setDraft(null)
-      toast.success("Page saved")
+      toast.success(t("Page saved"))
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {
@@ -113,7 +115,7 @@ export function DashboardEditor() {
       await api.delete("/dashboard")
       await mutate({ layout: null }, { revalidate: false })
       setDraft(null)
-      toast.success("Page reset to default")
+      toast.success(t("Page reset to default"))
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {
@@ -133,36 +135,36 @@ export function DashboardEditor() {
   return (
     <>
       <PageHeader
-        title="Overview"
-        description={editing ? "Drag widgets to reorder them. Use each widget's menu to adjust its size and data." : "Your personalized home page"}
+        title={t("Overview")}
+        description={editing ? t("Drag widgets to reorder them. Use each widget's menu to adjust its size and data.") : t("Your personalized home page")}
       >
         {editing ? (
           <>
             <Button variant="ghost" onClick={reset} disabled={saving}>
-              <RotateCcwIcon /> Reset to default
+              <RotateCcwIcon /> {t("Reset to default")}
             </Button>
             <Button variant="outline" onClick={() => setAdding(true)}>
-              <PlusIcon /> Add widget
+              <PlusIcon /> {t("Add widget")}
             </Button>
             <Button variant="outline" onClick={() => setDraft(null)} disabled={saving}>
-              <XIcon /> Cancel
+              <XIcon /> {t("Cancel")}
             </Button>
             <Button onClick={save} disabled={saving}>
-              {saving ? <Loader2Icon className="animate-spin" /> : <SaveIcon />} Save
+              {saving ? <Loader2Icon className="animate-spin" /> : <SaveIcon />} {t("Save")}
             </Button>
           </>
         ) : (
           <Button variant="outline" onClick={() => setDraft(current)}>
-            <PencilIcon /> Customize
+            <PencilIcon /> {t("Customize")}
           </Button>
         )}
       </PageHeader>
 
       {layout.widgets.length === 0 && (
         <div className="text-muted-foreground flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-sm">
-          No widgets on this page.
+          {t("No widgets on this page.")}
           <Button variant="outline" onClick={() => { if (!editing) setDraft(current); setAdding(true) }}>
-            <PlusIcon /> Add widget
+            <PlusIcon /> {t("Add widget")}
           </Button>
         </div>
       )}
@@ -222,6 +224,7 @@ function SortableWidget({
   onRemove: () => void
   onConfigure: () => void
 }) {
+  const { t } = useT()
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: widget.id,
   })
@@ -242,17 +245,17 @@ function SortableWidget({
             variant="ghost"
             size="icon"
             className="size-7 cursor-grab active:cursor-grabbing"
-            aria-label="Drag"
+            aria-label={t("Drag")}
             {...attributes}
             {...listeners}
           >
             <GripVerticalIcon />
           </Button>
-          <span className="min-w-0 flex-1 truncate text-xs font-medium">{widgetTitle(widget, routers)}</span>
-          <span className="text-muted-foreground hidden text-xs sm:inline">{SIZE_LABEL[widget.size]}</span>
+          <span className="min-w-0 flex-1 truncate text-xs font-medium">{widgetTitle(widget, routers, t)}</span>
+          <span className="text-muted-foreground hidden text-xs sm:inline">{t(SIZE_LABEL[widget.size])}</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-7" aria-label="Widget options">
+              <Button variant="ghost" size="icon" className="size-7" aria-label={t("Widget options")}>
                 <MoreVerticalIcon />
               </Button>
             </DropdownMenuTrigger>
@@ -260,22 +263,22 @@ function SortableWidget({
               {configurable && (
                 <>
                   <DropdownMenuItem onSelect={onConfigure}>
-                    <Settings2Icon /> Configure
+                    <Settings2Icon /> {t("Configure")}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
               )}
-              <DropdownMenuLabel>Width</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("Width")}</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={String(widget.size)} onValueChange={(v) => onResize(Number(v) as WidgetSize)}>
                 {([1, 2, 3, 4] as WidgetSize[]).map((s) => (
                   <DropdownMenuRadioItem key={s} value={String(s)}>
-                    {SIZE_LABEL[s]}
+                    {t(SIZE_LABEL[s])}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={onRemove}>
-                <Trash2Icon /> Remove
+                <Trash2Icon /> {t("Remove")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -299,6 +302,7 @@ function AddWidgetDialog({
   onClose: () => void
   onAdd: (w: Widget) => void
 }) {
+  const { t } = useT()
   const [picked, setPicked] = useState<WidgetType | null>(null)
   const close = () => {
     setPicked(null)
@@ -309,9 +313,9 @@ function AddWidgetDialog({
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{picked ? `Configure: ${WIDGETS[picked].title}` : "Add widget"}</DialogTitle>
+          <DialogTitle>{picked ? t("Configure: {name}", { name: t(WIDGETS[picked].title) }) : t("Add widget")}</DialogTitle>
           <DialogDescription>
-            {picked ? "Choose which router the widget shows data from." : "Choose what to show on your home page."}
+            {picked ? t("Choose which router the widget shows data from.") : t("Choose what to show on your home page.")}
           </DialogDescription>
         </DialogHeader>
         {picked ? (
@@ -319,7 +323,7 @@ function AddWidgetDialog({
             type={picked}
             routers={routers}
             initial={{ routerId: routers[0]?.id, minutes: 60 }}
-            submitLabel="Add"
+            submitLabel={t("Add")}
             onCancel={() => setPicked(null)}
             onSubmit={(config) => {
               onAdd(newWidget(picked, config))
@@ -343,9 +347,9 @@ function AddWidgetDialog({
                     <def.icon className="size-4" />
                   </span>
                   <span>
-                    <span className="block text-sm font-medium">{def.title}</span>
+                    <span className="block text-sm font-medium">{t(def.title)}</span>
                     <span className="text-muted-foreground block text-xs">
-                      {blocked ? "Add a router first" : def.description}
+                      {blocked ? t("Add a router first") : t(def.description)}
                     </span>
                   </span>
                 </button>
@@ -369,12 +373,13 @@ function ConfigureDialog({
   onClose: () => void
   onSave: (c: WidgetConfig) => void
 }) {
+  const { t } = useT()
   return (
     <Dialog open={!!widget} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Configure {widget && WIDGETS[widget.type]?.title}</DialogTitle>
-          <DialogDescription>Choose where this widget&apos;s data comes from.</DialogDescription>
+          <DialogDescription>{t("Choose where this widget's data comes from.")}</DialogDescription>
         </DialogHeader>
         {widget && (
           <WidgetConfigForm
@@ -382,7 +387,7 @@ function ConfigureDialog({
             type={widget.type}
             routers={routers}
             initial={widget.config}
-            submitLabel="Apply"
+            submitLabel={t("Apply")}
             onCancel={onClose}
             onSubmit={onSave}
           />
@@ -407,6 +412,7 @@ function WidgetConfigForm({
   onCancel: () => void
   onSubmit: (c: WidgetConfig) => void
 }) {
+  const { t } = useT()
   const def = WIDGETS[type]
   const [routerId, setRouterId] = useState(initial.routerId ?? (def.perRouter ? routers[0]?.id : undefined))
   const [iface, setIface] = useState(initial.interface)
@@ -426,7 +432,7 @@ function WidgetConfigForm({
     >
       <FieldGroup className="py-2">
         <Field>
-          <FieldLabel>Router</FieldLabel>
+          <FieldLabel>{t("Router")}</FieldLabel>
           <Select
             value={routerId ?? ALL_ROUTERS}
             onValueChange={(v) => {
@@ -438,7 +444,7 @@ function WidgetConfigForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {def.optionalRouter && <SelectItem value={ALL_ROUTERS}>All routers</SelectItem>}
+              {def.optionalRouter && <SelectItem value={ALL_ROUTERS}>{t("All routers")}</SelectItem>}
               {routers.map((r) => (
                 <SelectItem key={r.id} value={r.id}>
                   {r.name}
@@ -449,9 +455,9 @@ function WidgetConfigForm({
         </Field>
         {def.views && (
           <Field>
-            <FieldLabel>View</FieldLabel>
+            <FieldLabel>{t("View")}</FieldLabel>
             <Select value={view} onValueChange={setView}>
-              <SelectTrigger aria-label="View">
+              <SelectTrigger aria-label={t("View")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -466,16 +472,16 @@ function WidgetConfigForm({
         )}
         {def.range && (
           <Field>
-            <FieldLabel>Initial range</FieldLabel>
+            <FieldLabel>{t("Initial range")}</FieldLabel>
             <Select value={minutes} onValueChange={setMinutes}>
-              <SelectTrigger aria-label="Initial range">
+              <SelectTrigger aria-label={t("Initial range")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="15">15 minutes</SelectItem>
-                <SelectItem value="60">1 hour</SelectItem>
-                <SelectItem value="360">6 hours</SelectItem>
-                <SelectItem value="1440">24 hours</SelectItem>
+                <SelectItem value="15">{t("15 minutes")}</SelectItem>
+                <SelectItem value="60">{t("1 hour")}</SelectItem>
+                <SelectItem value="360">{t("6 hours")}</SelectItem>
+                <SelectItem value="1440">{t("24 hours")}</SelectItem>
               </SelectContent>
             </Select>
           </Field>
@@ -483,10 +489,10 @@ function WidgetConfigForm({
         {def.traffic && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
-              <FieldLabel>Initial interface</FieldLabel>
+              <FieldLabel>{t("Initial interface")}</FieldLabel>
               <Select value={iface ?? ""} onValueChange={setIface} disabled={!ifaces}>
                 <SelectTrigger>
-                  <SelectValue placeholder={ifaces ? "First available" : "Loading…"} />
+                  <SelectValue placeholder={ifaces ? t("First available") : t("Loading…")} />
                 </SelectTrigger>
                 <SelectContent>
                   {ifaces?.interfaces
@@ -500,16 +506,16 @@ function WidgetConfigForm({
               </Select>
             </Field>
             <Field>
-              <FieldLabel>Initial range</FieldLabel>
+              <FieldLabel>{t("Initial range")}</FieldLabel>
               <Select value={minutes} onValueChange={setMinutes}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="15">15 minutes</SelectItem>
-                  <SelectItem value="60">1 hour</SelectItem>
-                  <SelectItem value="360">6 hours</SelectItem>
-                  <SelectItem value="1440">24 hours</SelectItem>
+                  <SelectItem value="15">{t("15 minutes")}</SelectItem>
+                  <SelectItem value="60">{t("1 hour")}</SelectItem>
+                  <SelectItem value="360">{t("6 hours")}</SelectItem>
+                  <SelectItem value="1440">{t("24 hours")}</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
@@ -518,7 +524,7 @@ function WidgetConfigForm({
       </FieldGroup>
       <DialogFooter className="pt-4">
         <Button type="button" variant="outline" onClick={onCancel}>
-          Back
+          {t("Back")}
         </Button>
         <Button type="submit" disabled={def.perRouter && !routerId}>
           {submitLabel}
