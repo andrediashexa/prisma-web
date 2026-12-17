@@ -43,9 +43,9 @@ pub fn top(count: u32) -> ListTopResponse {
         .map(|i| TopSubscriber {
             subscriber: format!("100.64.0.{}", i + 1),
             pool: "RFC6598".into(),
-            ports_used: 1900 - i * 120,
+            ports_used: 1900 - i * 37,
             ports_total: 2048,
-            percent_full: (1900 - i * 120) * 100 / 2048,
+            percent_full: (1900 - i * 37) * 100 / 2048,
             blocks: 4,
             refusals: if i == 0 { 12 } else { 0 },
             ..Default::default()

@@ -511,6 +511,12 @@ sequenceDiagram
   pages' JSX text and text attributes are wrapped by a script and reviewed by hand; a component
   that already has a `t` of its own (a tunnel, a token) calls the translator `tr`. The routing pages,
   the policies, CGNAT and BNG follow (#126).
+- **The heaviest port users (#128):** `components/cgnat/top-ports-card.tsx` reads
+  `/cgnat/top?count=N` (ListTop, `show cgnat top`) every 30 s and ranks the subscribers by the
+  ports in use, as a real Prisma ranks them, each with a bar of how full its blocks are (amber from
+  90%, red when full) and the connections it was refused for want of a port (`lib/cgnat-top.ts`).
+  On the CGNAT page, the router's dashboard and as the "Top port users" widget; not on a box before
+  0.150.3 (501).
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

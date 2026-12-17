@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation"
 
+import { TopPortsCard } from "@/components/cgnat/top-ports-card"
 import { ScheduleCard } from "@/components/schedule-card"
 import { TrafficChart } from "@/components/traffic-chart"
 import { ActivityWidget } from "@/components/widgets/activity-widget"
@@ -31,6 +32,8 @@ export default function RouterOverviewPage() {
         <CgnatWidget routerId={id} />
         <LoadWidget routerId={id} />
       </div>
+      {/* The subscribers using the most ports (#128); nothing on a box before 0.150.3. */}
+      <TopPortsCard routerId={id} compact />
       {/* CPUs and RAM by plane (#81). */}
       <PlaneResourcesWidget routerId={id} />
       {/* Each core's load now and over time (#87). */}

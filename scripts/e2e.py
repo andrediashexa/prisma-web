@@ -1345,6 +1345,11 @@ def cgnat_screen_checks(admin, R, router_id):
           "the blocks screen counts each worker's free blocks, less those lent", b["pools"][0])
     check(b.get("tightest") == {"pool": "RFC6598", "thread": 3, "free": 84, "blocks": 2048, "low": True},
           "the blocks screen names the worker that runs out first, under 10% of its slice", b.get("tightest"))
+    # The subscribers using the most ports (#128): as many as asked, the most ports first.
+    st, b = admin.get(f"{R}/cgnat/top?count=25")
+    used = [s["ports_used"] for s in (b or {}).get("subscribers", [])]
+    check(st == 200 and len(used) == 25 and used == sorted(used, reverse=True) and b.get("holding_blocks", 0) >= len(used),
+          "the top port users: 25 asked, the most ports first, among every subscriber holding blocks", used[:5])
     # show cgnat ha peer <file> (Prisma 0.152.11, #95).
     st, b = admin.get(f"{R}/cgnat/ha")
     check(st == 200 and b["peer_read"] is False and b.get("peer_path", "") == "", "the HA screen reads the default peer copy without a path", b)
