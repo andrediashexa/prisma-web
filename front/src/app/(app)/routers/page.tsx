@@ -44,7 +44,7 @@ import { useMe } from "@/hooks/use-me"
 import { useFleetStatus, useRouters } from "@/hooks/use-routers"
 import { api, errorMessage, fetcher } from "@/lib/api"
 import { formatUptime } from "@/lib/format"
-import { latencyTitle } from "@/lib/latency"
+import { formatPing, latencyLabel, latencyTitle } from "@/lib/latency"
 import { hasRole, isReadOnly, type RouterView, type TlsProfile, type VersionInfo, type WhoAmI } from "@/lib/types"
 
 type Dialogs = { kind: "edit"; router: RouterView | null } | { kind: "delete"; router: RouterView } | null
@@ -138,11 +138,12 @@ export default function RoutersPage() {
                         </Badge>
                       ) : s.online ? (
                         <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-300" title={latencyTitle(s)} data-latency>
-                          online · {s.latency_ms} ms
+                          online · {latencyLabel(s)}
                         </Badge>
                       ) : (
-                        <Badge variant="destructive" title={s.error ?? undefined}>
-                          offline
+                        <Badge variant="destructive" title={s.error ?? undefined} data-offline-ping={s.latency_ms != null ? "true" : "false"}>
+                          {/* The ping while the API is down: the box answers, only its API does not (#120). */}
+                          offline{s.latency_ms != null && ` · ping ${formatPing(s.latency_ms)}`}
                         </Badge>
                       )}
                     </TableCell>

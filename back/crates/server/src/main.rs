@@ -6,6 +6,7 @@ mod config_model;
 mod error;
 mod grpc;
 mod limiter;
+mod ping;
 mod registry;
 mod routes;
 mod telemetry;

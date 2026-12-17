@@ -437,8 +437,10 @@ export interface RouterStatus {
   /** No response because a console command holds the account; data from the last poll. */
   busy: boolean
   error: string | null
-  /** The round trip: the health check, or the fastest status call on a box without one (#112). */
+  /** The ping (#120): ICMP from prisma-web to the router's address, ms to the microsecond; null when it did not answer. */
   latency_ms: number | null
+  /** The API's round trip: the health check, or the fastest status call on a box without one (#112). */
+  api_round_trip_ms: number | null
   /** The whole status read, and the call that answered last (#112). */
   status_read_ms: number | null
   slowest_call: string | null
