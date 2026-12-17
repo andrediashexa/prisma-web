@@ -26,6 +26,9 @@ import {
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useT } from "@/components/i18n-provider"
+import { ContentTag } from "@/components/content-tag"
+import { useContentLabels } from "@/hooks/use-content-labels"
+import type { ContentMatch } from "@/lib/contents"
 
 /** Output of a VTY `show` command: the route view of boxes without RouteService. */
 function useShow(routerId: string, command: string) {
@@ -150,6 +153,8 @@ function Routes({ routerId }: { routerId: string }) {
     },
   )
 
+  // Whose content each route of the page leads to (#130).
+  const contentOf = useContentLabels((list.data?.routes ?? []).map((r) => r.prefix))
   const vrfs = useMemo(() => [...new Set(summary.data?.counts.map((c) => c.vrf) ?? [])], [summary.data])
   const protocols = useMemo(() => [...new Set(summary.data?.counts.map((c) => c.protocol) ?? [])].sort(), [summary.data])
 
@@ -278,7 +283,7 @@ function Routes({ routerId }: { routerId: string }) {
               </TableHeader>
               <TableBody>
                 {data.routes.map((r, i) => (
-                  <RouteRow key={`${r.vrf}-${r.prefix}-${r.protocol}-${i}`} route={r} />
+                  <RouteRow key={`${r.vrf}-${r.prefix}-${r.protocol}-${i}`} route={r} content={contentOf.get(r.prefix)} />
                 ))}
               </TableBody>
             </Table>
@@ -361,7 +366,7 @@ function FilterSelect({
   )
 }
 
-function RouteRow({ route: r }: { route: Route }) {
+function RouteRow({ route: r, content }: { route: Route; content?: ContentMatch }) {
   return (
     <TableRow className={cn("align-top", !r.selected && "text-muted-foreground")}>
       <TableCell className="pl-6 font-mono text-sm whitespace-nowrap">
@@ -370,6 +375,8 @@ function RouteRow({ route: r }: { route: Route }) {
           {r.installed ? "*" : " "}
         </span>
         {r.prefix}
+        {/* Whose content the route leads to (#130). */}
+        <ContentTag match={content} className="ml-2" />
       </TableCell>
       <TableCell>
         <Badge variant={r.selected ? "secondary" : "outline"}>{r.protocol}</Badge>

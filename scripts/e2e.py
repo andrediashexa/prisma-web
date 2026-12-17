@@ -1502,6 +1502,103 @@ def health_checks(admin, router_id):
     wait_for(lambda: (lambda s: (s.get("health") == "serving" and s["online"], s))(status()), "SERVING again once the statistics answer", timeout=20)
 
 
+def content_checks(admin, args):
+    """Whose content an address is (#130): the shipped catalog, an operator's content and its own
+    prefixes, the precedence, the lookup and a table's classification; with the Internet, the
+    published lists and the ASes' announcements."""
+    sfx = uuid.uuid4().hex[:6]
+    made, made_user = [], None
+    try:
+        st, cat = admin.get("/contents")
+        keys = {c["key"] for c in (cat or {}).get("contents", [])}
+        check(st == 200 and {"google", "netflix", "meta", "akamai", "cloudflare"} <= keys,
+              "the catalog ships Google, Netflix, Meta, Akamai and Cloudflare", sorted(k for k in keys if k))
+        akamai = next(c for c in cat["contents"] if c["key"] == "akamai")
+        check(akamai["shared"] and 20940 in akamai["asns"], "Akamai is a shared CDN, with AS20940", akamai)
+
+        st, a = admin.post("/contents", {"name": f"e2e cache {sfx}", "color": "#123456", "asns": [], "domains": ["*.Cache.Example.", "cache.example"]})
+        check(st == 201 and a["key"] is None and a["domains"] == ["cache.example"], "an administrator adds a content; its domains are made canonical", a)
+        made.append(a["id"])
+        st, b = admin.post("/contents", {"name": f"E2E CACHE {sfx}"})
+        check(st == 409, "a second content of the same name is refused", b)
+        st, b = admin.post("/contents", {"name": f"e2e bad {sfx}", "asns": [64512]})
+        check(st == 422, "a private AS is refused", b)
+
+        st, b = admin.put(f"/contents/{a['id']}/manual", {"prefixes": ["198.51.100.77/24", "2001:db8:c0::/48", "198.51.100.0/24"]})
+        check(st == 200 and b["prefixes"].get("manual") == 2, "own prefixes are set, their host bits cleared and the same one kept once", b)
+        st, b = admin.put(f"/contents/{a['id']}/manual", {"prefixes": ["not-a-prefix"]})
+        check(st == 422 and "not-a-prefix" in errmsg(b), "a word that is not a prefix is refused", b)
+
+        st, inner = admin.post("/contents", {"name": f"e2e inner {sfx}", "color": "#654321", "shared": True})
+        made.append(inner["id"])
+        admin.put(f"/contents/{inner['id']}/manual", {"prefixes": ["198.51.100.0/25"]})
+        st, lk = admin.get("/contents/lookup?address=198.51.100.7")
+        check(st == 200 and lk["content"]["content_id"] == inner["id"] and lk["content"]["prefix"] == "198.51.100.0/25"
+              and len(lk["matches"]) == 2 and lk["content"]["shared"],
+              "an address is the content of the longest prefix of the same source; every match listed", lk)
+        st, lk = admin.get("/contents/lookup?address=198.51.100.200")
+        check(lk["content"]["content_id"] == a["id"] and lk["content"]["source"] == "manual", "outside the inner prefix, the outer content", lk)
+        st, lk = admin.get("/contents/lookup?address=2001:db8:c0::1")
+        check(lk["content"]["content_id"] == a["id"], "an IPv6 address is looked up too", lk)
+        st, lk = admin.get("/contents/lookup?address=192.0.2.250")
+        check(st == 200 and lk["content"] is None, "an address in no content says so", lk)
+        st, lk = admin.get("/contents/lookup?address=nonsense")
+        check(st == 422, "a lookup of a word is refused", lk)
+
+        st, cl = admin.post("/contents/classify", {"addresses": ["198.51.100.9", "198.51.100.0/26", "198.51.100.128/25", "192.0.2.250", "eth0"]})
+        got = {c["address"]: c["content_id"] for c in cl or []}
+        check(st == 200 and got == {"198.51.100.9": inner["id"], "198.51.100.0/26": inner["id"], "198.51.100.128/25": a["id"]},
+              "a table's addresses and routes are classified at once; the unknown and the non-addresses left out", cl)
+
+        st, b = admin.patch(f"/contents/{inner['id']}", {"enabled": False})
+        st, lk = admin.get("/contents/lookup?address=198.51.100.7")
+        check(b["enabled"] is False and lk["content"]["content_id"] == a["id"], "a disabled content tags nothing", lk)
+
+        google = next(c for c in cat["contents"] if c["key"] == "google")
+        st, b = admin.delete(f"/contents/{google['id']}")
+        check(st == 409, "a shipped content can be disabled, not deleted", b)
+
+        name, pw = f"e2e-cv-{sfx}", uuid.uuid4().hex
+        st, u = admin.post("/users", {"username": name, "password": pw, "role": "viewer"})
+        made_user = u["id"]
+        v = Client(args.base)
+        v.post("/auth/login", {"username": name, "password": pw})
+        st, b = v.get("/contents/lookup?address=198.51.100.200")
+        check(st == 200 and b["content"]["content_id"] == a["id"], "a viewer looks addresses up", b)
+        st, b = v.post("/contents", {"name": f"e2e viewer {sfx}"})
+        st2, _ = v.post("/contents/refresh")
+        check(st == 403 and st2 == 403, "a viewer cannot change the catalog nor refresh it", b)
+
+        st, au = admin.get("/audit?action=content.&limit=20")
+        acts = {e["action"] for e in au["items"] if e["target"] in (f"e2e cache {sfx}", f"e2e inner {sfx}")}
+        check({"content.create", "content.prefixes", "content.update"} <= acts, "the catalog's changes are in the change log", sorted(acts))
+
+        # With the Internet, the shipped contents refresh by themselves; an installation without it skips.
+        deadline, g = time.time() + 180, None
+        while time.time() < deadline:
+            st, c = admin.get("/contents")
+            g = next(x for x in c["contents"] if x["key"] == "google")
+            if g["prefixes"].get("list", 0) > 0 and g["prefixes"].get("asn", 0) > 0 and not c["refreshing"]:
+                break
+            time.sleep(2)
+        if g and g["prefixes"].get("list", 0) > 0 and g["prefixes"].get("asn", 0) > 0:
+            check(True, f"Google's prefixes learned by themselves: {g['prefixes']}")
+            st, lk = admin.get("/contents/lookup?address=8.8.8.8")
+            check(lk["content"] and lk["content"]["key"] == "google" and lk["content"]["source"] == "list",
+                  "8.8.8.8 is Google, by Google's published list over its AS's announcement", lk)
+            admin.put(f"/contents/{a['id']}/manual", {"prefixes": ["8.8.8.0/24"]})
+            st, lk = admin.get("/contents/lookup?address=8.8.8.8")
+            check(lk["content"]["content_id"] == a["id"] and {m["source"] for m in lk["matches"]} >= {"manual", "list", "asn"},
+                  "the operator's own prefix wins over the published list and the announcements", lk)
+        else:
+            print(f"skip    the shipped contents were not refreshed (no Internet?): {g and g['refresh']}")
+    finally:
+        for cid in made:
+            admin.delete(f"/contents/{cid}")
+        if made_user:
+            admin.delete(f"/users/{made_user}")
+
+
 def access_checks(admin, args):
     """Per-router access (#6): two routers, a viewer raised on one and hidden from the other."""
     sfx = uuid.uuid4().hex[:6]
@@ -2541,6 +2638,7 @@ def main():
 
     tls_checks(admin, args)
     access_checks(admin, args)
+    content_checks(admin, args)
     self_update_checks(admin, args, password)
 
     suffix = uuid.uuid4().hex[:6]

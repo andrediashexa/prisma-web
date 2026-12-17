@@ -171,6 +171,26 @@ export function describeEntry(e: DescribedEntry, t: T = en): Description {
     case "auth.password_change":
       sentence = e.target && e.target !== e.username ? say("{who} changed {name}'s password{failed}.", { name: e.target }) : say("{who} changed a password{failed}.")
       break
+    case "content.create":
+      sentence = say("{who} added the content {on} to the catalog{failed}.")
+      take("Autonomous systems", "asns", (x) => (Array.isArray(x) ? x.map((a) => `AS${a}`).join(" ") : str(x)))
+      take("Domains", "domains", (x) => (Array.isArray(x) ? x.join(" ") : str(x)))
+      break
+    case "content.update":
+      sentence = say("{who} changed the content {on}{failed}.")
+      break
+    case "content.delete":
+      sentence = say("{who} deleted the content {on}{failed}.")
+      break
+    case "content.prefixes":
+      sentence = say("{who} set {n} own prefixes of {on}{failed}.", { n: str(d.count) })
+      used.push("count")
+      take("Added", "added", (x) => (Array.isArray(x) ? x.join(" ") : str(x)))
+      take("Removed", "removed", (x) => (Array.isArray(x) ? x.join(" ") : str(x)))
+      break
+    case "content.refresh":
+      sentence = say("{who} refreshed the contents from their sources{failed}.")
+      break
     case "system.update":
       sentence =
         str(d.outcome) === "requested"

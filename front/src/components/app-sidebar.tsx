@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   ArrowUpCircleIcon,
   NetworkIcon,
+  GlobeIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   HistoryIcon,
@@ -82,6 +83,8 @@ const NAV: { label: string; items: NavItem[] }[] = [
       { href: "/routers", label: tx("Routers"), icon: ServerIcon },
       // The SD-WAN map of the fleet (#108).
       { href: "/sdwan", label: "SD-WAN", icon: NetworkIcon },
+      // Whose content an address is (#130).
+      { href: "/contents", label: tx("Contents"), icon: GlobeIcon },
     ],
   },
   {

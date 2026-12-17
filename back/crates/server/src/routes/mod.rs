@@ -1,6 +1,7 @@
 pub mod bgp_detail;
 mod audit;
 mod cgnat_screens;
+mod contents;
 mod auth;
 pub mod config;
 mod dashboard;
@@ -41,6 +42,14 @@ pub fn router(state: AppState) -> Router {
         .route("/system/update", get(system_update::current).post(system_update::start))
         .route("/system/update/{id}", get(system_update::stream))
         .route("/system/update/{id}/status", get(system_update::status))
+        // Whose content an address is (#130).
+        .route("/contents", get(contents::list).post(contents::create))
+        .route("/contents/lookup", get(contents::lookup))
+        .route("/contents/classify", post(contents::classify))
+        .route("/contents/refresh", post(contents::refresh))
+        .route("/contents/{id}", patch(contents::update).delete(contents::delete))
+        .route("/contents/{id}/prefixes", get(contents::prefixes))
+        .route("/contents/{id}/manual", put(contents::set_manual))
         .route("/dashboard", get(dashboard::get).put(dashboard::put).delete(dashboard::reset))
         .route("/routers", get(routers::list).post(routers::create))
         .route("/routers/status", get(routers::status))

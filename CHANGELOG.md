@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.73.0 - Whose content an address is — 2026-12-17
+
+### Added
+- Whose content an address is (#130): a catalog of contents - Google/YouTube, Meta, Netflix, Microsoft, Apple, TikTok/ByteDance, Globo, Valve, Riot, and the shared CDNs Akamai, Cloudflare, Amazon CloudFront and Fastly - whose prefixes prisma-web learns by itself, for any ISP and with no setup: the ranges each provider publishes and the prefixes its autonomous systems announce (RIPEstat), refreshed daily and on demand, the last good set kept when a source fails. A Contents page to look an address or a prefix up (the content, the prefix and where it came from), see each content's prefixes, add contents and your own prefixes (a cache inside the network), and turn one off. BGP peers and routes carry their content's tag. When sources disagree the more trusted wins (yours, then a published list, then the announcements), then the longest prefix; a CDN that serves many sites is marked shared, so its tag does not claim the site. `CONTENT_REFRESH=off` for an installation without the Internet. No subscriber data is involved; learning from the ISP's DNS comes next.
+
 ## 0.72.1 - Prisma 0.160.1 — 2026-12-17
 
 ### Changed

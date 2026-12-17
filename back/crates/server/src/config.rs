@@ -27,6 +27,8 @@ pub struct Config {
     pub updater_spool: std::path::PathBuf,
     /// GitHub's API, where the releases are read anonymously.
     pub github_api: String,
+    /// Whether the catalog of contents refreshes from the Internet by itself (#130).
+    pub content_refresh: bool,
 }
 
 impl Config {
@@ -46,6 +48,7 @@ impl Config {
             allow_plaintext: parse("PRISMA_ALLOW_PLAINTEXT", "false")?,
             updater_spool: var("UPDATER_SPOOL").unwrap_or_else(|| "/run/prisma-web-updater".into()).into(),
             github_api: var("GITHUB_API_URL").unwrap_or_else(|| "https://api.github.com".into()),
+            content_refresh: !matches!(var("CONTENT_REFRESH").as_deref().map(str::to_lowercase).as_deref(), Some("off" | "false" | "0" | "no")),
         };
         if cfg.session_ttl.is_zero() {
             bail!("SESSION_TTL_HOURS must be greater than zero");
