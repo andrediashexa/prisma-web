@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.71.0 - A BGP session, easy to read — 2026-12-17
+
+### Changed
+- A BGP session's detail is laid out to be read (#127): how long it has been up, the prefixes received and sent and the drops at the top; both ends side by side; the timers, the last read and write and the last reset in plain time ("1 h 12 min ago", with the reason apart) instead of FRR's clock figures; each family's accepted and sent as figures, its policies in sight and FRR's other lines under details; the messages, capabilities (grouped by who offers them), configuration and the router's output on their own tabs. The sheet is wider and no value breaks inside a word.
+
 ## 0.70.0 - Routing, policies, CGNAT and BNG in three languages — 2026-12-17
 
 ### Added

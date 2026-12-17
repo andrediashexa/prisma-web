@@ -100,3 +100,60 @@ export function capabilitySplit(caps: Named[]): { both: Named[]; partial: Named[
   const both = caps.filter((c) => /advertised and received/.test(c.value))
   return { both, partial: caps.filter((c) => !both.includes(c)) }
 }
+
+/** FRR's durations as seconds: "21:26:21", "00:00:02", "1d02h03m", "3w2d04h", "never" → null. */
+export function frrSeconds(s: string | null | undefined): number | null {
+  const v = (s ?? "").trim()
+  if (!v || v === "never") return null
+  const hms = v.match(/^(\d+):(\d{2}):(\d{2})$/)
+  if (hms) return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3])
+  const parts = [...v.matchAll(/(\d+)([wdhms])/g)]
+  if (!parts.length || parts.map((p) => p[0]).join("") !== v) return null
+  const unit: Record<string, number> = { w: 604800, d: 86400, h: 3600, m: 60, s: 1 }
+  return parts.reduce((n, p) => n + Number(p[1]) * unit[p[2]], 0)
+}
+
+/** A duration as a person reads it: "45 s", "12 min", "21 h 26 min", "3 d 4 h". */
+export function humanDuration(seconds: number | null, t: T = en): string {
+  if (seconds == null) return "—"
+  const s = Math.max(0, Math.round(seconds))
+  if (s < 60) return t("{n} s", { n: s })
+  const m = Math.floor(s / 60)
+  if (m < 60) return t("{n} min", { n: m })
+  const h = Math.floor(m / 60)
+  if (h < 24) return m % 60 ? t("{h} h {m} min", { h, m: m % 60 }) : t("{h} h", { h })
+  const d = Math.floor(h / 24)
+  return h % 24 ? t("{d} d {h} h", { d, h: h % 24 }) : t("{d} d", { d })
+}
+
+/** The state line's "up for 21:26:21" or "down for 00:05:00": up or down, and for how long. */
+export function stateFor(stateFor: string): { up: boolean | null; seconds: number | null } {
+  const m = stateFor.match(/^(up|down) for (.+)$/)
+  return m ? { up: m[1] === "up", seconds: frrSeconds(m[2]) } : { up: null, seconds: null }
+}
+
+/** FRR's "21:27:55,  No path to specified Neighbor (n/a)": how long ago, and why. */
+export function lastReset(s: string): { ago: number | null; reason: string } {
+  const [when, ...rest] = s.split(",")
+  const ago = frrSeconds(when)
+  if (ago == null) return { ago: null, reason: s.trim() }
+  return { ago, reason: rest.join(",").replace(/\s*\(n\/a\)\s*$/, "").trim() }
+}
+
+export type CapabilityState = "both" | "advertised" | "received" | "none"
+
+/** Who offered a capability: both ends, only this box, only the peer, or neither. */
+export function capabilityState(value: string): CapabilityState {
+  const v = value.toLowerCase()
+  if (v.includes("advertised and received")) return "both"
+  const adv = /\badvertised\b/.test(v) && !/not advertised/.test(v)
+  const rcv = /\breceived\b/.test(v) && !/not received/.test(v)
+  return adv && rcv ? "both" : adv ? "advertised" : rcv ? "received" : "none"
+}
+
+/** The capabilities grouped by who offered them, each group in FRR's order. */
+export function capabilityGroups(caps: Named[]): Record<CapabilityState, Named[]> {
+  const g: Record<CapabilityState, Named[]> = { both: [], advertised: [], received: [], none: [] }
+  for (const c of caps) g[capabilityState(c.value)].push(c)
+  return g
+}

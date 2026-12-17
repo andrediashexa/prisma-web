@@ -478,7 +478,9 @@ sequenceDiagram
   configuration are masked. It is a fixed read for anyone who can see the router: not the console,
   not recorded. A peer is an address or an interface name, checked before the box; one with no
   session is 404. Clicking a session on the BGP page or in the BGP widget opens
-  `components/routing/bgp-neighbor-sheet.tsx`.
+  `components/routing/bgp-neighbor-sheet.tsx`, laid out to be read (#127): the figures that
+  matter at the top, both ends side by side, FRR's durations and the last reset in plain time
+  (`lib/bgp-detail.ts`), the exchange, the configuration and the router's output on tabs.
 - **What exactly was done (#119):** an entry of the change log reads as a sentence
   (`lib/audit-describe.ts`: "admin applied a change to prisma-hq, to be confirmed within 5 min"),
   one per action prisma-web records, then the facts it recorded, labelled. `components/audit-entry.tsx`
