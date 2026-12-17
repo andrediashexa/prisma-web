@@ -1830,6 +1830,28 @@ def interface_drops_checks(admin, R):
     check(by["lan0"]["drops"] == by["lan0"]["own_drops"] + by["lan0.20"]["own_drops"], "a parent's drops include its sub-interface's", (by["lan0"]["drops"], by["lan0"]["own_drops"]))
 
 
+def bgp_detail_checks(admin, R):
+    """Everything about a BGP session (#118): the summary, `show bgp neighbor` as fields, its configuration."""
+    n = next(x for x in admin.get(f"{R}/bgp")[1]["neighbors"] if x["state"] == "Established" and not x.get("dynamic"))
+    st, b = admin.get(f"{R}/bgp/neighbor?peer={n['peer']}")
+    d = (b or {}).get("detail") or {}
+    check(st == 200 and b["summary"]["peer"] == n["peer"] and d.get("state") == "Established" and d.get("remote_as") == n["remote_as"]
+          and d.get("state_for", "").startswith("up for"), "a session's detail: its state, how long, and the AS the summary says", {k: d.get(k) for k in ("state", "state_for", "remote_as")})
+    check(d.get("hold_time") == 180 and d.get("keepalive") == 60 and d.get("local_port") == 179 and d.get("foreign_host") == n["peer"] and d.get("round_trip_ms") is not None,
+          "its timers and both ends of the connection", d)
+    check(any(m["kind"] == "Keepalives" and m["sent"] > 0 for m in d.get("messages", [])) and any(c["name"] == "4 Byte AS" for c in d.get("capabilities", [])),
+          "its messages and the capabilities exchanged", (d.get("messages"), d.get("capabilities")))
+    f = (d.get("families") or [{}])[0]
+    check(f.get("accepted") == n["prefixes_received"] and f.get("sent") is not None and d.get("last_reset") and d.get("connections_established"),
+          "per address family what was accepted and sent, and the last reset", (f, d.get("last_reset")))
+    check(any(c["line"] == f"neighbor {n['peer']} remote-as {n['remote_as']}" for c in b["config"]) and b.get("text", "").startswith("BGP neighbor is"),
+          "its configuration lines and the router's own words", b["config"])
+    st, b = admin.get(f"{R}/bgp/neighbor?peer=192.0.2.1;reload")
+    check(st == 422, "a peer that is not an address or an interface is refused before the box", b)
+    st, b = admin.get(f"{R}/bgp/neighbor?peer=192.0.2.99")
+    check(st == 404, "a peer the router has no session with is 404", b)
+
+
 def schedule_checks(admin, R, router_id):
     """`commit at` and `system reboot at` (Prisma 0.159.0, prismarouting #666, #117)."""
     name = next(r["name"] for r in admin.get("/routers")[1] if r["id"] == router_id)
@@ -2233,6 +2255,15 @@ def lab(admin, args):
         else:
             check(st == 200 and isinstance(ld.get("workers"), list),
                   f"the real Prisma's load: busiest worker {ld.get('busiest_worker')} at {ld.get('busiest_busy_ratio')}, floor {ld.get('headroom_floor_pps') if ld.get('headroom_known') else 'unknown'}", ld.get("text", "")[:200])
+        # #118: read only, everything about a BGP session (show bgp neighbor).
+        nbs = (admin.get(R + "/bgp")[1] or {}).get("neighbors") or []
+        if nbs:
+            st, nd = admin.get(R + f"/bgp/neighbor?peer={nbs[0]['peer']}")
+            d = (nd or {}).get("detail") or {}
+            check(st == 200 and d.get("state") == nbs[0]["state"] and d.get("remote_as") == nbs[0]["remote_as"] and d.get("messages"),
+                  f"the real Prisma's BGP session in fields: {d.get('state')} {d.get('state_for')}, {len(d.get('messages', []))} message kinds, {len(d.get('capabilities', []))} capabilities, families {[x['name'] for x in d.get('families', [])]}", nd.get("detail_error") if nd else nd)
+        else:
+            check(True, "the real Prisma has no BGP session to detail")
         # Prisma 0.159.0 (#117): read only, what the box will do by itself.
         st, sc = admin.get(R + "/schedule")
         if st == 501:
@@ -2554,6 +2585,7 @@ def main():
         interface_drops_checks(admin, R)
         system_load_checks(admin, R)
         schedule_checks(admin, R, router_id)
+        bgp_detail_checks(admin, R)
         management_checks(admin, R)
         commit_deadline_checks(admin, R)
         line_fallback_checks(admin, args)

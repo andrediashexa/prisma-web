@@ -1,3 +1,4 @@
+pub mod bgp_detail;
 mod audit;
 mod cgnat_screens;
 mod auth;
@@ -58,6 +59,7 @@ pub fn router(state: AppState) -> Router {
         .route("/routers/{id}/subscriber", get(ops::subscriber))
         .route("/routers/{id}/sessions", get(ops::sessions))
         .route("/routers/{id}/bgp", get(ops::bgp))
+        .route("/routers/{id}/bgp/neighbor", get(bgp_detail::neighbor))
         .route("/routers/{id}/ospf", get(ops::ospf))
         .route("/routers/{id}/isis", get(ops::isis))
         .route("/routers/{id}/vrrp", get(ops::vrrp))

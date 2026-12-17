@@ -71,6 +71,7 @@ export function BgpPanel({
   stage,
   release,
   clearOf,
+  onOpen,
   listen = false,
 }: {
   bgp: BgpConfig | null | undefined
@@ -81,6 +82,8 @@ export function BgpPanel({
   release?: string
   /** A session's clear (Prisma 0.149.25, #48), where the box has it. */
   clearOf?: (peer: string) => React.ReactNode
+  /** Opens everything about a session (#118). */
+  onOpen?: (peer: string) => void
   /** The box has `bgp listen range` and `bgp listen limit` (Prisma 0.156.13, #104). */
   listen?: boolean
 }) {
@@ -150,7 +153,13 @@ export function BgpPanel({
                   <TableRow key={n.address} data-neighbor={n.address}>
                     <TableCell className="pl-6">
                       <div className="font-mono text-sm">
-                        {n.address}
+                        {l && onOpen ? (
+                          <button type="button" className="hover:underline" onClick={() => onOpen(n.address)} aria-label={`Session details of ${n.address}`}>
+                            {n.address}
+                          </button>
+                        ) : (
+                          n.address
+                        )}
                         {n.typed?.is_peer_group && (
                           <Badge variant="outline" className="ml-2 font-sans text-[10px]">
                             peer group
@@ -226,7 +235,15 @@ export function BgpPanel({
               {others.map((n) => (
                 <TableRow key={`${n.vrf}-${n.peer}`} data-live-neighbor={n.peer} data-dynamic={n.dynamic || undefined}>
                   <TableCell className="pl-6">
-                    <div className="font-mono text-sm">{n.peer}</div>
+                    <div className="font-mono text-sm">
+                      {onOpen ? (
+                        <button type="button" className="hover:underline" onClick={() => onOpen(n.peer)} aria-label={`Session details of ${n.peer}`}>
+                          {n.peer}
+                        </button>
+                      ) : (
+                        n.peer
+                      )}
+                    </div>
                     {/* Under the address, so a phone keeps the state in sight. */}
                     {n.dynamic && (
                       <Badge variant="outline" className="text-[10px]">

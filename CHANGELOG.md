@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.64.0 - Everything about a BGP session — 2026-12-17
+
+### Added
+- Clicking a BGP session, on the BGP page or in the BGP widget, opens everything the router knows about it (#118): its state and for how long, both ends' AS and router ID, the hold time and keepalive (and the configured ones when they differ), when it last read and wrote, the connection's addresses and ports, next hops and round trip, the capabilities both ends agreed on and the one-sided ones, the messages sent and received by kind, per address family the prefixes accepted and sent and the policies applied, the prefix statistics, graceful restart, how many times it connected and dropped and why it last reset, and the neighbor's configuration lines. The router's own words are there too. Viewers can open it.
+
 ## 0.63.0 - A change or a reboot at the moment named — 2026-12-17
 
 ### Added
