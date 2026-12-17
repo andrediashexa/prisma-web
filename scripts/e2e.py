@@ -546,6 +546,8 @@ def line_fallback_checks(admin, args):
         check(st == 501, "a box before 0.151.14 has no ListEvents: 501, the card not shown", b)
         st, b = admin.get(f"{R}/transceivers")
         check(st == 501, "a box before 0.151.15 has no ListTransceivers: 501, the card not shown", b)
+        st, b = admin.get(f"{R}/interfaces/drops")
+        check(st == 501, "a box before 0.158.10 has no GetInterfaceDrops: 501, the card not shown", b)
         st, sy = admin.get(f"{R}/system")
         check(st == 200 and not sy.get("management"), "a box before 0.152.4 reports no management state: the card not shown", sy.get("management"))
         check(not sy.get("cpu_topology") and not sy.get("cpu_usage"), "a box before 0.152.9 reports no CPU topology or usage", sy)
@@ -1805,6 +1807,20 @@ def transceiver_checks(admin, R):
         admin.post(f"{R}/show", {"command": "mock transceiver wan0 rx 0.48"})
 
 
+def interface_drops_checks(admin, R):
+    """`show interface drops` through the API (Prisma 0.158.10, prismarouting #670, #115)."""
+    st, b = admin.get(f"{R}/interfaces/drops")
+    by = {i["name"]: i for i in (b or {}).get("interfaces", [])}
+    check(st == 200 and {"wan0", "lan0", "lan0.20"} <= set(by) and b.get("text") and b.get("elsewhere"),
+          "GetInterfaceDrops answers each interface that dropped, the reasons no one interface owns, and the screen", sorted(by))
+    check(all(i["explained"] + i["unexplained"] == i["own_drops"] and i["explained"] == sum(r["count"] for r in i["reasons"]) for i in by.values()),
+          "each interface's reasons and remainder add up to its own drops", {n: (i["own_drops"], i["explained"], i["unexplained"]) for n, i in by.items()})
+    w = by.get("wan0", {})
+    check(w.get("unexplained", 0) > 0 and [r["verdict"] for r in w.get("reasons", [])] == ["expected", "look"] and w["reasons"][0]["count"] >= w["reasons"][1]["count"],
+          "wan0's reasons come largest first, each with the box's verdict, and part is unexplained", w.get("reasons"))
+    check(by["lan0"]["drops"] == by["lan0"]["own_drops"] + by["lan0.20"]["own_drops"], "a parent's drops include its sub-interface's", (by["lan0"]["drops"], by["lan0"]["own_drops"]))
+
+
 def commit_deadline_checks(admin, R):
     """A commit that takes longer than 10 s (Prisma 0.152.7, a VRF move waiting for zebra, #84)."""
     st, b = admin.post(f"{R}/show", {"command": "mock commit-delay 12"})
@@ -1922,7 +1938,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.158.6"), "the main mock reports 0.158.6 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.158.10"), "the main mock reports 0.158.10 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -2131,6 +2147,13 @@ def lab(admin, args):
         else:
             check(st == 200 and isinstance(tr.get("transceivers"), list),
                   f"the real Prisma's transceivers: {[(t['name'], t['status']) for t in tr.get('transceivers', [])]}", tr.get("text", "")[:200])
+        # Prisma 0.158.10 (#115): read only, each interface's drops by reason.
+        st, dr = admin.get(R + "/interfaces/drops")
+        if st == 501:
+            check(True, "GetInterfaceDrops not on this box (before 0.158.10)")
+        else:
+            check(st == 200 and isinstance(dr.get("interfaces"), list),
+                  f"the real Prisma's interface drops: {[(i['name'], i['own_drops'], i['unexplained']) for i in dr.get('interfaces', [])]}", dr.get("text", "")[:200])
         # Prisma 0.151.14 (#75): read only, the box's log and the start causes.
         st, ev = admin.get(R + "/events?last=20")
         if st == 501:
@@ -2443,6 +2466,7 @@ def main():
         edit_words_checks(admin, R, router_id)
         box_log_checks(admin, R)
         transceiver_checks(admin, R)
+        interface_drops_checks(admin, R)
         management_checks(admin, R)
         commit_deadline_checks(admin, R)
         line_fallback_checks(admin, args)

@@ -1,7 +1,7 @@
 # The Prisma contract prisma-web builds against (#91): fetched from the repository
 # andrediashexa/prismarouting by scripts/fetch-contract.sh, never committed.
 # <path in prismarouting> <path here> <sha256>
-release v0.158.6
-api/prisma/v1/prisma.proto back/proto/prisma/v1/prisma.proto dfc628c47b307b1972c5a2142599a9cf83dd192deaec2b2a14608723570fb5b1
-docs/api.md docs/prisma-api.md 8b8ba3e6d2b6ee87aaa31f9ff6372cd2f8d120bf332b07bbb6e2381b9ff321ea
-docs/api-coverage.md docs/prisma-api-coverage.md 44fda8c9c0ea8740e9c69b7941f15ad17d30b865edde59a15b0faee73cb3a6e5
+release v0.158.10
+api/prisma/v1/prisma.proto back/proto/prisma/v1/prisma.proto d9d395c3511637613272f5c3132c5fbf307a6ab00971a9f768a7f94164539ba2
+docs/api.md docs/prisma-api.md 8b2e66cc01ce708c23c4f5fc9486781738df08e3952dfc9e69453a071a9153f9
+docs/api-coverage.md docs/prisma-api-coverage.md 10ad5d20d4592239875584cccf72e6017702f33d34455252cc773f828ed7ab33

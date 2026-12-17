@@ -125,6 +125,16 @@ pub async fn interfaces(
     Ok(Json(resp))
 }
 
+/// `show interface drops` (Prisma 0.158.10, prismarouting #670, #115): each interface that
+/// dropped, the reasons for its own counter and what no counter explains. Every account, as the
+/// screen is; a box before 0.158.10 answers UNIMPLEMENTED, which is 501 here.
+pub async fn interface_drops(State(st): State<AppState>, _: CurrentUser, Path(id): Path<Uuid>) -> AppResult<Json<InterfaceDropsReport>> {
+    let r = st.routers.get(id).await?;
+    let mut resp = r.ops().get_interface_drops(req(GetInterfaceDropsRequest {})).await?.into_inner();
+    resp.interfaces.retain(|i| !i.name.starts_with("tap"));
+    Ok(Json(resp))
+}
+
 passthrough!(policies, list_policies, ListPoliciesRequest {}, ListPoliciesResponse);
 
 #[derive(serde::Serialize)]

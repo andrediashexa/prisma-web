@@ -16,6 +16,17 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.61.0 - Why an interface dropped — 2026-12-16
+
+### Added
+- The Interfaces page says why each interface dropped packets (#115): its drops beside what it received, each reason the router counts with its verdict ("expected" or "worth a look"), what no counter explains, and the drops that belong to no one interface. It needs Prisma 0.158.10, which added it at prisma-web's request; on an older router the card is not shown.
+
+### Changed
+- prisma-web follows Prisma up to 0.158.10 (#115). On 0.158.10 a router's status is read faster: `GetSystem` answers in about 0.2 s instead of up to 1.5 s, which the latency badge's title shows. 0.158.7 fixes a worker's busy ratio, which could read 0% loaded or 100% idle after a few hours, and which the dashboard's load widget draws.
+
+### Internal
+- The contract is pinned at v0.158.10, and the main mock and the SD-WAN branch mock report 0.158.10 (#115).
+
 ## 0.60.0 - The CGNAT blocks left to hand out — 2026-12-16
 
 ### Added
