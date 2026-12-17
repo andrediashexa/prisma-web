@@ -540,6 +540,11 @@ def line_fallback_checks(admin, args):
         check(st == 200, "a NAT64 pool is written as lines too (#59)", b)
         st, cmp = admin.get(f"{C}/compare")
         check(any(l.startswith("+") and l[1:].strip() == "neighbor 192.0.2.47 remote-as 64747" for l in cmp["diff"].splitlines()), "and reaches the diff", cmp)
+        # A box before 0.159.0 ignores `at` and would commit at once (#117): never sent there.
+        rev = admin.get(f"{R}/config/running")[1]["revision"]
+        st, b = admin.post(f"{C}/commit", {"at": "in 2 hours"})
+        check(st == 501 and "0.159.0" in errmsg(b), "a scheduled change is refused on a box before 0.159.0, which would apply it at once", b)
+        check(admin.get(f"{R}/config/running")[1]["revision"] == rev, "and nothing was applied", rev)
         admin.delete(C)
         syslog_guard_checks(admin, R)
         st, b = admin.get(f"{R}/events")
@@ -550,6 +555,8 @@ def line_fallback_checks(admin, args):
         check(st == 501, "a box before 0.158.10 has no GetInterfaceDrops: 501, the card not shown", b)
         st, b = admin.get(f"{R}/system/load?seconds=1")
         check(st == 501, "a box before 0.158.11 has no GetSystemLoad: 501, the headroom not offered", b)
+        st, b = admin.get(f"{R}/schedule")
+        check(st == 501, "a box before 0.159.0 has no GetSchedule: 501, the card not shown", b)
         st, sy = admin.get(f"{R}/system")
         check(st == 200 and not sy.get("management"), "a box before 0.152.4 reports no management state: the card not shown", sy.get("management"))
         check(not sy.get("cpu_topology") and not sy.get("cpu_usage"), "a box before 0.152.9 reports no CPU topology or usage", sy)
@@ -1823,6 +1830,53 @@ def interface_drops_checks(admin, R):
     check(by["lan0"]["drops"] == by["lan0"]["own_drops"] + by["lan0.20"]["own_drops"], "a parent's drops include its sub-interface's", (by["lan0"]["drops"], by["lan0"]["own_drops"]))
 
 
+def schedule_checks(admin, R, router_id):
+    """`commit at` and `system reboot at` (Prisma 0.159.0, prismarouting #666, #117)."""
+    name = next(r["name"] for r in admin.get("/routers")[1] if r["id"] == router_id)
+    st, sc = admin.get(f"{R}/schedule")
+    check(st == 200 and not sc["commit"]["scheduled"] and not sc["reboot"]["scheduled"] and sc.get("text"), "GetSchedule answers: nothing scheduled", sc)
+    rev = admin.get(f"{R}/config/running")[1]["revision"]
+    st, c = admin.post(f"{R}/config/candidates")
+    C = f"{R}/config/candidates/{c['candidate_id']}"
+    try:
+        st, b = admin.post(f"{C}/edit", {"path": ["interface lan0"], "lines": ["description e2e scheduled"]})
+        check(st == 200, "a change staged to schedule", b)
+        st, b = admin.post(f"{C}/commit", {"at": "in 2 hours", "confirmed_minutes": 5})
+        check(st == 422 and "confirm window" in errmsg(b), "a scheduled change with a confirm window is refused before the box", b)
+        st, b = admin.post(f"{C}/commit", {"at": "04:00\nrollback 1"})
+        check(st == 422, "a moment is one line", b)
+        st, b = admin.post(f"{C}/commit", {"at": "25:00", "comment": "e2e: tonight"})
+        check(400 <= st < 500 and "not a time" in errmsg(b), "a moment the box cannot read is refused in its words", b)
+        st, b = admin.post(f"{C}/commit", {"at": "in 2 hours", "comment": "e2e: tonight"})
+        check(st == 200 and "scheduled for" in b["output"], "a change is scheduled: the box says when", b)
+    finally:
+        admin.delete(C)
+    check(admin.get(f"{R}/config/running")[1]["revision"] == rev, "nothing was applied now", rev)
+    st, sc = admin.get(f"{R}/schedule")
+    check(sc["commit"]["scheduled"] and sc["commit"]["when"] and sc["commit"]["by"], "the schedule lists the change, its moment and who asked", sc["commit"])
+    st, aud = admin.get(f"/audit?router_id={router_id}&action=config.commit_scheduled&limit=5")
+    items = (aud or {}).get("items") or []
+    det = (items[0].get("details") if items else None) or {}
+    check(det.get("at") == "in 2 hours" and det.get("comment") == "e2e: tonight" and "description e2e scheduled" in det.get("diff", ""),
+          "the change log records the scheduled change, its moment, its comment and its diff", det)
+    st, b = admin.post(f"{R}/system/shutdown", {"confirm": name, "force": False, "at": "tomorrow 03:00"})
+    check(st == 422 and "only a reboot" in errmsg(b), "a shutdown cannot be scheduled", b)
+    st, b = admin.post(f"{R}/system/reboot", {"confirm": name, "force": False, "at": "tomorrow 03:00"})
+    check(st == 200 and "scheduled for" in b["output"], "a reboot is scheduled for tomorrow 03:00", b)
+    s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
+    check(s["online"] and not s.get("maintenance"), "a scheduled reboot puts nothing in maintenance now", s.get("maintenance"))
+    st, sc = admin.get(f"{R}/schedule")
+    check(sc["reboot"]["scheduled"] and sc["commit"]["scheduled"], "both wait", sc)
+    st, b = admin.post(f"{R}/clear", {"target": "schedule_commit"})
+    check(st == 200 and b["command"] == "clear schedule commit" and "cancelled" in b["output"], "the scheduled change is cancelled", b)
+    st, b = admin.post(f"{R}/clear", {"target": "schedule_all", "name": "x"})
+    check(st == 422, "a schedule is cancelled by what it does: no name", b)
+    st, b = admin.post(f"{R}/clear", {"target": "schedule_all"})
+    check(st == 200 and b["command"] == "clear schedule", "everything scheduled is cancelled", b)
+    st, sc = admin.get(f"{R}/schedule")
+    check(not sc["commit"]["scheduled"] and not sc["reboot"]["scheduled"], "nothing waits now", sc)
+
+
 def system_load_checks(admin, R):
     """`show system load` through the API (Prisma 0.158.11, prismarouting #671, #116), on demand."""
     t0 = time.time()
@@ -1956,7 +2010,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.158.11"), "the main mock reports 0.158.11 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.159.0"), "the main mock reports 0.159.0 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -2179,6 +2233,12 @@ def lab(admin, args):
         else:
             check(st == 200 and isinstance(ld.get("workers"), list),
                   f"the real Prisma's load: busiest worker {ld.get('busiest_worker')} at {ld.get('busiest_busy_ratio')}, floor {ld.get('headroom_floor_pps') if ld.get('headroom_known') else 'unknown'}", ld.get("text", "")[:200])
+        # Prisma 0.159.0 (#117): read only, what the box will do by itself.
+        st, sc = admin.get(R + "/schedule")
+        if st == 501:
+            check(True, "GetSchedule not on this box (before 0.159.0)")
+        else:
+            check(st == 200 and "commit" in sc, f"the real Prisma's schedule: commit {sc['commit'].get('scheduled')}, reboot {sc['reboot'].get('scheduled')}", sc.get("text", "")[:200])
         # Prisma 0.151.14 (#75): read only, the box's log and the start causes.
         st, ev = admin.get(R + "/events?last=20")
         if st == 501:
@@ -2493,6 +2553,7 @@ def main():
         transceiver_checks(admin, R)
         interface_drops_checks(admin, R)
         system_load_checks(admin, R)
+        schedule_checks(admin, R, router_id)
         management_checks(admin, R)
         commit_deadline_checks(admin, R)
         line_fallback_checks(admin, args)

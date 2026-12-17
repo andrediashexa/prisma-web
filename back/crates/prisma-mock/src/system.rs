@@ -81,10 +81,21 @@ impl SystemSvc {
 #[tonic::async_trait]
 impl SystemService for SystemSvc {
     async fn reboot(&self, req: Request<SystemActionRequest>) -> Result<Response<SystemActionResponse>, Status> {
+        // `system reboot at <when>` (0.159.0, #117): nothing now, so what a restart loses is not asked.
+        if !req.get_ref().at.is_empty() && crate::schedule::enabled() {
+            if let Some(e) = denied() {
+                return Err(e);
+            }
+            let output = crate::schedule::put("reboot", &req.get_ref().at, &crate::session::account_of(&req))?;
+            return Ok(Response::new(SystemActionResponse { output }));
+        }
         self.power(req.get_ref(), "reboot", &crate::session::account_of(&req))
     }
 
     async fn shutdown(&self, req: Request<SystemActionRequest>) -> Result<Response<SystemActionResponse>, Status> {
+        if !req.get_ref().at.is_empty() && crate::schedule::enabled() {
+            return Err(Status::invalid_argument("at is for Reboot; a shutdown cannot be scheduled"));
+        }
         self.power(req.get_ref(), "shut down", &crate::session::account_of(&req))
     }
 

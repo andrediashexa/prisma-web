@@ -2,10 +2,11 @@
 
 import { useParams } from "next/navigation"
 import { useState } from "react"
-import useSWR from "swr"
-import { CheckCircle2Icon, CircleAlertIcon, Loader2Icon, PowerIcon, RefreshCwIcon, RotateCcwIcon, SearchIcon, UploadIcon } from "lucide-react"
+import useSWR, { useSWRConfig } from "swr"
+import { CalendarClockIcon, CheckCircle2Icon, CircleAlertIcon, Loader2Icon, PowerIcon, RefreshCwIcon, RotateCcwIcon, SearchIcon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { ScheduleCard } from "@/components/schedule-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -15,14 +16,24 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { useFleetStatus, useHasSystemService, useRouterAccess, useRouterRole, useRouters } from "@/hooks/use-routers"
 import { api, ApiError, errorMessage, fetcher } from "@/lib/api"
+import { releaseAtLeast, SCHEDULE_FROM } from "@/lib/release"
 import { releaseOf } from "@/lib/routing-config"
+import { MOMENT_EXAMPLES, momentProblem } from "@/lib/schedule"
 import { readEvents } from "@/lib/sse"
 import { roleAtLeast, routerApi, type UpgradeProgress } from "@/lib/types"
 import { downloadPercent, downloadText, foldUpgrade, isDownloadProgress } from "@/lib/upgrade"
 
-type Action = "restart-dataplane" | "reboot" | "shutdown"
+type Action = "restart-dataplane" | "reboot" | "reboot-at" | "shutdown"
 
 const ACTIONS: Record<Action, { title: string; does: string; done: string }> = {
+  // Prisma 0.159.0 (#117): the router reboots by itself at that moment.
+  "reboot-at": {
+    title: "Reboot at a moment",
+    does:
+      "Nothing happens now: the router reboots by itself at the moment you name, in its own time, even with nobody logged in. " +
+      "It is listed under Scheduled until then, and can be cancelled there.",
+    done: "The reboot is scheduled.",
+  },
   "restart-dataplane": {
     title: "Restart the dataplane",
     does:
@@ -64,6 +75,8 @@ export default function SystemPage() {
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <UpgradeCard routerId={id} />
       <PowerCard routerId={id} />
+      {/* Prisma 0.159.0 (#117): what the router will do by itself; nothing on a box before it. */}
+      <ScheduleCard routerId={id} />
     </div>
   )
 }
@@ -309,9 +322,15 @@ function PowerCard({ routerId }: { routerId: string }) {
   const [forceable, setForceable] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [at, setAt] = useState("")
+  const { mutate } = useSWRConfig()
+  const release = fleet.data?.find((r) => r.id === routerId)?.version?.release
+  const canSchedule = releaseAtLeast(release, SCHEDULE_FROM)
+  const atProblem = action === "reboot-at" ? momentProblem(at) : null
 
   function open(a: Action) {
     setAction(a)
+    setAt("")
     setTyped("")
     setForce(false)
     setForceable(false)
@@ -323,6 +342,13 @@ function PowerCard({ routerId }: { routerId: string }) {
     setBusy(true)
     setError(null)
     try {
+      if (action === "reboot-at") {
+        const r = await api.post<{ output: string }>(routerApi(routerId, "/system/reboot"), { confirm: typed, force: false, at: at.trim() })
+        toast.success(r.output?.trim() || ACTIONS[action].done)
+        setAction(null)
+        await mutate(routerApi(routerId, "/schedule"))
+        return
+      }
       await api.post(routerApi(routerId, `/system/${action}`), { confirm: typed, force })
       toast.success(ACTIONS[action].done)
       setAction(null)
@@ -382,6 +408,11 @@ function PowerCard({ routerId }: { routerId: string }) {
           <Button variant="outline" disabled={canOperate === false} onClick={() => open("reboot")}>
             <RotateCcwIcon /> Reboot
           </Button>
+          {canSchedule && (
+            <Button variant="outline" disabled={canOperate === false} onClick={() => open("reboot-at")}>
+              <CalendarClockIcon /> Reboot at…
+            </Button>
+          )}
           <Button variant="outline" className="text-destructive" disabled={canOperate === false} onClick={() => open("shutdown")}>
             <PowerIcon /> Shut down
           </Button>
@@ -399,12 +430,23 @@ function PowerCard({ routerId }: { routerId: string }) {
         busy={busy}
         error={error}
         extra={
-          forceable && (
-            <label className="flex items-center gap-2 text-sm">
-              <Switch checked={force} onCheckedChange={setForce} aria-label="Go on anyway" /> Go on anyway
-            </label>
+          action === "reboot-at" ? (
+            <div className="grid gap-1" data-reboot-at>
+              <Label htmlFor="reboot-at" className="text-sm">
+                When
+              </Label>
+              <Input id="reboot-at" value={at} onChange={(e) => setAt(e.target.value)} maxLength={40} placeholder="04:00, tomorrow 03:00, in 2 hours" />
+              <p className="text-muted-foreground text-xs">{at.trim() && atProblem ? atProblem : `In the router's own time, as ${MOMENT_EXAMPLES}.`}</p>
+            </div>
+          ) : (
+            forceable && (
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={force} onCheckedChange={setForce} aria-label="Go on anyway" /> Go on anyway
+              </label>
+            )
           )
         }
+        blocked={!!atProblem}
         onConfirm={() => void run()}
       />
     </Card>
@@ -424,6 +466,7 @@ function ConfirmByName({
   busy,
   error,
   extra,
+  blocked = false,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -437,6 +480,8 @@ function ConfirmByName({
   busy?: boolean
   error?: string | null
   extra?: React.ReactNode
+  /** Something else in the dialog is not ready (a moment that does not read). */
+  blocked?: boolean
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -461,7 +506,7 @@ function ConfirmByName({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" disabled={busy || typed.trim() !== name} onClick={onConfirm}>
+          <Button variant="destructive" disabled={busy || blocked || typed.trim() !== name} onClick={onConfirm}>
             {busy && <Loader2Icon className="animate-spin" />} {action}
           </Button>
         </DialogFooter>

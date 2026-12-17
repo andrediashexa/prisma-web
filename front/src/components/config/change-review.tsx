@@ -14,7 +14,10 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
+import { useFleetStatus } from "@/hooks/use-routers"
 import { api, ApiError, errorMessage } from "@/lib/api"
+import { releaseAtLeast, SCHEDULE_FROM } from "@/lib/release"
+import { MOMENT_EXAMPLES, momentProblem } from "@/lib/schedule"
 import {
   routerApi,
   type CheckResponse,
@@ -88,6 +91,10 @@ export function ChangeReview({
   const [comment, setComment] = useState(defaultComment)
   const [confirmed, setConfirmed] = useState(true)
   const [minutes, setMinutes] = useState("5")
+  // `commit at <when>` (Prisma 0.159.0, #117): the router applies it by itself, as it is.
+  const release = useFleetStatus().data?.find((r) => r.id === routerId)?.version?.release
+  const [later, setLater] = useState(false)
+  const [at, setAt] = useState("")
   const [committing, setCommitting] = useState(false)
   const [commitError, setCommitError] = useState<ApiError | Error | null>(null)
   // A refused commit (a gate, the syslog-disable guard of #31) is shown where the user looks.
@@ -105,6 +112,8 @@ export function ChangeReview({
     setLoadError(null)
     setCommitError(null)
     setAcks({ remap: false, cutoff: false, diverge: false })
+    setLater(false)
+    setAt("")
   }
 
   useEffect(() => {
@@ -133,16 +142,20 @@ export function ChangeReview({
     setCommitting(true)
     setCommitError(null)
     try {
-      const body: Record<string, unknown> = {
-        comment,
-        confirmed_minutes: confirmed ? Number(minutes) : 0,
-      }
-      for (const g of GATES) body[g.ack] = acks[g.key]
+      const body: Record<string, unknown> = scheduling
+        ? { comment, at: at.trim() }
+        : {
+            comment,
+            confirmed_minutes: confirmed ? Number(minutes) : 0,
+          }
+      if (!scheduling) for (const g of GATES) body[g.ack] = acks[g.key]
       const r = await api.post<CommitResponse>(routerApi(routerId, `/config/candidates/${candidateId}/commit`), body)
       toast.success(
-        confirmed
-          ? `Applied (${r.revision}). Confirm within ${minutes} min, or Prisma rolls it back on its own.`
-          : `Applied (${r.revision}).`,
+        scheduling
+          ? `Scheduled: ${r.output.trim() || at.trim()}. The router applies it by itself; it is listed under Scheduled until then.`
+          : confirmed
+            ? `Applied (${r.revision}). Confirm within ${minutes} min, or Prisma rolls it back on its own.`
+            : `Applied (${r.revision}).`,
       )
       // Anything that reads from this router may have changed.
       await mutate((key) => typeof key === "string" && key.startsWith(routerApi(routerId, "")))
@@ -157,7 +170,11 @@ export function ChangeReview({
 
   const gates = check ? GATES.filter((g) => check[g.key].length > 0) : []
   const gatesOk = gates.every((g) => acks[g.key])
-  const canCommit = !!check?.passed && !!compare?.changed && gatesOk && !committing
+  // A scheduled change is applied as it is: no confirm window, no acknowledgement to give.
+  const offerLater = releaseAtLeast(release, SCHEDULE_FROM) && gates.length === 0
+  const scheduling = later && offerLater
+  const atProblem = scheduling ? momentProblem(at) : null
+  const canCommit = !!check?.passed && !!compare?.changed && gatesOk && !committing && !atProblem
 
   return (
     <Dialog open={!!candidateId} onOpenChange={(o) => !o && !committing && cancel()}>
@@ -244,11 +261,39 @@ export function ChangeReview({
                 <FieldLabel htmlFor="commit-comment">Comment</FieldLabel>
                 <Input id="commit-comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={200} placeholder="What and why" />
               </Field>
+              {offerLater && (
+                <Field className="sm:col-span-2" data-apply-later>
+                  <FieldLabel>When</FieldLabel>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-sm">
+                      <Switch checked={later} onCheckedChange={setLater} aria-label="Apply later" /> Apply later
+                    </label>
+                    {later && (
+                      <Input
+                        aria-label="Apply at"
+                        className="w-64"
+                        value={at}
+                        onChange={(e) => setAt(e.target.value)}
+                        maxLength={40}
+                        placeholder="04:00, tomorrow 03:00, in 2 hours"
+                        aria-invalid={!!atProblem && at.trim() !== ""}
+                      />
+                    )}
+                  </div>
+                  <FieldDescription>
+                    {later
+                      ? at.trim() && atProblem
+                        ? atProblem
+                        : `In the router's own time, as ${MOMENT_EXAMPLES}. The router applies the change as it is, by itself, with no confirm window; it refuses it then if the configuration changed meanwhile. The comment stays in prisma-web's change log.`
+                      : "Now, or at a moment the router carries out by itself."}
+                  </FieldDescription>
+                </Field>
+              )}
               <Field>
                 <FieldLabel>Commit confirmed</FieldLabel>
                 <div className="flex items-center gap-3">
-                  <Switch checked={confirmed} onCheckedChange={setConfirmed} aria-label="Commit confirmed" />
-                  <Select value={minutes} onValueChange={setMinutes} disabled={!confirmed}>
+                  <Switch checked={confirmed && !scheduling} onCheckedChange={setConfirmed} disabled={scheduling} aria-label="Commit confirmed" />
+                  <Select value={minutes} onValueChange={setMinutes} disabled={!confirmed || scheduling}>
                     <SelectTrigger className="w-32">
                       <SelectValue />
                     </SelectTrigger>
@@ -262,7 +307,11 @@ export function ChangeReview({
                   </Select>
                 </div>
                 <FieldDescription>
-                  {confirmed ? "If you lose access, Prisma rolls the change back on its own." : "The change takes effect immediately."}
+                  {scheduling
+                    ? "Not with a scheduled change: nobody would be there to confirm it."
+                    : confirmed
+                      ? "If you lose access, Prisma rolls the change back on its own."
+                      : "The change takes effect immediately."}
                 </FieldDescription>
               </Field>
             </section>
@@ -289,7 +338,7 @@ export function ChangeReview({
           </Button>
           <Button onClick={commit} disabled={!canCommit}>
             {committing && <Loader2Icon className="animate-spin" />}
-            {confirmed && check?.passed ? `Apply (confirm within ${minutes} min)` : "Apply"}
+            {scheduling ? `Schedule${at.trim() && !atProblem ? ` for ${at.trim()}` : ""}` : confirmed && check?.passed ? `Apply (confirm within ${minutes} min)` : "Apply"}
           </Button>
         </DialogFooter>
       </DialogContent>

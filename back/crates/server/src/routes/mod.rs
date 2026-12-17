@@ -70,6 +70,7 @@ pub fn router(state: AppState) -> Router {
         .route("/routers/{id}/ipsec/pki/{name}", axum::routing::delete(ops::delete_pki))
         .route("/routers/{id}/show", post(ops::show))
         .route("/routers/{id}/clear", post(ops::clear))
+        .route("/routers/{id}/schedule", get(ops::schedule))
         .route("/routers/{id}/cgnat/{screen}", get(cgnat_screens::screen))
         // Prisma 0.155.7 (#98): the BNG's PPPoE sessions.
         .route("/routers/{id}/pppoe/sessions", get(pppoe::sessions))

@@ -37,6 +37,9 @@ pub struct ActionBody {
     confirm: String,
     /// Past REASON_UNSAVED and REASON_CONFIRM_PENDING (reboot, shutdown).
     force: bool,
+    /// `system reboot at <when>` (Prisma 0.159.0, #117): the box reboots at that moment.
+    #[serde(default)]
+    at: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -88,8 +91,26 @@ pub async fn action(
     if !["reboot", "shutdown", "restart-dataplane"].contains(&what.as_str()) {
         return Err(AppError::NotFound(format!("no system action {what}")));
     }
+    let at = super::config::schedule_at(&b.at)?;
+    if at.is_some() && what != "reboot" {
+        return Err(AppError::BadRequest(format!("only a reboot can be scheduled, not a {what}")));
+    }
     let r = st.routers.get(id).await?;
     confirmed(&b.confirm, &r.name)?;
+    if let Some(at) = &at {
+        super::config::require_schedule(&r).await?;
+        // Nothing happens now: no maintenance, and what a restart would lose the box says then.
+        let res = r.system().reboot(req(SystemActionRequest { at: at.clone(), ..Default::default() })).await;
+        let mut entry = Entry::by(&user, &meta, "router.system.reboot_scheduled")
+            .target(&r.name)
+            .router(id)
+            .details(json!({ "at": at, "output": res.as_ref().map(|r| r.get_ref().output.clone()).unwrap_or_default() }));
+        if res.is_err() {
+            entry = entry.failed();
+        }
+        audit::record(&st.db, entry).await;
+        return Ok(Json(res?.into_inner()));
+    }
     if what == "restart-dataplane" {
         let release = r.ops().get_version(req(GetVersionRequest {})).await?.into_inner().release;
         if restart_broken(&release) {

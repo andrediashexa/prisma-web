@@ -59,6 +59,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "prisma.v1.SystemInfo.cpu_usage_at",
         // Prisma 0.155.7 (#98): the PPPoE session trail.
         "prisma.v1.PppoeHistorySession.start", "prisma.v1.PppoeHistorySession.stop", "prisma.v1.PppoeHistorySession.delegated",
+        // Prisma 0.159.0 (#117): when a scheduled commit or reboot happens.
+        "prisma.v1.ScheduledAction.when",
     ] {
         cfg = cfg.field_attribute(ts, "#[serde(serialize_with = \"crate::ser::timestamp\")]");
     }

@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation"
 
+import { ScheduleCard } from "@/components/schedule-card"
 import { TrafficChart } from "@/components/traffic-chart"
 import { ActivityWidget } from "@/components/widgets/activity-widget"
 import { BgpWidget } from "@/components/widgets/bgp-widget"
@@ -19,6 +20,8 @@ export default function RouterOverviewPage() {
   return (
     <>
       <RouterStatsWidget routerId={id} />
+      {/* Prisma 0.159.0 (#117): a change or a reboot the router will carry out by itself; only while one waits. */}
+      <ScheduleCard routerId={id} onlyPending />
       <TrafficChart routerId={id} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <UptimeWidget routerId={id} />

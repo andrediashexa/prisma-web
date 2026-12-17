@@ -518,6 +518,10 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         before_0_150_3()?;
         Ok(Response::new(crate::cgnat_screens::drops()))
     }
+    async fn get_schedule(&self, _: Request<GetScheduleRequest>) -> R<Schedule> {
+        crate::schedule::since()?;
+        Ok(Response::new(crate::schedule::get()))
+    }
     async fn get_system_load(&self, req: Request<GetSystemLoadRequest>) -> R<SystemLoad> {
         if !crate::system_load::enabled() {
             return Err(Status::unimplemented("GetSystemLoad is not implemented"));
@@ -852,6 +856,18 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
                 crate::bng::since_bng()?;
                 let target = req.target();
                 crate::bng::clear(target, name).map_err(|m| Status::failed_precondition(m))?
+            }
+            // 0.159.0 (#117): cancel what the box was told to do by itself.
+            Target::ScheduleCommit | Target::ScheduleReboot | Target::ScheduleAll => {
+                crate::schedule::since()?;
+                let t = req.target();
+                let output = crate::schedule::clear(t != Target::ScheduleReboot, t != Target::ScheduleCommit);
+                let command = match t {
+                    Target::ScheduleCommit => "clear schedule commit",
+                    Target::ScheduleReboot => "clear schedule reboot",
+                    _ => "clear schedule",
+                };
+                return Ok(Response::new(ClearResponse { output, command: command.into() }));
             }
             Target::ConfigurationPending => {
                 let had = st.boot_pending.take().is_some();
