@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.62.0 - The forwarding headroom — 2026-12-16
+
+### Added
+- The router's dataplane load card measures the headroom when asked (#116): which worker is the router's forwarding limit, the packets a second it takes in and how busy it is, and at least how many more it can carry, with the cards that lost packets and the buffer pool. The router spends 2 seconds on it, so it is never measured on its own. Under 5% busy there is too little traffic to estimate and the card says so. It needs Prisma 0.158.11, which added it at prisma-web's request.
+
+### Internal
+- The contract is pinned at v0.158.11, and the main mock and the SD-WAN branch mock report 0.158.11 (#116).
+
 ## 0.61.0 - Why an interface dropped — 2026-12-16
 
 ### Added

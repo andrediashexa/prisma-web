@@ -52,3 +52,6 @@ export function vrFamily(family: number | undefined): 4 | 6 {
 export function vrKey(r: { interface: string; vr_id: number; family?: number }): string {
   return `${r.interface}-${r.vr_id}-${vrFamily(r.family)}`
 }
+
+/** `show system load` through GetSystemLoad: the busiest worker and its headroom (Prisma 0.158.11, #116). */
+export const SYSTEM_LOAD_FROM: [number, number, number] = [0, 158, 11]

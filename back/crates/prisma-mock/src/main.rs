@@ -7,6 +7,7 @@ mod bng_config;
 mod box_log;
 mod config;
 mod interface_drops;
+mod system_load;
 mod lists;
 mod cgnat_screens;
 mod config_service;
