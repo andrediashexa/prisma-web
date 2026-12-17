@@ -15,9 +15,11 @@ import { fetcher } from "@/lib/api"
 import { formatRelative } from "@/lib/format"
 import { describeEntry } from "@/lib/audit-describe"
 import { hasRole, type AuditEntry, type AuditPage } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 /** Latest log events; filtered by router when `routerId` is given. */
 export function ActivityWidget({ routerId }: { routerId?: string }) {
+  const { t } = useT()
   const { data: me } = useMe()
   const allowed = hasRole(me, "operator")
   const query = new URLSearchParams({ limit: "8" })
@@ -28,13 +30,13 @@ export function ActivityWidget({ routerId }: { routerId?: string }) {
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle>Recent activity</CardTitle>
-        <CardDescription>Latest changes and logins</CardDescription>
+        <CardTitle>{t("Recent activity")}</CardTitle>
+        <CardDescription>{t("Latest changes and logins")}</CardDescription>
         {allowed && (
           <CardAction>
             <Button variant="ghost" size="sm" asChild>
               <Link href="/audit">
-                View all <ArrowRightIcon />
+                {t("View all")} <ArrowRightIcon />
               </Link>
             </Button>
           </CardAction>
@@ -42,11 +44,11 @@ export function ActivityWidget({ routerId }: { routerId?: string }) {
       </CardHeader>
       <CardContent>
         {!allowed ? (
-          <p className="text-muted-foreground text-sm">Available to operators and administrators.</p>
+          <p className="text-muted-foreground text-sm">{t("Available to operators and administrators.")}</p>
         ) : !data ? (
           <Skeleton className="h-40 w-full" />
         ) : data.items.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No events yet.</p>
+          <p className="text-muted-foreground text-sm">{t("No events yet.")}</p>
         ) : (
           <ol className="space-y-3">
             {data.items.map((e) => (
@@ -55,7 +57,7 @@ export function ActivityWidget({ routerId }: { routerId?: string }) {
                   type="button"
                   className="hover:bg-muted/50 -mx-2 flex w-[calc(100%+1rem)] items-start gap-3 rounded-md px-2 py-1 text-left"
                   onClick={() => setOpen(e)}
-                  title="What exactly was done"
+                  title={t("What exactly was done")}
                 >
                   <ActivityIcon className={`mt-0.5 size-4 shrink-0 ${e.success ? "text-muted-foreground" : "text-destructive"}`} />
                   <div className="min-w-0 flex-1 text-sm">
@@ -65,7 +67,7 @@ export function ActivityWidget({ routerId }: { routerId?: string }) {
                       {e.target && <span className="text-muted-foreground font-mono text-xs">{e.target}</span>}
                     </div>
                     <div className="text-muted-foreground truncate text-xs">
-                      {formatRelative(e.at)} · {describeEntry(e).sentence}
+                      {formatRelative(e.at)} · {describeEntry(e, t).sentence}
                     </div>
                   </div>
                 </button>

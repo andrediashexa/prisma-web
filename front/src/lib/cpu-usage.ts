@@ -1,3 +1,5 @@
+import { tx } from "./i18n.ts"
+
 /**
  * Each CPU's load (Prisma 0.152.9, #87). A CPU a VPP thread polls on reads ~100% busy whatever
  * it forwards: its load is the dataplane's `busy_ratio`, full at saturation; any other CPU's is its
@@ -6,8 +8,8 @@
 
 /** How the CPU usage card draws its history (#87). */
 export const USAGE_VIEWS = [
-  { value: "lines", label: "Lines" },
-  { value: "heatmap", label: "Heatmap" },
+  { value: "lines", label: tx("Lines") },
+  { value: "heatmap", label: tx("Heatmap") },
 ] as const
 export type UsageView = (typeof USAGE_VIEWS)[number]["value"]
 export const isUsageView = (v: unknown): v is UsageView => USAGE_VIEWS.some((x) => x.value === v)

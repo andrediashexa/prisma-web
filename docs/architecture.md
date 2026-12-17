@@ -487,6 +487,19 @@ sequenceDiagram
   diagnostics, and everything else recorded that the description did not say, so nothing is
   hidden. Clicking an entry of the Recent activity widget opens it in a dialog; the change log's
   expanded rows use the same body. Front end only: each entry already carries its details.
+- **The interface's languages (#122):** English, Portuguese and Spanish. `lib/i18n.ts` translates
+  a text with the English as its key (`translate`), so a text missing from a dictionary shows in
+  English, and fills its `{placeholders}`; `lib/locales/pt.ts` and `es.ts` are the dictionaries.
+  `components/i18n-provider.tsx` keeps the language (chosen with `components/language-select.tsx`
+  in the header and on the sign-in page, kept in `localStorage`, the browser's own at first,
+  English on the server's render) and gives `useT()`; dates and relative times follow it through
+  `setDateLocale` in `lib/format.ts`, numbers stay as the router prints them. Libraries that build
+  sentences (the change log's descriptions, the schedule, the latency, the BGP session's facts)
+  take `t` as an argument, English by default, and stay pure for their tests; data defined as
+  constants (a menu's labels) is marked with `tx()` and translated where shown.
+  `lib/i18n-keys.ts` finds every marked text in the sources, and a unit test fails on any without
+  its Portuguese and Spanish or with other placeholders. The router's own words, the
+  configuration, and what the change log records stay as they were said.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their

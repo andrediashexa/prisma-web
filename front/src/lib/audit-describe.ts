@@ -4,6 +4,12 @@
  * only. Whatever an action records that is not described here is still shown by the dialog.
  */
 
+import { translate, tx, type Vars } from "./i18n.ts"
+
+/** A translator, `t` of the interface's language (#122); English by default. */
+type T = (text: string, vars?: Vars) => string
+const en: T = (text, vars) => translate("en", text, vars)
+
 export interface DescribedEntry {
   action: string
   username: string | null
@@ -25,163 +31,169 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "
 const code = (v: unknown) => (str(v) ? `\`${str(v)}\`` : "")
 
 const SYSTEM: Record<string, string> = {
-  reboot: "rebooted",
-  shutdown: "shut down",
-  "restart-dataplane": "restarted the dataplane of",
+  reboot: tx("{who} rebooted {on}{failed}."),
+  shutdown: tx("{who} shut down {on}{failed}."),
+  "restart-dataplane": tx("{who} restarted the dataplane of {on}{failed}."),
 }
 
 /** The sentence and the facts for one entry. */
-export function describeEntry(e: DescribedEntry): Description {
-  const who = e.username ?? "someone"
-  const on = e.target ?? "a router"
+export function describeEntry(e: DescribedEntry, t: T = en): Description {
   const d = e.details ?? {}
-  const failed = e.success ? "" : " (it failed)"
+  const v: Vars = {
+    who: e.username ?? t("someone"),
+    on: e.target ?? t("a router"),
+    failed: e.success ? "" : t(" (it failed)"),
+  }
+  const say = (text: string, more: Vars = {}) => t(text, { ...v, ...more })
   const facts: [string, unknown][] = []
   const used: string[] = []
   const take = (label: string, key: string, show: (v: unknown) => string = str) => {
     used.push(key)
-    if (d[key] !== undefined && d[key] !== null && d[key] !== "" && d[key] !== false) facts.push([label, show(d[key])])
+    if (d[key] !== undefined && d[key] !== null && d[key] !== "" && d[key] !== false) facts.push([t(label), show(d[key])])
   }
   let sentence: string
 
   switch (e.action) {
     case "config.commit": {
       const minutes = Number(d.confirmed_minutes ?? 0)
-      sentence = `${who} applied a change to ${on}${minutes > 0 ? `, to be confirmed within ${minutes} min` : ""}${failed}.`
+      sentence = minutes > 0 ? say("{who} applied a change to {on}, to be confirmed within {m} min{failed}.", { m: minutes }) : say("{who} applied a change to {on}{failed}.")
       take("Revision", "revision")
       take("Comment", "comment")
       used.push("confirmed_minutes")
       const acks = (d.acknowledged ?? {}) as Record<string, boolean>
       const said = Object.entries(acks).filter(([, v]) => v).map(([k]) => k)
       used.push("acknowledged")
-      if (said.length) facts.push(["Acknowledged", said.join(", ")])
-      take("Running configuration had moved", "stale", (v) => (v ? "yes: the change was not applied" : ""))
+      if (said.length) facts.push([t("Acknowledged"), said.join(", ")])
+      take("Running configuration had moved", "stale", (x) => (x ? t("yes: the change was not applied") : ""))
       break
     }
     case "config.commit_scheduled":
-      sentence = `${who} scheduled a change on ${on} for ${str(d.at)}${failed}.`
+      sentence = say("{who} scheduled a change on {on} for {at}{failed}.", { at: str(d.at) })
       take("When", "at")
       take("Comment", "comment")
       take("The router said", "output")
       used.push("revision", "confirmed_minutes", "acknowledged")
       break
     case "config.confirm":
-      sentence = `${who} confirmed the pending change on ${on}${failed}.`
+      sentence = say("{who} confirmed the pending change on {on}{failed}.")
       take("Revision", "revision")
       break
     case "config.save":
-      sentence = `${who} saved the running configuration of ${on}, so the next boot loads it${failed}.`
+      sentence = say("{who} saved the running configuration of {on}, so the next boot loads it{failed}.")
       take("The router said", "output")
       break
     case "router.command":
-      sentence = `${who} ran ${code(d.command)} on ${on}${failed}.`
+      sentence = say("{who} ran {command} on {on}{failed}.", { command: code(d.command) })
       used.push("command")
       break
     case "router.clear":
-      sentence = `${who} cleared ${code(d.command) || str(d.target)} on ${on}${failed}.`
+      sentence = say("{who} cleared {what} on {on}{failed}.", { what: code(d.command) || str(d.target) })
       used.push("command", "target")
       take("What", "name")
       take("BGP clear", "bgp")
       break
     case "router.translation":
-      sentence = `${who} looked up who used ${str(d.public_address)} port ${str(d.port)} on ${on}${failed}.`
+      sentence = say("{who} looked up who used {address} port {port} on {on}{failed}.", { address: str(d.public_address), port: str(d.port) })
       used.push("public_address", "port")
       break
     case "router.system.reboot_scheduled":
-      sentence = `${who} scheduled a reboot of ${on} for ${str(d.at)}${failed}.`
+      sentence = say("{who} scheduled a reboot of {on} for {at}{failed}.", { at: str(d.at) })
       take("When", "at")
       take("The router said", "output")
       break
     case "router.system.upgrade":
-      sentence = `${who} upgraded ${on} to ${str(d.version)}${failed}.`
+      sentence = say("{who} upgraded {on} to {version}{failed}.", { version: str(d.version) })
       used.push("version")
       break
     case "router.system.upgrade-check":
-      sentence = `${who} looked for a newer Prisma for ${on}${failed}.`
+      sentence = say("{who} looked for a newer Prisma for {on}{failed}.")
       break
     case "router.ipsec_pki.import":
-      sentence = `${who} imported the ${str(d.kind) || "certificate"} ${str(d.name)} into ${on}${failed}.`
+      sentence = say("{who} imported the {kind} {name} into {on}{failed}.", { kind: str(d.kind) || t("certificate"), name: str(d.name) })
       used.push("kind", "name")
       take("SHA-256", "sha256")
       break
     case "router.ipsec_pki.delete":
-      sentence = `${who} removed ${str(d.name)} from the certificate store of ${on}${failed}.`
+      sentence = say("{who} removed {name} from the certificate store of {on}{failed}.", { name: str(d.name) })
       used.push("name")
       break
     case "router.log_watch":
-      sentence = `${who} watched the CGNAT log of ${on} live${failed}.`
+      sentence = say("{who} watched the CGNAT log of {on} live{failed}.")
       break
     case "router.pppoe-history":
-      sentence = `${who} searched the PPPoE history of ${on}${failed}.`
+      sentence = say("{who} searched the PPPoE history of {on}{failed}.")
       break
     case "router.create":
-      sentence = `${who} added the router ${on}${failed}.`
+      sentence = say("{who} added the router {on}{failed}.")
       take("API address", "api_url")
       take("TLS profile", "tls_profile")
       take("TLS server name", "tls_server_name")
       break
     case "router.update":
-      sentence = `${who} changed the router ${on}${failed}.`
+      sentence = say("{who} changed the router {on}{failed}.")
       break
     case "router.delete":
-      sentence = `${who} removed the router ${on}${failed}.`
+      sentence = say("{who} removed the router {on}{failed}.")
       take("API address", "api_url")
       break
     case "user.create":
-      sentence = `${who} created the user ${on}${d.role ? ` as ${str(d.role)}` : ""}${failed}.`
+      sentence = d.role ? say("{who} created the user {on} as {role}{failed}.", { role: str(d.role) }) : say("{who} created the user {on}{failed}.")
       used.push("role")
       break
     case "user.update":
-      sentence = `${who} changed the user ${on}${failed}.`
+      sentence = say("{who} changed the user {on}{failed}.")
       break
     case "user.delete":
-      sentence = `${who} deleted the user ${on}${failed}.`
+      sentence = say("{who} deleted the user {on}{failed}.")
       take("Role", "role")
       break
     case "user.bootstrap":
-      sentence = `The first administrator, ${on}, was created.`
+      sentence = say("The first administrator, {on}, was created.")
       break
     case "user.access.grant":
     case "user.access.revoke":
-      sentence = `${who} changed what ${on} may do on a router: ${str(d.before)} → ${str(d.after)}${failed}.`
+      sentence = say("{who} changed what {on} may do on a router: {before} → {after}{failed}.", { before: str(d.before), after: str(d.after) })
       used.push("before", "after")
       break
     case "auth.login":
-      sentence = e.success ? `${who} signed in.` : `A sign-in as ${e.target ?? who} was refused.`
+      sentence = e.success ? say("{who} signed in.") : say("A sign-in as {name} was refused.", { name: e.target ?? v.who })
       take("Browser", "user_agent")
       take("Session until", "expires_at")
       take("Why", "reason")
       break
     case "auth.login_blocked":
-      sentence = `Signing in as ${e.target ?? who} was blocked after too many attempts.`
+      sentence = say("Signing in as {name} was blocked after too many attempts.", { name: e.target ?? v.who })
       take("Why", "reason")
       break
     case "auth.logout":
-      sentence = `${who} signed out.`
+      sentence = say("{who} signed out.")
       break
     case "auth.password_change":
-      sentence = `${who} changed a password${e.target && e.target !== e.username ? ` (${e.target}'s)` : ""}${failed}.`
+      sentence = e.target && e.target !== e.username ? say("{who} changed {name}'s password{failed}.", { name: e.target }) : say("{who} changed a password{failed}.")
       break
     case "system.update":
-      sentence = `prisma-web ${str(d.outcome) === "requested" ? "was asked to update" : "updated"} from ${str(d.from)} to ${str(d.version)}${str(d.outcome) && str(d.outcome) !== "requested" ? ` (${str(d.outcome)})` : ""}${failed}.`
+      sentence =
+        str(d.outcome) === "requested"
+          ? say("prisma-web was asked to update from {from} to {version}{failed}.", { from: str(d.from), version: str(d.version) })
+          : say("prisma-web updated from {from} to {version} ({outcome}){failed}.", { from: str(d.from), version: str(d.version), outcome: str(d.outcome) })
       used.push("from", "version", "outcome")
       take("Why", "reason")
       take("Asked by", "by")
       break
     default:
       if (e.action.startsWith("router.system.")) {
-        const verb = SYSTEM[e.action.slice("router.system.".length)]
-        sentence = verb ? `${who} ${verb} ${on}${failed}.` : `${who}: ${e.action} on ${on}${failed}.`
-        take("Past the router's refusal", "force", (v) => (v ? "yes" : ""))
-        take("Connection", "connection_lost", (v) => (v ? "lost while it acted" : ""))
-        take("The router's check", "apply_failed", (v) => (v ? "failed" : ""))
+        const text = SYSTEM[e.action.slice("router.system.".length)]
+        sentence = text ? say(text) : say("{who}: {action} on {on}{failed}.", { action: e.action })
+        take("Past the router's refusal", "force", (x) => (x ? t("yes") : ""))
+        take("Connection", "connection_lost", (x) => (x ? t("lost while it acted") : ""))
+        take("The router's check", "apply_failed", (x) => (x ? t("failed") : ""))
       } else if (e.action.startsWith("box.")) {
         // What the router recorded by itself, not through prisma-web.
-        sentence = `On the router ${on}, ${str(d.account) || "an account"} did: ${str(d.text) || e.action.slice(4)}.`
+        sentence = say("On the router {on}, {account} did: {what}.", { account: str(d.account) || t("an account"), what: str(d.text) || e.action.slice(4) })
         used.push("text", "account")
         take("Revision", "revision")
       } else {
-        sentence = `${who}: ${e.action}${e.target ? ` on ${e.target}` : ""}${failed}.`
+        sentence = e.target ? say("{who}: {action} on {on}{failed}.", { action: e.action }) : say("{who}: {action}{failed}.", { action: e.action })
       }
   }
 

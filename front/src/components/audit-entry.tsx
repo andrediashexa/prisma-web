@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { changesOf, describeEntry, leftover } from "@/lib/audit-describe"
 import { formatDateTime, formatRelative } from "@/lib/format"
 import type { AuditEntry, Diagnostic } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 const show = (v: unknown) => (v === null || v === undefined || v === "" ? "∅" : typeof v === "object" ? JSON.stringify(v) : String(v))
 
@@ -19,19 +20,20 @@ const show = (v: unknown) => (v === null || v === undefined || v === "" ? "∅" 
  * change's diff, the router's refusal, and everything else recorded.
  */
 export function AuditEntryBody({ entry, withSentence = true }: { entry: AuditEntry; withSentence?: boolean }) {
-  const d = describeEntry(entry)
+  const { t } = useT()
+  const d = describeEntry(entry, t)
   const changes = changesOf(entry.details)
   const diff = typeof entry.details.diff === "string" ? entry.details.diff : null
   const diags = Array.isArray(entry.details.diagnostics) ? (entry.details.diagnostics as Diagnostic[]) : []
   const rest = leftover(entry.details, d.used)
   const facts: [string, React.ReactNode][] = [
-    ["When", `${formatDateTime(entry.at)} (${formatRelative(entry.at)})`],
-    ["Who", entry.username ?? "—"],
-    ...(entry.ip ? ([["From", <span key="ip" className="font-mono">{entry.ip}</span>]] as [string, React.ReactNode][]) : []),
+    [t("When"), `${formatDateTime(entry.at)} (${formatRelative(entry.at)})`],
+    [t("Who"), entry.username ?? "—"],
+    ...(entry.ip ? ([[t("From"), <span key="ip" className="font-mono">{entry.ip}</span>]] as [string, React.ReactNode][]) : []),
     ...(entry.router_id && entry.target
-      ? ([["Router", <Link key="r" href={`/routers/${entry.router_id}`} className="underline-offset-2 hover:underline">{entry.target}</Link>]] as [string, React.ReactNode][])
+      ? ([[t("Router"), <Link key="r" href={`/routers/${entry.router_id}`} className="underline-offset-2 hover:underline">{entry.target}</Link>]] as [string, React.ReactNode][])
       : []),
-    ["Result", entry.success ? "done" : <span key="f" className="text-destructive font-medium">failed</span>],
+    [t("Result"), entry.success ? t("done") : <span key="f" className="text-destructive font-medium">{t("failed")}</span>],
     ...d.facts,
   ]
   return (
@@ -64,13 +66,13 @@ export function AuditEntryBody({ entry, withSentence = true }: { entry: AuditEnt
       {diags.length > 0 && <DiagnosticsList items={diags} />}
       {diff && (
         <div className="space-y-1" data-audit-diff>
-          <div className="text-muted-foreground text-xs">What changed in the configuration</div>
+          <div className="text-muted-foreground text-xs">{t("What changed in the configuration")}</div>
           <DiffView diff={diff} />
         </div>
       )}
       {Object.keys(rest).length > 0 && (
         <details data-audit-rest>
-          <summary className="text-muted-foreground cursor-pointer text-xs">Everything else recorded</summary>
+          <summary className="text-muted-foreground cursor-pointer text-xs">{t("Everything else recorded")}</summary>
           <pre className="bg-muted mt-2 overflow-x-auto rounded-md p-3 font-mono text-xs">{JSON.stringify(rest, null, 2)}</pre>
         </details>
       )}
@@ -83,6 +85,7 @@ export function AuditEntryBody({ entry, withSentence = true }: { entry: AuditEnt
 
 /** The entry in a dialog, opened from the Recent activity widget (#119). */
 export function AuditEntryDialog({ entry, onClose }: { entry: AuditEntry | null; onClose: () => void }) {
+  const { t } = useT()
   return (
     <Dialog open={!!entry} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
@@ -94,7 +97,7 @@ export function AuditEntryDialog({ entry, onClose }: { entry: AuditEntry | null;
                 {entry.target && <Badge variant="outline" className="font-mono">{entry.target}</Badge>}
               </DialogTitle>
               <DialogDescription className="text-foreground text-base" data-audit-sentence>
-                {describeEntry(entry).sentence}
+                {describeEntry(entry, t).sentence}
               </DialogDescription>
             </DialogHeader>
             <AuditEntryBody entry={entry} withSentence={false} />

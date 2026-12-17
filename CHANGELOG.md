@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.66.0 - English, Portuguese and Spanish — 2026-12-17
+
+### Added
+- The interface in English, Portuguese and Spanish (#122): a language picker in the header and on the sign-in page, kept in the browser, following the browser's own language at first. Dates follow the language. This release translates the menu, the header, the sign-in, the home page and its widgets, a router's tabs, banners and dashboard, the BGP session's detail, Recent activity and what each entry did, and the schedule card; the other pages follow in the next releases and show in English until then. What the router says, the configuration and the change log's records are not translated.
+
 ## 0.65.1 - Prisma 0.160.0 — 2026-12-17
 
 ### Changed

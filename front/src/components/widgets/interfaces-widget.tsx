@@ -14,8 +14,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useInterfaceRates } from "@/hooks/use-interface-rates"
 import { fetcher } from "@/lib/api"
 import { routerApi, type RouterInterface } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
-export function InterfacesWidget({ routerId, title = "Interfaces" }: { routerId: string; title?: string }) {
+export function InterfacesWidget({ routerId, title }: { routerId: string; title?: string }) {
+  const { t } = useT()
   const { data } = useSWR<{ interfaces: RouterInterface[] }>(routerApi(routerId, "/interfaces"), fetcher, { refreshInterval: 10_000 })
   const physical = data?.interfaces.filter((i) => i.name !== "lo") ?? []
   const { data: rates } = useInterfaceRates(routerId, physical)
@@ -23,12 +25,12 @@ export function InterfacesWidget({ routerId, title = "Interfaces" }: { routerId:
   return (
     <Card className="h-full">
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>State, link usage and dual-stack addressing</CardDescription>
+        <CardTitle>{title ?? t("Interfaces")}</CardTitle>
+        <CardDescription>{t("State, link usage and dual-stack addressing")}</CardDescription>
         <CardAction>
           <Button variant="ghost" size="sm" asChild>
             <Link href={`/routers/${routerId}/interfaces`}>
-              Manage <ArrowRightIcon />
+              {t("Manage")} <ArrowRightIcon />
             </Link>
           </Button>
         </CardAction>

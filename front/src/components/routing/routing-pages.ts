@@ -1,11 +1,13 @@
+import { tx } from "@/lib/i18n"
+
 /** The routing pages under /routers/{id}/routing (#88), in the sidebar's and the page's order. */
 export const ROUTING_PAGES = [
-  { href: "", label: "Routing table" },
-  { href: "/static", label: "Static" },
-  { href: "/bgp", label: "BGP" },
-  { href: "/ospf", label: "OSPF" },
-  { href: "/isis", label: "IS-IS" },
-  { href: "/bfd", label: "BFD" },
-  { href: "/vrrp", label: "VRRP" },
-  { href: "/logging", label: "Logging" },
+  { href: "", label: tx("Routing table") },
+  { href: "/static", label: tx("Static") },
+  { href: "/bgp", label: tx("BGP") },
+  { href: "/ospf", label: tx("OSPF") },
+  { href: "/isis", label: tx("IS-IS") },
+  { href: "/bfd", label: tx("BFD") },
+  { href: "/vrrp", label: tx("VRRP") },
+  { href: "/logging", label: tx("Logging") },
 ] as const

@@ -1,3 +1,4 @@
+import { tx } from "./i18n.ts"
 /**
  * A router's CPUs and RAM by plane (#81), from GetSystem: the `system cpu` layout this boot
  * runs (ranges like "0-1", "3-7", "2") and the RAM in bytes. The contract has no physical
@@ -27,9 +28,9 @@ export interface Plane {
 
 export function cpuPlanes(sys: { control_plane_cpus?: string; main_thread_cpu?: string; worker_cpus?: string }): Plane[] {
   return [
-    { key: "control", label: "Control plane", hint: "Linux, FRR routing, the management API and VTY", cpus: parseCpus(sys.control_plane_cpus) },
-    { key: "main", label: "Dataplane main thread", hint: "VPP's main thread: control of the dataplane", cpus: parseCpus(sys.main_thread_cpu) },
-    { key: "workers", label: "Dataplane workers", hint: "VPP's workers: forwarding and CGNAT, each polling its CPU", cpus: parseCpus(sys.worker_cpus) },
+    { key: "control", label: tx("Control plane"), hint: tx("Linux, FRR routing, the management API and VTY"), cpus: parseCpus(sys.control_plane_cpus) },
+    { key: "main", label: tx("Dataplane main thread"), hint: tx("VPP's main thread: control of the dataplane"), cpus: parseCpus(sys.main_thread_cpu) },
+    { key: "workers", label: tx("Dataplane workers"), hint: tx("VPP's workers: forwarding and CGNAT, each polling its CPU"), cpus: parseCpus(sys.worker_cpus) },
   ]
 }
 
@@ -68,10 +69,10 @@ export function memorySplit(sys: { memory_total_bytes?: number; memory_used_byte
 
 /** The ways the split can be shown (#85). */
 export const RESOURCE_VIEWS = [
-  { value: "bars", label: "Bars" },
-  { value: "map", label: "Map" },
-  { value: "donut", label: "Donut" },
-  { value: "table", label: "Table" },
+  { value: "bars", label: tx("Bars") },
+  { value: "map", label: tx("Map") },
+  { value: "donut", label: tx("Donut") },
+  { value: "table", label: tx("Table") },
 ] as const
 export type ResourceView = (typeof RESOURCE_VIEWS)[number]["value"]
 export const isResourceView = (v: unknown): v is ResourceView => RESOURCE_VIEWS.some((x) => x.value === v)

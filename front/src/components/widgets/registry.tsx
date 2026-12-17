@@ -1,5 +1,7 @@
 "use client"
 
+import { tx } from "@/lib/i18n"
+import { useT } from "@/components/i18n-provider"
 import { ActivityIcon, BarChart3Icon, CpuIcon, GaugeIcon, NetworkIcon, ServerIcon, ShareIcon, TrendingUpIcon, TimerIcon, UnplugIcon, UsersIcon } from "lucide-react"
 
 import { TrafficChart } from "@/components/traffic-chart"
@@ -41,80 +43,80 @@ interface WidgetDef {
 
 export const WIDGETS: Record<WidgetType, WidgetDef> = {
   fleet: {
-    title: "Routers",
-    description: "State of every registered router",
+    title: tx("Routers"),
+    description: tx("State of every registered router"),
     icon: ServerIcon,
     defaultSize: 4,
     perRouter: false,
   },
   resources: {
-    title: "Sessions per router",
-    description: "Chart comparing session table usage across routers",
+    title: tx("Sessions per router"),
+    description: tx("Chart comparing session table usage across routers"),
     icon: BarChart3Icon,
     defaultSize: 2,
     perRouter: false,
   },
   "router-stats": {
-    title: "Key metrics",
-    description: "Uptime, dataplane, sessions and interfaces of a router",
+    title: tx("Key metrics"),
+    description: tx("Uptime, dataplane, sessions and interfaces of a router"),
     icon: GaugeIcon,
     defaultSize: 4,
     perRouter: true,
   },
   traffic: {
-    title: "Traffic",
-    description: "Download and upload chart for an interface",
+    title: tx("Traffic"),
+    description: tx("Download and upload chart for an interface"),
     icon: TrendingUpIcon,
     defaultSize: 4,
     perRouter: true,
     traffic: true,
   },
   interfaces: {
-    title: "Interfaces",
-    description: "Interface list with link usage and IPv4 and IPv6 addresses",
+    title: tx("Interfaces"),
+    description: tx("Interface list with link usage and IPv4 and IPv6 addresses"),
     icon: NetworkIcon,
     defaultSize: 2,
     perRouter: true,
   },
   cgnat: {
-    title: "CGNAT",
-    description: "Chart of sessions and subscribers over time",
+    title: tx("CGNAT"),
+    description: tx("Chart of sessions and subscribers over time"),
     icon: UsersIcon,
     defaultSize: 2,
     perRouter: true,
   },
   bgp: {
-    title: "BGP neighbors",
-    description: "State of a router's BGP sessions",
+    title: tx("BGP neighbors"),
+    description: tx("State of a router's BGP sessions"),
     icon: ShareIcon,
     defaultSize: 2,
     perRouter: true,
   },
   uptime: {
-    title: "Uptime",
-    description: "Since when each part of a Prisma runs, with a dataplane-restart warning",
+    title: tx("Uptime"),
+    description: tx("Since when each part of a Prisma runs, with a dataplane-restart warning"),
     icon: TimerIcon,
     defaultSize: 2,
     perRouter: true,
   },
   load: {
-    title: "Dataplane load",
-    description: "Memory used and each dataplane worker's load",
+    title: tx("Dataplane load"),
+    description: tx("Memory used and each dataplane worker's load"),
     icon: CpuIcon,
     defaultSize: 2,
     perRouter: true,
   },
   "cpu-planes": {
-    title: "CPUs and RAM by plane",
-    description: "How a router's cores and memory are split among its planes: bars, a CPU map, donuts or a table",
+    title: tx("CPUs and RAM by plane"),
+    description: tx("How a router's cores and memory are split among its planes: bars, a CPU map, donuts or a table"),
     icon: CpuIcon,
     defaultSize: 2,
     perRouter: true,
     views: RESOURCE_VIEWS,
   },
   "cpu-usage": {
-    title: "CPU usage per core",
-    description: "Each core's load now and over time, as lines or a heatmap",
+    title: tx("CPU usage per core"),
+    description: tx("Each core's load now and over time, as lines or a heatmap"),
     icon: GaugeIcon,
     defaultSize: 2,
     perRouter: true,
@@ -122,8 +124,8 @@ export const WIDGETS: Record<WidgetType, WidgetDef> = {
     range: true,
   },
   activity: {
-    title: "Recent activity",
-    description: "Latest events from the change log",
+    title: tx("Recent activity"),
+    description: tx("Latest events from the change log"),
     icon: ActivityIcon,
     defaultSize: 2,
     perRouter: false,
@@ -132,10 +134,10 @@ export const WIDGETS: Record<WidgetType, WidgetDef> = {
 }
 
 export const SIZE_LABEL: Record<WidgetSize, string> = {
-  1: "Narrow (1/4)",
-  2: "Medium (1/2)",
-  3: "Wide (3/4)",
-  4: "Full row",
+  1: tx("Narrow (1/4)"),
+  2: tx("Medium (1/2)"),
+  3: tx("Wide (3/4)"),
+  4: tx("Full row"),
 }
 
 /** Column classes for a 1 → 2 → 4 column grid. */
@@ -171,20 +173,21 @@ export function defaultLayout(routers: RouterView[]): DashboardLayout {
   return { version: 1, widgets }
 }
 
-export function widgetTitle(w: Widget, routers: RouterView[] | undefined) {
-  const base = WIDGETS[w.type]?.title ?? w.type
+export function widgetTitle(w: Widget, routers: RouterView[] | undefined, t: (text: string) => string = (x) => x) {
+  const base = WIDGETS[w.type] ? t(WIDGETS[w.type].title) : w.type
   const router = w.config.routerId && routers?.find((r) => r.id === w.config.routerId)
   return router ? `${base} · ${router.name}` : base
 }
 
 export function WidgetView({ widget, routers }: { widget: Widget; routers: RouterView[] | undefined }) {
+  const { t } = useT()
   const def = WIDGETS[widget.type]
-  if (!def) return <Missing text={`Unknown widget: ${widget.type}`} />
+  if (!def) return <Missing text={t("Unknown widget: {type}", { type: widget.type })} />
 
   const routerId = widget.config.routerId
   const router = routerId ? routers?.find((r) => r.id === routerId) : undefined
   if (def.perRouter && routers && !router) {
-    return <Missing text="This widget's router was removed or is not configured. Edit the page to pick another one." />
+    return <Missing text={t("This widget's router was removed or is not configured. Edit the page to pick another one.")} />
   }
 
   switch (widget.type) {
@@ -199,25 +202,25 @@ export function WidgetView({ widget, routers }: { widget: Widget; routers: Route
         <TrafficChart
           key={`${routerId}-${widget.config.interface}-${widget.config.minutes}`}
           routerId={routerId}
-          title={router ? `Traffic · ${router.name}` : "Traffic"}
+          title={router ? `${t("Traffic")} · ${router.name}` : t("Traffic")}
           defaultInterface={widget.config.interface}
           defaultMinutes={widget.config.minutes}
         />
       ) : null
     case "interfaces":
-      return routerId ? <InterfacesWidget routerId={routerId} title={router ? `Interfaces · ${router.name}` : undefined} /> : null
+      return routerId ? <InterfacesWidget routerId={routerId} title={router ? `${t("Interfaces")} · ${router.name}` : undefined} /> : null
     case "cgnat":
       return routerId ? <CgnatWidget routerId={routerId} title={router ? `CGNAT · ${router.name}` : undefined} /> : null
     case "bgp":
       return routerId ? <BgpWidget routerId={routerId} title={router ? `BGP · ${router.name}` : undefined} /> : null
     case "uptime":
-      return routerId ? <UptimeWidget routerId={routerId} title={router ? `Uptime · ${router.name}` : undefined} /> : null
+      return routerId ? <UptimeWidget routerId={routerId} title={router ? `${t("Uptime")} · ${router.name}` : undefined} /> : null
     case "cpu-planes":
       return routerId ? (
         <PlaneResourcesWidget
           key={`${routerId}-${widget.config.view}`}
           routerId={routerId}
-          title={router ? `CPUs and RAM · ${router.name}` : undefined}
+          title={router ? `${t("CPUs and RAM")} · ${router.name}` : undefined}
           view={isResourceView(widget.config.view) ? widget.config.view : "bars"}
         />
       ) : null
@@ -226,13 +229,13 @@ export function WidgetView({ widget, routers }: { widget: Widget; routers: Route
         <CpuUsageWidget
           key={`${routerId}-${widget.config.view}-${widget.config.minutes}`}
           routerId={routerId}
-          title={router ? `CPU usage · ${router.name}` : undefined}
+          title={router ? `${t("CPU usage")} · ${router.name}` : undefined}
           view={isUsageView(widget.config.view) ? widget.config.view : "lines"}
           minutes={widget.config.minutes}
         />
       ) : null
     case "load":
-      return routerId ? <LoadWidget routerId={routerId} title={router ? `Dataplane load · ${router.name}` : undefined} /> : null
+      return routerId ? <LoadWidget routerId={routerId} title={router ? `${t("Dataplane load")} · ${router.name}` : undefined} /> : null
     case "activity":
       return <ActivityWidget routerId={router?.id} />
   }

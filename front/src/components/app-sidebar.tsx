@@ -49,51 +49,54 @@ import { POLICY_PAGES } from "@/components/policies/policies-pages"
 import { BNG_PAGES } from "@/components/bng/bng-pages"
 import { ROUTING_PAGES } from "@/components/routing/routing-pages"
 import { useFleetStatus, useRouters } from "@/hooks/use-routers"
+import { tx } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { api, fetcher } from "@/lib/api"
 import type { Releases } from "@/lib/self-update"
 import { hasRole, ROLE_LABEL, type CurrentUser, type Role } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 type NavItem = { href: string; label: string; icon: React.ComponentType; role?: Role }
 
 const ROUTER_PAGES: { href: string; label: string; children?: readonly { href: string; label: string }[] }[] = [
-  { href: "", label: "Dashboard" },
-  { href: "/interfaces", label: "Interfaces" },
+  { href: "", label: tx("Dashboard") },
+  { href: "/interfaces", label: tx("Interfaces") },
   // GRE, IPIP and WireGuard (Prisma 0.156.10, #101).
-  { href: "/tunnels", label: "Tunnels" },
-  { href: "/config", label: "Configuration" },
+  { href: "/tunnels", label: tx("Tunnels") },
+  { href: "/config", label: tx("Configuration") },
   { href: "/cgnat", label: "CGNAT" },
   // The BNG's PPPoE sessions (Prisma 0.155.7, #98).
   { href: "/bng", label: "BNG", children: BNG_PAGES },
   // One page per protocol and the routing table (#88).
-  { href: "/routing", label: "Routing", children: ROUTING_PAGES },
+  { href: "/routing", label: tx("Routing"), children: ROUTING_PAGES },
   // The policies, and the lists they match on (#89).
-  { href: "/policies", label: "Policies", children: POLICY_PAGES },
-  { href: "/console", label: "Console" },
+  { href: "/policies", label: tx("Policies"), children: POLICY_PAGES },
+  { href: "/console", label: tx("Console") },
 ]
 
 const NAV: { label: string; items: NavItem[] }[] = [
   {
-    label: "General",
+    label: tx("General"),
     items: [
-      { href: "/", label: "Overview", icon: LayoutDashboardIcon },
-      { href: "/routers", label: "Routers", icon: ServerIcon },
+      { href: "/", label: tx("Overview"), icon: LayoutDashboardIcon },
+      { href: "/routers", label: tx("Routers"), icon: ServerIcon },
       // The SD-WAN map of the fleet (#108).
       { href: "/sdwan", label: "SD-WAN", icon: NetworkIcon },
     ],
   },
   {
-    label: "Administration",
+    label: tx("Administration"),
     items: [
-      { href: "/audit", label: "Change log", icon: HistoryIcon, role: "operator" },
-      { href: "/users", label: "Users", icon: UsersIcon, role: "admin" },
+      { href: "/audit", label: tx("Change log"), icon: HistoryIcon, role: "operator" },
+      { href: "/users", label: tx("Users"), icon: UsersIcon, role: "admin" },
       // prisma-web's own version and update (#103): every user sees it.
-      { href: "/settings/update", label: "Update", icon: ArrowUpCircleIcon },
+      { href: "/settings/update", label: tx("Update"), icon: ArrowUpCircleIcon },
     ],
   },
 ]
 
 export function AppSidebar({ user }: { user: CurrentUser }) {
+  const { t } = useT()
   const pathname = usePathname()
   const router = useRouter()
   const { data: routers } = useRouters()
@@ -129,7 +132,7 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
                 <PrismaLogo className="size-8! shrink-0" />
                 <div className="grid flex-1 text-left leading-tight">
                   <span className="font-semibold tracking-tight">Prisma</span>
-                  <span className="text-muted-foreground text-xs">Management</span>
+                  <span className="text-muted-foreground text-xs">{t("Management")}</span>
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -144,22 +147,22 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
           return (
             <Fragment key={group.label}>
             <SidebarGroup>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+              <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {items.map((item) => {
                     const active = item.href === "/" || item.href === "/routers" ? pathname === item.href : pathname.startsWith(item.href)
                     return (
                       <SidebarMenuItem key={item.href}>
-                        <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
+                        <SidebarMenuButton asChild isActive={active} tooltip={t(item.label)}>
                           <Link href={item.href}>
                             <item.icon />
-                            <span>{item.label}</span>
+                            <span>{t(item.label)}</span>
                           </Link>
                         </SidebarMenuButton>
                         {item.href === "/settings/update" && newer > 0 && (
-                          <SidebarMenuBadge data-update-badge title={`${newer} newer release${newer > 1 ? "s" : ""}`}>
-                            new
+                          <SidebarMenuBadge data-update-badge title={newer > 1 ? t("{n} newer releases", { n: newer }) : t("1 newer release")}>
+                            {t("new")}
                           </SidebarMenuBadge>
                         )}
                       </SidebarMenuItem>
@@ -170,7 +173,7 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
             </SidebarGroup>
             {gi === 0 && routers && routers.length > 0 && (
               <SidebarGroup>
-                <SidebarGroupLabel>Prisma routers</SidebarGroupLabel>
+                <SidebarGroupLabel>{t("Prisma routers")}</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {routers.map((r) => {
@@ -192,7 +195,7 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
                               <span className="truncate">{r.name}</span>
                             </Link>
                           </SidebarMenuButton>
-                          <SidebarMenuAction aria-label={`${r.name} pages`} aria-expanded={open} onClick={() => choose(base, !open)}>
+                          <SidebarMenuAction aria-label={t("{name} pages", { name: r.name })} aria-expanded={open} onClick={() => choose(base, !open)}>
                             <ChevronRightIcon className={cn("transition-transform", open && "rotate-90")} />
                           </SidebarMenuAction>
                           {open && (
@@ -205,13 +208,13 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
                                   <SidebarMenuSubItem key={p.label} className="relative">
                                     <SidebarMenuSubButton asChild isActive={pathname === href && !p.children} className={p.children ? "pr-8" : undefined}>
                                       <Link href={href} onClick={() => p.children && follow(href)}>
-                                        {p.label}
+                                        {t(p.label)}
                                       </Link>
                                     </SidebarMenuSubButton>
                                     {p.children && (
                                       <button
                                         type="button"
-                                        aria-label={`${p.label} pages`}
+                                        aria-label={t("{name} pages", { name: t(p.label) })}
                                         aria-expanded={inside}
                                         onClick={() => choose(href, !inside)}
                                         className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-sidebar-ring absolute top-1 right-1 flex size-5 items-center justify-center rounded-md outline-hidden focus-visible:ring-2"
@@ -220,11 +223,11 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
                                       </button>
                                     )}
                                     {inside && (
-                                      <SidebarMenuSub aria-label={p.label} className="mr-0 pr-0">
+                                      <SidebarMenuSub aria-label={t(p.label)} className="mr-0 pr-0">
                                         {p.children!.map((c) => (
                                           <SidebarMenuSubItem key={c.label}>
                                             <SidebarMenuSubButton asChild size="sm" isActive={pathname === href + c.href}>
-                                              <Link href={href + c.href}>{c.label}</Link>
+                                              <Link href={href + c.href}>{t(c.label)}</Link>
                                             </SidebarMenuSubButton>
                                           </SidebarMenuSubItem>
                                         ))}
@@ -260,23 +263,23 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.username}</span>
-                    <span className="text-muted-foreground truncate text-xs">{ROLE_LABEL[user.role]}</span>
+                    <span className="text-muted-foreground truncate text-xs">{t(ROLE_LABEL[user.role])}</span>
                   </div>
                   <ChevronsUpDownIcon className="ml-auto size-4" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
                 <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
-                  Signed in as {user.username}
+                  {t("Signed in as {name}", { name: user.username })}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                   <Link href="/settings">
-                    <KeyRoundIcon /> Change password
+                    <KeyRoundIcon /> {t("Change password")}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onSelect={logout}>
-                  <LogOutIcon /> Sign out
+                  <LogOutIcon /> {t("Sign out")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

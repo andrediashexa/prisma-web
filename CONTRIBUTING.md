@@ -285,6 +285,14 @@ branch MUST NOT be merged while any of them fails.
 | End to end | Every acceptance criterion of the gRPC integration and of mTLS, through the API of a running stack | `E2E_USER=… E2E_PASSWORD=… scripts/e2e.py --base http://[::1]` |
 | Lab (read-only) | mTLS, status, reads and telemetry against a real Prisma, with no candidate, commit or console | `E2E_USER=… E2E_PASSWORD=… scripts/e2e.py --lab https://<ip>:50051 --lab-profile host/<dir>` |
 
+**The interface's languages (#122).** prisma-web's interface is in English,
+Portuguese and Spanish. A text a user reads MUST be written in English as
+`t("…")` where it is shown, or `tx("…")` where it is data (a menu's labels),
+and MUST have its Portuguese and Spanish, with the same `{placeholders}`, in
+`front/src/lib/locales/pt.ts` and `es.ts`: the front end's unit tests fail
+otherwise. A page not translated yet shows English, never a key. What the
+router says, the configuration and the change log's records are not translated.
+
 **Language exceptions.** Everything is written in English. Until 2026-10-01
 the project language was Brazilian Portuguese; the issues closed before that
 date (#1–#14) and the releases published before it are historical record and

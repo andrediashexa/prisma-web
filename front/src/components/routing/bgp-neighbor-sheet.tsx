@@ -10,12 +10,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { errorMessage, fetcher } from "@/lib/api"
 import { capabilitySplit, sessionFacts, type BgpSession } from "@/lib/bgp-detail"
 import { formatNumber, formatUptime } from "@/lib/format"
+import { tx } from "@/lib/i18n"
 import { routerApi } from "@/lib/types"
+import { useT } from "@/components/i18n-provider"
 
 function Section({ title, children, data }: { title: string; children: React.ReactNode; data?: string }) {
+  const { t } = useT()
   return (
     <section className="space-y-2" data-bgp-section={data}>
-      <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{title}</h3>
+      <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{t(title)}</h3>
       {children}
     </section>
   )
@@ -27,6 +30,7 @@ function Section({ title, children, data }: { title: string; children: React.Rea
  * session; `peer` null keeps it closed.
  */
 export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string; peer: string | null; onClose: () => void }) {
+  const { t } = useT()
   const { data, error } = useSWR<BgpSession>(peer ? routerApi(routerId, `/bgp/neighbor?peer=${encodeURIComponent(peer)}`) : null, fetcher, {
     refreshInterval: 15_000,
   })
@@ -40,12 +44,12 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
           <SheetTitle className="flex flex-wrap items-center gap-2 font-mono">
             {peer}
             {(s?.state || d?.state) && <BgpStateBadge state={s?.state || d!.state} />}
-            {s?.dynamic && <Badge variant="outline">dynamic</Badge>}
+            {s?.dynamic && <Badge variant="outline">{t("dynamic")}</Badge>}
           </SheetTitle>
           <SheetDescription>
-            {[d?.description || s?.description, s?.vrf && s.vrf !== "default" ? `VRF ${s.vrf}` : "", s ? `${formatNumber(s.prefixes_received)} prefixes received` : "", s?.uptime_seconds ? `up ${formatUptime(s.uptime_seconds)}` : ""]
+            {[d?.description || s?.description, s?.vrf && s.vrf !== "default" ? `VRF ${s.vrf}` : "", s ? t("{n} prefixes received", { n: formatNumber(s.prefixes_received) }) : "", s?.uptime_seconds ? t("up {time}", { time: formatUptime(s.uptime_seconds) }) : ""]
               .filter(Boolean)
-              .join(" · ") || "The BGP session"}
+              .join(" · ") || t("The BGP session")}
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-6 px-4 pb-6">
@@ -57,13 +61,13 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
           {!data && !error && <Skeleton className="h-64 w-full" />}
           {data?.detail_error && (
             <p className="text-sm text-amber-700 dark:text-amber-300" role="alert">
-              The router did not give the session&apos;s detail: {data.detail_error}
+              {t("The router did not give the session's detail: {error}", { error: data.detail_error })}
             </p>
           )}
-          {d && sessionFacts(d).length > 0 && (
-            <Section title="Session" data="facts">
+          {d && sessionFacts(d, t).length > 0 && (
+            <Section title={tx("Session")} data="facts">
               <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_1fr]">
-                {sessionFacts(d).map(([k, v]) => (
+                {sessionFacts(d, t).map(([k, v]) => (
                   <div key={k} className="contents" data-fact={k}>
                     <dt className="text-muted-foreground">{k}</dt>
                     <dd className="font-mono text-xs leading-5 break-all">{v}</dd>
@@ -73,14 +77,14 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
             </Section>
           )}
           {d && d.families.length > 0 && (
-            <Section title="Address families" data="families">
+            <Section title={tx("Address families")} data="families">
               {d.families.map((f) => (
                 <div key={f.name} className="rounded-md border p-3 text-sm" data-family={f.name}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="font-medium">{f.name}</span>
                     <span className="text-muted-foreground tabular-nums">
-                      {f.accepted != null && `${formatNumber(f.accepted)} accepted`}
-                      {f.sent != null && ` · ${formatNumber(f.sent)} sent`}
+                      {f.accepted != null && t("{n} accepted", { n: formatNumber(f.accepted) })}
+                      {f.sent != null && ` · ${t("{n} sent", { n: formatNumber(f.sent) })}`}
                     </span>
                   </div>
                   {f.lines.length > 0 && (
@@ -95,13 +99,13 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
             </Section>
           )}
           {d && d.messages.length > 0 && (
-            <Section title="Messages" data="messages">
+            <Section title={tx("Messages")} data="messages">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Kind</TableHead>
-                    <TableHead className="text-right">Sent</TableHead>
-                    <TableHead className="text-right">Received</TableHead>
+                    <TableHead>{t("Kind")}</TableHead>
+                    <TableHead className="text-right">{t("Sent")}</TableHead>
+                    <TableHead className="text-right">{t("Received")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -117,7 +121,7 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
             </Section>
           )}
           {caps && d!.capabilities.length > 0 && (
-            <Section title="Capabilities" data="capabilities">
+            <Section title={tx("Capabilities")} data="capabilities">
               <div className="flex flex-wrap gap-1.5">
                 {caps.both.map((c) => (
                   <Badge key={c.name} variant="secondary" title={c.value}>
@@ -139,7 +143,7 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
           {d && (d.prefix_statistics.length > 0 || d.graceful_restart.length > 0) && (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               {d.prefix_statistics.length > 0 && (
-                <Section title="Prefix statistics" data="prefixes">
+                <Section title={tx("Prefix statistics")} data="prefixes">
                   <dl className="grid grid-cols-[1fr_max-content] gap-x-4 gap-y-1 text-xs">
                     {d.prefix_statistics.map((p) => (
                       <div key={p.name} className="contents">
@@ -151,7 +155,7 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
                 </Section>
               )}
               {d.graceful_restart.length > 0 && (
-                <Section title="Graceful restart" data="graceful-restart">
+                <Section title={tx("Graceful restart")} data="graceful-restart">
                   <dl className="grid grid-cols-[1fr_max-content] gap-x-4 gap-y-1 text-xs">
                     {d.graceful_restart.map((p) => (
                       <div key={p.name} className="contents">
@@ -165,9 +169,9 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
             </div>
           )}
           {data && (
-            <Section title="Configuration" data="config">
+            <Section title={tx("Configuration")} data="config">
               {data.config.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No line of the running configuration names this peer (a listen range or a peer group configures it).</p>
+                <p className="text-muted-foreground text-sm">{t("No line of the running configuration names this peer (a listen range or a peer group configures it).")}</p>
               ) : (
                 <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed">
                   {data.config.map((c, i) => {
@@ -180,7 +184,7 @@ export function BgpNeighborSheet({ routerId, peer, onClose }: { routerId: string
           )}
           {data?.text && (
             <details className="text-sm" data-bgp-raw>
-              <summary className="text-muted-foreground cursor-pointer text-xs">The router&apos;s own words (show bgp neighbor {peer})</summary>
+              <summary className="text-muted-foreground cursor-pointer text-xs">{t("The router's own words (show bgp neighbor {peer})", { peer })}</summary>
               <pre className="bg-muted mt-2 overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed">{data.text.trimEnd()}</pre>
             </details>
           )}

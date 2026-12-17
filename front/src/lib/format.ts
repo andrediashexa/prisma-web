@@ -50,13 +50,23 @@ export function formatNumber(n: number) {
   return new Intl.NumberFormat("en-US").format(n)
 }
 
-const dtf = new Intl.DateTimeFormat("en-US", { dateStyle: "short", timeStyle: "medium" })
+// Dates and times follow the interface's language (#122); numbers stay en-US, as the router prints them.
+let dateLocale = "en-US"
+let dtf = new Intl.DateTimeFormat(dateLocale, { dateStyle: "short", timeStyle: "medium" })
+let rtf = new Intl.RelativeTimeFormat(dateLocale, { numeric: "auto" })
+
+/** The Intl tag dates and relative times are written in, set by the language chosen (#122). */
+export function setDateLocale(tag: string) {
+  if (tag === dateLocale) return
+  dateLocale = tag
+  dtf = new Intl.DateTimeFormat(tag, { dateStyle: "short", timeStyle: "medium" })
+  rtf = new Intl.RelativeTimeFormat(tag, { numeric: "auto" })
+}
 
 export function formatDateTime(iso: string) {
   return dtf.format(new Date(iso))
 }
 
-const rtf = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" })
 
 export function formatRelative(iso: string) {
   const diff = (new Date(iso).getTime() - Date.now()) / 1000
@@ -139,7 +149,7 @@ export function counterRate(prev: number | undefined, cur: number, seconds: numb
   return (cur - prev) / seconds
 }
 
-/** Time of day only, en-US (e.g. 10:42 PM). */
+/** Time of day only, in the interface's language (e.g. 10:42 PM, 22:42). */
 export function formatTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+  return new Date(iso).toLocaleTimeString(dateLocale, { hour: "numeric", minute: "2-digit" })
 }
