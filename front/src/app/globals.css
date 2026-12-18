@@ -154,3 +154,9 @@
       radial-gradient(farthest-side at 100% 50%, color-mix(in oklch, var(--foreground) 22%, transparent), transparent) right center / 0.75rem 100% no-repeat scroll;
   }
 }
+
+/* The capacity measurement's progress (#135). */
+@keyframes prisma-grow {
+  from { width: 0%; }
+  to { width: 100%; }
+}
