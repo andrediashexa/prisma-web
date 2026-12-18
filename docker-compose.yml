@@ -150,9 +150,9 @@ services:
       MOCK_HOSTNAME: prisma-hq
       # The newest box the mock simulates: what follows the release is offered on it (replace and
       # rename 0.151.13 #74, show log 0.151.14 #75, transceivers 0.151.15 #76, the log's phases 2
-      # and 3 0.152.0 #78 and 0.152.2 #79, management in a VRF 0.152.4 #82, CPU usage 0.152.9 #87, IPsec 0.156.12 #102, a branch's WAN and listen ranges 0.156.14 #104, path quality 0.156.16 #105, 0.157.3 #107, steering and a WAN by PPPoE 0.157.7 #109, 0.158.3 #111, 0.158.6 #113, interface drops 0.158.10 #115, system load 0.158.11 #116, schedule 0.159.0 #117, sectors 0.160.0 #121, 0.160.1 #129, 0.160.2 #132); prisma-mock-lines stays
+      # and 3 0.152.0 #78 and 0.152.2 #79, management in a VRF 0.152.4 #82, CPU usage 0.152.9 #87, IPsec 0.156.12 #102, a branch's WAN and listen ranges 0.156.14 #104, path quality 0.156.16 #105, 0.157.3 #107, steering and a WAN by PPPoE 0.157.7 #109, 0.158.3 #111, 0.158.6 #113, interface drops 0.158.10 #115, system load 0.158.11 #116, schedule 0.159.0 #117, sectors 0.160.0 #121, 0.160.1 #129, 0.160.2 #132, 0.160.3 #134); prisma-mock-lines stays
       # the older box (0.149.0-mock).
-      MOCK_RELEASE: "0.160.2-mock"
+      MOCK_RELEASE: "0.160.3-mock"
     networks: [internal]
 
   prisma-mock-2:
@@ -201,7 +201,7 @@ services:
     environment:
       BIND_ADDR: "[::]:50051"
       MOCK_HOSTNAME: prisma-remote
-      MOCK_RELEASE: "0.160.2-mock"
+      MOCK_RELEASE: "0.160.3-mock"
       MOCK_SDWAN: branch
     networks: [internal]
 
