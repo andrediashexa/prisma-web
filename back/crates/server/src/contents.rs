@@ -164,12 +164,32 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Whether an answer is worth asking again: the server's trouble or a limit, not a refusal.
+pub fn retryable(status: u16) -> bool {
+    status >= 500 || status == 429
+}
+
+/// A source's text, tried up to 3 times, 2 s then 6 s apart, on a network error, a 5xx or a 429:
+/// RIPEstat answered 502 once on a first refresh in service (#131).
 async fn get(http: &reqwest::Client, url: &str) -> Result<String, String> {
-    let r = http.get(url).send().await.map_err(|e| format!("{url} cannot be reached: {e}"))?;
-    if !r.status().is_success() {
-        return Err(format!("{url} answered {}", r.status()));
+    let mut last = String::new();
+    for (attempt, wait) in [0u64, 2, 6].into_iter().enumerate() {
+        if wait > 0 {
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+        }
+        match http.get(url).send().await {
+            Err(e) => last = format!("{url} cannot be reached: {e}"),
+            Ok(r) if r.status().is_success() => return r.text().await.map_err(|e| format!("{url}: {e}")),
+            Ok(r) => {
+                last = format!("{url} answered {}", r.status());
+                if !retryable(r.status().as_u16()) {
+                    break;
+                }
+            }
+        }
+        tracing::debug!(attempt, "{last}");
     }
-    r.text().await.map_err(|e| format!("{url}: {e}"))
+    Err(last)
 }
 
 async fn get_json(http: &reqwest::Client, url: &str) -> Result<Value, String> {
@@ -337,12 +357,22 @@ pub async fn refresher(db: PgPool, enabled: bool) {
         return;
     }
     loop {
-        let last: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar("SELECT min(at) FROM content_refresh r JOIN contents c ON c.id = r.content_id WHERE c.enabled AND r.ok")
-            .fetch_one(&db)
-            .await
-            .ok()
-            .flatten();
-        let due = last.is_none_or(|t| chrono::Utc::now() - t > chrono::Duration::hours(24));
+        // Due when a day has passed since the oldest good read, or, within the hour, while a
+        // source of an enabled content has never been read or failed at its last try (#131).
+        let due: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM contents c
+                  WHERE c.enabled
+                    AND (cardinality(c.asns) > 0 OR c.key = ANY($1))
+                    AND NOT EXISTS (SELECT 1 FROM content_refresh r WHERE r.content_id = c.id AND r.ok AND r.at > now() - interval '24 hours'))
+             OR EXISTS (
+                 SELECT 1 FROM content_refresh r JOIN contents c ON c.id = r.content_id
+                  WHERE c.enabled AND NOT r.ok AND r.at < now() - interval '1 hour')",
+        )
+        .bind(BUILTIN.iter().filter(|b| b.list.is_some()).map(|b| b.key).collect::<Vec<_>>())
+        .fetch_one(&db)
+        .await
+        .unwrap_or(false);
         if due {
             refresh_all(&db).await;
         }
@@ -383,6 +413,12 @@ mod tests {
         let ripe = json!({"data": {"prefixes": [{"prefix": "192.0.2.0/24", "timelines": []}, {"prefix": "2001:db8::/32"}]}});
         assert_eq!(parse_ripestat(&ripe).len(), 2);
         assert!(parse_ripestat(&json!({"status": "error"})).is_empty());
+    }
+
+    #[test]
+    fn only_a_servers_trouble_is_asked_again() {
+        assert!(retryable(502) && retryable(503) && retryable(500) && retryable(429));
+        assert!(!retryable(404) && !retryable(400) && !retryable(403));
     }
 
     #[test]
