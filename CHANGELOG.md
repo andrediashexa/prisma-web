@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.73.1 - A content's source tried again — 2026-12-17
+
+### Fixed
+- A content's source that failed is tried again (#131). On its first refresh in service RIPEstat answered 502 once for Akamai's AS20940, and Akamai stayed with no prefix until the next day. Each request is now tried up to 3 times on a network error, a 5xx or a 429, and a source never read or that failed is tried again within the hour.
+
 ## 0.73.0 - Whose content an address is — 2026-12-17
 
 ### Added

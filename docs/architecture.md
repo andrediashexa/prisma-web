@@ -523,7 +523,8 @@ sequenceDiagram
   refreshes it daily (`CONTENT_REFRESH`): the ranges a provider publishes (`goog.json`,
   `cloud.json`, Cloudflare's lists, AWS's CloudFront ranges) as source `list`, and the prefixes
   its ASes announce (RIPEstat) as `asn`; a source that fails or answers nothing keeps its last
-  set. Administrators add contents and their own prefixes (`manual`); `dns` is for phase 2.
+  set. A request is tried 3 times on a network error, a 5xx or a 429, and a source never read or
+  failed is tried again within the hour, not the next day (#131). Administrators add contents and their own prefixes (`manual`); `dns` is for phase 2.
   Prefixes are `cidr` with a GiST index; an address or a route is matched by `>>=`, the more
   trusted source first (manual, dns, list, asn), then the longest prefix, then a shared CDN, so
   Google Cloud's customers (more specific in `cloud.json`) are not called Google. `routes/contents.rs`:
