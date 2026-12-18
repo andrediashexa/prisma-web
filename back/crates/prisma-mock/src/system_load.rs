@@ -21,7 +21,8 @@ pub fn window(seconds: u32) -> Result<u32, String> {
 
 /// What a worker at `busy` forwards: about 2.2 Mpps at a busy ratio of 0.5.
 fn pps_at(busy: f64) -> u64 {
-    (busy * 4_400_000.0) as u64
+    // A production box's rate: 35.6 kpps at 38.4% busy (#135).
+    (busy * 92_700.0) as u64
 }
 
 pub fn measure(at: DateTime<Utc>, seconds: u32) -> SystemLoad {
@@ -36,9 +37,11 @@ pub fn measure(at: DateTime<Utc>, seconds: u32) -> SystemLoad {
         })
         .collect();
     let busiest = workers.iter().max_by(|a, b| a.busy_ratio.total_cmp(&b.busy_ratio)).cloned().unwrap_or_default();
-    // A floor: what is left of the busy ratio at the window's cost per packet.
+    // A floor on what the busiest worker carries in all, as the real box gives it: its packets a
+    // second over its busy ratio (a production box read 35.6 kpps at 38.4% busy, floor 92.7 kpps;
+    // #135). Not what it carries more.
     let headroom_known = busiest.busy_ratio >= 0.05;
-    let headroom_floor_pps = if headroom_known { (busiest.pps_in as f64 * (1.0 - busiest.busy_ratio) / busiest.busy_ratio) as u64 } else { 0 };
+    let headroom_floor_pps = if headroom_known { (busiest.pps_in as f64 / busiest.busy_ratio) as u64 } else { 0 };
     let cards = vec![CardLoss { name: "wan0".into(), rx_miss_window: 12 * u64::from(seconds), rx_miss_total: 48_210, rx_no_buf_window: 0, rx_no_buf_total: 3, tx_error_window: 0, tx_error_total: 0 }];
     let (buffers_total, buffers_used) = (16_384, 3_120);
     let mut text = format!("Load over {seconds} s\n  worker  pps in      vec/call  loops/s    busy\n");
@@ -46,7 +49,7 @@ pub fn measure(at: DateTime<Utc>, seconds: u32) -> SystemLoad {
         text += &format!("  {:>6}  {:>10}  {:>8.2}  {:>9}  {:>5.1}%\n", w.worker, w.pps_in, w.vectors_per_call, w.loops_per_second, w.busy_ratio * 100.0);
     }
     text += &format!("busiest: worker {}, {:.1}% busy, {} pps in\n", busiest.worker, busiest.busy_ratio * 100.0, busiest.pps_in);
-    text += &if headroom_known { format!("headroom: at least {headroom_floor_pps} pps more\n") } else { "headroom: not estimated under 5% busy\n".into() };
+    text += &if headroom_known { format!("headroom: a worker carries at least {headroom_floor_pps} pps\n") } else { "headroom: not estimated under 5% busy\n".into() };
     for c in &cards {
         text += &format!("{}: rx miss {} in the window ({} in all)\n", c.name, c.rx_miss_window, c.rx_miss_total);
     }
@@ -76,6 +79,7 @@ mod tests {
         let max = l.workers.iter().map(|w| w.busy_ratio).fold(0.0, f64::max);
         assert_eq!(l.busiest_busy_ratio, max);
         assert!(l.headroom_known && l.headroom_floor_pps > 0, "the mock's busiest worker is over 5% busy");
+        assert!(l.headroom_floor_pps > l.busiest_pps_in, "the floor is what a worker carries in all, above what it takes now");
         assert_eq!(l.window_seconds, 2.0);
         assert_eq!(window(0), Ok(5));
         assert!(window(61).is_err());

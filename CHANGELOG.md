@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.74.0 - The forwarding capacity, said plainly — 2026-12-18
+
+### Changed
+- The dataplane load card's headroom is now "Forwarding capacity", said plainly (#135): a verdict first - plenty of room, worth watching, near the limit - with the busiest worker's share of what a worker carries in large type, how many times today's traffic still fits, and a bar marked at 50% and at the 70% alert; then the traffic now, the busiest worker and what a worker carries (Prisma measured 130 to 190 thousand packets a second in a production VM; a router that proves it carries more is its own scale), a bar per worker on the same scale, and a card's losses as a limit at the card. The router's own figures go under "Technical details". It invites a measurement before the first one and shows its progress.
+
+### Fixed
+- The router's headroom figure was read wrong (#135): it is a floor on what the busiest worker carries in all, not what it carries more, and a pessimistic one with little traffic. A box at 35.6 thousand packets a second on its busiest worker read "at least 92.7 kpps more" where it meant 92.7 in all. The measuring window is no longer printed as 2.006601294000575 s. The test mock gives the floor as a real box does.
+
 ## 0.73.3 - Prisma 0.160.3 — 2026-12-18
 
 ### Changed
