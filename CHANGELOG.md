@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.73.2 - Prisma 0.160.2 — 2026-12-18
+
+### Changed
+- prisma-web follows Prisma 0.160.2 (#132). The API is the same as 0.160.1; the console's `show system load` prints, under the headroom, what the bench measured a worker forwards, as a reference.
+
+### Internal
+- The contract is pinned at v0.160.2, and the main mock and the SD-WAN branch mock report 0.160.2 (#132).
+
 ## 0.73.1 - A content's source tried again — 2026-12-17
 
 ### Fixed
