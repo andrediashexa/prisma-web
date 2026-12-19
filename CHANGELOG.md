@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.75.0 - A packet viewer in the browser — 2026-12-19
+
+### Added
+- A packet viewer (#136): open a .pcap or .pcapng - drop it on the page or pick it - and read it like Wireshark, with nothing uploaded: the file is read in the browser. The packets with time, source, destination, protocol, length and a line of information, coloured by protocol; display filters as in Wireshark (`tcp.port == 443 and ip.addr == 192.0.2.10`, `dns or icmp`, `ip.addr == 198.51.100.0/24`, `dns.qry.name contains "example"`), applied as they are typed, and one click per protocol; the selected packet's layers as a tree and its bytes in hex, a field and its bytes lit together. Ethernet, VLAN, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6 and DNS are dissected, a capture cut short as far as its bytes go. An example capture shows it at once. It is where Prisma's subscriber capture will open when it ships.
+
 ## 0.74.0 - The forwarding capacity, said plainly — 2026-12-18
 
 ### Changed

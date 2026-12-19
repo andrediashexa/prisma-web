@@ -8,6 +8,7 @@ import {
   ArrowUpCircleIcon,
   NetworkIcon,
   GlobeIcon,
+  FileSearchIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   HistoryIcon,
@@ -85,6 +86,8 @@ const NAV: { label: string; items: NavItem[] }[] = [
       { href: "/sdwan", label: "SD-WAN", icon: NetworkIcon },
       // Whose content an address is (#130).
       { href: "/contents", label: tx("Contents"), icon: GlobeIcon },
+      // A capture read like Wireshark, in the browser (#136).
+      { href: "/packets", label: tx("Packet viewer"), icon: FileSearchIcon },
     ],
   },
   {
