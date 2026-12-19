@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.75.2 - Prisma 0.160.5 — 2026-12-19
+
+### Changed
+- prisma-web follows Prisma 0.160.5 (#138). The API is the same as 0.160.4; inside the router a dataplane restart no longer logs a second start as unexpected, so the router's events and the start cause prisma-web shows read right.
+
+### Internal
+- The contract is pinned at v0.160.5, and the main mock and the SD-WAN branch mock report 0.160.5 (#138).
+
 ## 0.75.1 - Prisma 0.160.4 — 2026-12-19
 
 ### Changed
