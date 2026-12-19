@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.75.1 - Prisma 0.160.4 — 2026-12-19
+
+### Changed
+- prisma-web follows Prisma 0.160.4 (#137). The API is the same as 0.160.3; inside the router the dataplane no longer runs out of memory after about a day and a half of traffic (the CGNAT's queue of ports waiting out their hold-down kept growing), and the console gains `show bpa quarantine`.
+
+### Internal
+- The contract is pinned at v0.160.4, and the main mock and the SD-WAN branch mock report 0.160.4 (#137).
+
 ## 0.75.0 - A packet viewer in the browser — 2026-12-19
 
 ### Added
