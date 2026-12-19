@@ -16,6 +16,17 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.75.3 - Prisma 0.160.6, and the traffic after a dataplane restart — 2026-12-19
+
+### Fixed
+- The traffic chart no longer goes flat after a router's dataplane restarts (#139). The router's telemetry stream, held open by prisma-web, kept reading the dataplane that had stopped; Prisma 0.160.6 fixes it on the box, and prisma-web now takes the stream again as soon as it sees the dataplane started again, so a router on an older Prisma is covered too.
+
+### Changed
+- prisma-web follows Prisma 0.160.6 (#139). The API is the same as 0.160.5.
+
+### Internal
+- The contract is pinned at v0.160.6, and the main mock and the SD-WAN branch mock report 0.160.6 (#139).
+
 ## 0.75.2 - Prisma 0.160.5 — 2026-12-19
 
 ### Changed

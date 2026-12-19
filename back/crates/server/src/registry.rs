@@ -506,6 +506,10 @@ impl Registry {
                     None => RouterStatus { busy: true, error: Some("busy with a console command".into()), ..st },
                 };
             }
+            let prev = self.status.read().unwrap().get(&st.id).cloned();
+            if dataplane_restarted(prev.as_ref(), &st) {
+                self.telemetry.dataplane_restarted(st.id);
+            }
             self.status.write().unwrap().insert(st.id, st);
         }
     }
@@ -685,6 +689,53 @@ pub fn validate_api_url(raw: &str) -> AppResult<String> {
 
 fn valid_port(p: &str) -> bool {
     p.parse::<u16>().is_ok_and(|n| n > 0)
+}
+
+/// Whether the box's dataplane started again between two readings (`GetSystem.dataplane_started`
+/// moved): its telemetry stream is then taken again (#139).
+pub fn dataplane_restarted(prev: Option<&RouterStatus>, now: &RouterStatus) -> bool {
+    let started = |s: &RouterStatus| s.system.as_ref().and_then(|x| x.dataplane_started);
+    matches!((prev.and_then(started), started(now)), (Some(a), Some(b)) if a != b)
+}
+
+#[cfg(test)]
+mod restart_tests {
+    use super::*;
+
+    fn at(secs: i64) -> RouterStatus {
+        RouterStatus {
+            id: Uuid::nil(),
+            name: "r".into(),
+            online: true,
+            version: None,
+            system: Some(SystemInfo { dataplane_started: Some(prost_types::Timestamp { seconds: secs, nanos: 0 }), ..Default::default() }),
+            sessions: None,
+            error: None,
+            latency_ms: None,
+            api_round_trip_ms: None,
+            status_read_ms: None,
+            slowest_call: None,
+            checked_at: chrono::Utc::now(),
+            busy: false,
+            access: None,
+            health: None,
+            log_export: None,
+            system_service: None,
+            configuration: None,
+            maintenance: None,
+        }
+    }
+
+    #[test]
+    fn a_dataplane_restart_is_seen_between_two_readings() {
+        assert!(dataplane_restarted(Some(&at(100)), &at(200)));
+        assert!(!dataplane_restarted(Some(&at(100)), &at(100)), "the same start");
+        assert!(!dataplane_restarted(None, &at(100)), "the first reading");
+        let mut unknown = at(0);
+        unknown.system = None;
+        assert!(!dataplane_restarted(Some(&at(100)), &unknown), "an unread GetSystem is no restart");
+        assert!(!dataplane_restarted(Some(&unknown), &at(100)));
+    }
 }
 
 #[cfg(test)]

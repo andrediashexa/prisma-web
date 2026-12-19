@@ -18,6 +18,7 @@ use prisma_proto::v1::{Event, GetHistoryRequest, HistorySample, SubscribeRequest
 use serde::Serialize;
 use serde_json::json;
 use sqlx::PgPool;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
@@ -106,6 +107,14 @@ const OWN_REVISIONS: usize = 32;
 struct Shared {
     db: PgPool,
     routers: Mutex<HashMap<Uuid, RouterData>>,
+    /// Rung when a router's dataplane restarted (#139): its stream is taken again.
+    restarts: Mutex<HashMap<Uuid, Arc<Notify>>>,
+}
+
+impl Shared {
+    fn restart_signal(&self, id: Uuid) -> Arc<Notify> {
+        self.restarts.lock().unwrap().entry(id).or_default().clone()
+    }
 }
 
 pub struct Telemetry {
@@ -116,7 +125,7 @@ pub struct Telemetry {
 impl Telemetry {
     pub fn new(db: PgPool) -> Self {
         Self {
-            shared: Arc::new(Shared { db, routers: Mutex::new(HashMap::new()) }),
+            shared: Arc::new(Shared { db, routers: Mutex::new(HashMap::new()), restarts: Mutex::new(HashMap::new()) }),
             collectors: Mutex::new(HashMap::new()),
         }
     }
@@ -129,6 +138,13 @@ impl Telemetry {
         }
         let shared = self.shared.clone();
         collectors.insert(h.id, tokio::spawn(run(h, shared)));
+    }
+
+    /// The router's dataplane started again: its stream is taken again at once. A box before
+    /// 0.160.6 kept serving a stream opened before the restart from the dead dataplane's
+    /// statistics, so the traffic read flat until the stream ended (prismarouting #709, #139).
+    pub fn dataplane_restarted(&self, id: Uuid) {
+        self.shared.restart_signal(id).notify_one();
     }
 
     pub fn stop(&self, id: Uuid) {
@@ -249,6 +265,7 @@ fn trim<T: Stamped>(q: &mut VecDeque<T>, now: DateTime<Utc>) {
 
 async fn run(h: Arc<RouterHandle>, shared: Arc<Shared>) {
     let mut backoff = Duration::from_secs(2);
+    let restarted = shared.restart_signal(h.id);
     loop {
         let req = SubscribeRequest {
             interval_ms: SAMPLE_MS,
@@ -267,11 +284,18 @@ async fn run(h: Arc<RouterHandle>, shared: Arc<Shared>) {
                 set_live(&shared, h.id, true);
                 let mut stream = resp.into_inner();
                 loop {
-                    match stream.message().await {
-                        Ok(Some(update)) => handle(&shared, &h, update).await,
-                        Ok(None) => break,
-                        Err(e) => {
-                            tracing::debug!(router = %h.name, error = %e, "telemetry stream dropped");
+                    tokio::select! {
+                        msg = stream.message() => match msg {
+                            Ok(Some(update)) => handle(&shared, &h, update).await,
+                            Ok(None) => break,
+                            Err(e) => {
+                                tracing::debug!(router = %h.name, error = %e, "telemetry stream dropped");
+                                break;
+                            }
+                        },
+                        _ = restarted.notified() => {
+                            tracing::info!(router = %h.name, "the dataplane restarted: subscribing to its telemetry again");
+                            backoff = Duration::ZERO;
                             break;
                         }
                     }
@@ -281,7 +305,7 @@ async fn run(h: Arc<RouterHandle>, shared: Arc<Shared>) {
         }
         set_live(&shared, h.id, false);
         tokio::time::sleep(backoff).await;
-        backoff = (backoff * 2).min(Duration::from_secs(30));
+        backoff = (backoff * 2).clamp(Duration::from_secs(2), Duration::from_secs(30));
     }
 }
 

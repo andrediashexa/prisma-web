@@ -125,6 +125,12 @@ sequenceDiagram
   with the same reset rule. A restart of the back costs the 5 s resolution of the past, not the
   past itself (#26). Charts are downsampled by time, so minute and 5 s samples share one series.
   Covered by `telemetry::tests::history_backfills_rates_skips_resets_and_never_duplicates`.
+- **A dataplane restart takes the stream again (#139):** a box before Prisma 0.160.6 kept serving
+  a stream opened before its dataplane restarted from the dead dataplane's statistics, so the
+  traffic read 0 until the stream ended (prismarouting #709). The monitor compares each reading's
+  `GetSystem.dataplane_started` with the last one (`registry::dataplane_restarted`); when it moved,
+  it rings the router's `Notify` and the collector drops its stream and subscribes again at once,
+  its history backfilled. A first reading, or one whose `GetSystem` was not read, is no restart.
 - **Counter reset:** a reboot or a `clear counters` must not turn into a traffic spike. The sample
   is dropped and becomes the new baseline. This is covered by the test
   `telemetry::tests::counter_reset_produces_no_sample`.
