@@ -536,6 +536,19 @@ sequenceDiagram
   the catalog, `lookup`, `classify` (a table's addresses in one query) and the edits, each in the
   change log. The front's `/contents` page, and `ContentTag` beside BGP peers and routes
   (`hooks/use-content-labels.ts`). No subscriber data.
+- **The packet viewer (#136):** `/packets` reads a .pcap or .pcapng in the browser, like
+  Wireshark; the file never leaves it. `lib/pcap.ts` reads pcap (micro- and nanoseconds, either
+  byte order) and pcapng (section, interface with `if_tsresol`, enhanced and simple packet blocks)
+  and dissects Ethernet, 802.1Q/802.1ad, Linux cooked v1/v2 and raw IP; IPv4, IPv6 (and its
+  extension headers), ARP, TCP (flags, MSS, window scale, SACK permitted), UDP, ICMP, ICMPv6 and
+  DNS (names with compression, A, AAAA and CNAME answers), as far as a packet's bytes go, so a
+  headers-only capture is read too. `lib/pcap-filter.ts` compiles display filters (`==` any value,
+  `!=` the field present and no value, `contains`, comparisons, `and`/`or`/`not`, parentheses, an
+  address against a prefix). `components/packets/packet-viewer.tsx`: a virtualised list (up to
+  250,000 packets), the selected packet's layers as a tree and its bytes in hex, a field and its
+  bytes lit together both ways. `lib/pcap-sample.ts` is an example capture with documentation
+  addresses, the page's "Open an example" and the unit tests' input. It is where Prisma's
+  subscriber capture (prismarouting #706) will open when it ships.
 - **The SD-WAN map (#108):** `GET /api/sdwan/topology` (`routes/sdwan.rs`) reads `ListTunnels`
   and `ListBgpNeighbors` of every router the user can see, in parallel, each box at most every 3 s
   whatever the number of pages (`ReadingCache`). It joins the two ends of each tunnel by their
