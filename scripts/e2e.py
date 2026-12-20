@@ -51,6 +51,15 @@ class Client:
             raw = e.read()
             return e.code, (json.loads(raw) if raw else None)
 
+    def call_raw(self, method, path):
+        """A call whose answer is not JSON: (status, content type, bytes)."""
+        req = urllib.request.Request(self.base + "/api" + path, method=method)
+        try:
+            with self.opener.open(req, timeout=60) as r:
+                return r.status, r.headers.get("Content-Type", ""), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get("Content-Type", ""), e.read()
+
     def get(self, p):
         return self.call("GET", p)
 
@@ -793,6 +802,87 @@ def system_checks(admin, R, router_id):
     check(m.get("what") == "dataplane" and m.get("until") is None, "and the box shows in maintenance until it answers again", m)
     st, audit = admin.get(f"/audit?router_id={router_id}&action=router.system.restart-dataplane&limit=1")
     check(audit["items"] and audit["items"][0]["details"].get("connection_lost") is True, "the audit log says the connection was lost", audit["items"][:1])
+
+
+def capture_checks(admin, args, R, router_id):
+    """The capture of one subscriber (Prisma 0.161.0, #140): an administrator's, one at a time, for
+    an inside address, a public address and port, or a PPPoE login; it ends by itself, its table
+    per port says which ports were reached from outside, its pcap is raw IP; each step is in the
+    change log, and a box before 0.161.0 answers 501."""
+    sfx = uuid.uuid4().hex[:6]
+    made_user, old = None, None
+    try:
+        name, pw = f"e2e-cap-{sfx}", uuid.uuid4().hex
+        st, u = admin.post("/users", {"username": name, "password": pw, "role": "operator"})
+        made_user = u["id"]
+        op = Client(args.base)
+        op.post("/auth/login", {"username": name, "password": pw})
+        st, b = op.post(f"{R}/captures", {"target": "100.64.0.10"})
+        check(st == 403, "an operator cannot capture a subscriber: it is an administrator's", b)
+
+        for bad, why in (("100.64.0.0/24", "a prefix"), ("2001:db8::1", "IPv6"), ("", "nothing")):
+            st, b = admin.post(f"{R}/captures", {"target": bad})
+            check(st == 422, f"a capture of {why} is refused before the box", b)
+        st, b = admin.post(f"{R}/captures", {"target": "100.64.0.10", "seconds": 121})
+        check(st == 422 and "120" in errmsg(b), "more than 120 seconds is refused in the box's words", b)
+
+        st, b = admin.post(f"{R}/captures", {"target": "100.64.0.10", "seconds": 3, "packets": 1000})
+        check(st == 201 and b["capture"]["state"] == "running" and b["address"] == "100.64.0.10" and b["via"] == "address",
+              "an administrator starts a capture of an inside address", b)
+        cid = b["capture"]["id"]
+        st, b = admin.post(f"{R}/captures", {"target": "100.64.0.11"})
+        check(st == 409 and "one at a time" in errmsg(b), "a second capture is refused while one runs", b)
+
+        def ended():
+            st, c = admin.get(f"{R}/captures/{cid}")
+            return (st == 200 and c["state"] != "running", c)
+        c = wait_for(ended, "the capture ends by itself at its seconds", timeout=15)
+        check(c["state"] == "ended" and "seconds" in c["why"] and c["packets"] > 50 and c["snaplen"] == 96,
+              f"it took {c['packets']} packets of 96 bytes and says why it ended", c)
+        st, a = admin.get(f"{R}/captures/{cid}/analysis")
+        reading = {f"{p['proto']}/{p['port']}": p["reading"] for p in a.get("ports", [])}
+        check(st == 200 and reading.get("6/52344") == "both-ways" and reading.get("17/3074") == "inbound-first"
+              and reading.get("17/5060") == "receive-only", "its table per port says which ports outside reached first, or only", reading)
+        raw = admin.call_raw("GET", f"{R}/captures/{cid}/pcap")
+        st, ctype, body = raw
+        check(st == 200 and ctype.startswith("application/vnd.tcpdump.pcap") and body[:4] == bytes.fromhex("d4c3b2a1")
+              and int.from_bytes(body[20:24], "little") == 101, "its pcap is raw IP, as a file", (st, ctype, body[:24].hex()))
+
+        st, b = admin.post(f"{R}/captures", {"target": "203.0.113.70:8443", "seconds": 30, "proto": 17})
+        check(st == 201 and b["via"] == "translation" and b["address"].startswith("100.64.") and b["from"] == "203.0.113.70:8443",
+              "a public address and port lead to the subscriber who holds them", b)
+        cid2 = b["capture"]["id"]
+        st, b = admin.post(f"{R}/captures/{cid2}/stop")
+        check(st == 200 and b["state"] == "stopped" and "stopped by" in b["why"], "a capture is stopped by hand", b)
+
+        st, s = admin.get(f"{R}/pppoe/sessions")
+        alice = next((x for x in s.get("sessions", []) if x["user"] == "alice" and x.get("address")), None)
+        if alice:
+            st, b = admin.post(f"{R}/captures", {"target": "ALICE", "seconds": 1})
+            check(st == 201 and b["via"] == "pppoe" and b["address"] == alice["address"], "a PPPoE login leads to its session's address", b)
+            wait_for(lambda: (admin.get(f"{R}/captures/{b['capture']['id']}")[1]["state"] != "running", None), "the login's capture ends", timeout=10)
+        st, b = admin.post(f"{R}/captures", {"target": "nobody-here"})
+        check(st == 422 and "no PPPoE session" in errmsg(b), "a login with no session says so", b)
+
+        st, lst = admin.get(f"{R}/captures")
+        check(st == 200 and lst[0]["started"] >= lst[-1]["started"] and any(x["id"] == cid for x in lst), "the router's captures, newest first", lst)
+        st, _ = admin.delete(f"{R}/captures/{cid}")
+        st2, _ = admin.get(f"{R}/captures/{cid}")
+        check(st == 204 and st2 == 404, "a capture is deleted", st2)
+        st, au = admin.get(f"/audit?action=router.capture.&limit=30&router_id={router_id}")
+        acts = {e["action"] for e in au.get("items", [])}
+        check({"router.capture.start", "router.capture.stop", "router.capture.fetch", "router.capture.delete"} <= acts,
+              "every start, stop, fetch and delete is in the change log", sorted(acts))
+
+        st, r = admin.post("/routers", {"name": f"e2e-cap-old-{sfx}", "api_url": args.lines_mock})
+        old = r.get("id")
+        st, b = admin.post(f"/routers/{old}/captures", {"target": "100.64.0.10"})
+        check(st == 501, "a box before 0.161.0 has no capture: 501", b)
+    finally:
+        if made_user:
+            admin.delete(f"/users/{made_user}")
+        if old:
+            admin.delete(f"/routers/{old}")
 
 
 def bng_checks(admin, R, router_id):
@@ -2137,7 +2227,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.160.6"), "the main mock reports 0.160.6 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.161.0"), "the main mock reports 0.161.0 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -2672,6 +2762,7 @@ def main():
         clear_checks(admin, R, router_id)
         log_watch_checks(admin, R, router_id)
         cgnat_screen_checks(admin, R, router_id)
+        capture_checks(admin, args, R, router_id)
         bng_checks(admin, R, router_id)
         bng_config_checks(admin, R)
         secret_text_checks(admin, R)

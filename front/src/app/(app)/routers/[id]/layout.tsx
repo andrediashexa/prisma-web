@@ -25,6 +25,8 @@ const TABS = [
   { href: "/routing", label: tx("Routing") },
   { href: "/policies", label: tx("Policies") },
   { href: "/console", label: tx("Console") },
+  // The capture of one subscriber (Prisma 0.161.0, #140).
+  { href: "/capture", label: tx("Capture") },
   // An administrator's, on a box with SystemService (Prisma 0.149.25, #50).
   { href: "/system", label: tx("System") },
 ]

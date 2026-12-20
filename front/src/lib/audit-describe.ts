@@ -117,6 +117,28 @@ export function describeEntry(e: DescribedEntry, t: T = en): Description {
       sentence = say("{who} removed {name} from the certificate store of {on}{failed}.", { name: str(d.name) })
       used.push("name")
       break
+    case "router.capture.start":
+      sentence = say("{who} started a capture of {address} on {on}{failed}.", { address: str(d.address) })
+      used.push("address", "via")
+      take("Found from", "from")
+      take("Protocol", "proto", (x) => (x ? ({ 1: "ICMP", 6: "TCP", 17: "UDP" } as Record<string, string>)[str(x)] ?? str(x) : ""))
+      take("Port", "port", (x) => (x ? str(x) : ""))
+      take("Seconds", "seconds", (x) => (x ? str(x) : ""))
+      take("Packets", "packets", (x) => (x ? str(x) : ""))
+      break
+    case "router.capture.stop":
+      sentence = say("{who} stopped capture {capture} on {on}{failed}.", { capture: str(d.capture) })
+      used.push("capture")
+      break
+    case "router.capture.fetch":
+      sentence = say("{who} fetched the packets of capture {capture} from {on}{failed}.", { capture: str(d.capture) })
+      used.push("capture")
+      take("Bytes", "bytes")
+      break
+    case "router.capture.delete":
+      sentence = say("{who} deleted capture {capture} on {on}{failed}.", { capture: str(d.capture) })
+      used.push("capture")
+      break
     case "router.log_watch":
       sentence = say("{who} watched the CGNAT log of {on} live{failed}.")
       break

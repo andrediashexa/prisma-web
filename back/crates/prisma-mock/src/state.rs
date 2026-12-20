@@ -263,6 +263,8 @@ impl State {
     /// The dataplane started now, for `cause` ("" when the start is not recorded).
     pub fn dataplane_started_now(&mut self, cause: &str, account: &str) {
         self.dataplane_start = Some((Utc::now(), cause.to_string()));
+        // A restart loses the captures and the prefix sets, as on the box (#140).
+        crate::capture::dataplane_restarted();
         if !cause.is_empty() {
             self.record(if cause == "unexpected" { "warning" } else { "info" }, "dataplane", "start", format!("the dataplane started ({cause})"), account, "the box", Some(("dataplane", cause)));
         }

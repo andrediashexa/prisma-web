@@ -74,6 +74,8 @@ const ROUTER_PAGES: { href: string; label: string; children?: readonly { href: s
   // The policies, and the lists they match on (#89).
   { href: "/policies", label: tx("Policies"), children: POLICY_PAGES },
   { href: "/console", label: tx("Console") },
+  // The capture of one subscriber (Prisma 0.161.0, #140).
+  { href: "/capture", label: tx("Capture") },
 ]
 
 const NAV: { label: string; items: NavItem[] }[] = [

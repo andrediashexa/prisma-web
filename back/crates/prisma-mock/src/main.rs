@@ -5,6 +5,7 @@
 mod bng;
 mod bng_config;
 mod box_log;
+mod capture;
 mod config;
 mod interface_drops;
 mod schedule;
