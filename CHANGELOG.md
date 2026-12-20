@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.77.1 - Prisma 0.161.1 — 2026-12-20
+
+### Changed
+- prisma-web follows Prisma 0.161.1 (#142). The API is the same as 0.161.0; inside the router a TCP segment shorter than its header is refused instead of read past its end, which could set a session's TCP state from an earlier packet's bytes.
+
+### Internal
+- The contract is pinned at v0.161.1, and the main mock and the SD-WAN branch mock report 0.161.1 (#142).
+
 ## 0.77.0 - Traffic by content — 2026-12-19
 
 ### Added
