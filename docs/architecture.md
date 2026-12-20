@@ -542,6 +542,13 @@ sequenceDiagram
   the catalog, `lookup`, `classify` (a table's addresses in one query) and the edits, each in the
   change log. The front's `/contents` page, and `ContentTag` beside BGP peers and routes
   (`hooks/use-content-labels.ts`). No subscriber data.
+- **The capture of one subscriber (#140):** `routes/capture.rs` starts, follows, stops and deletes
+  Prisma 0.161.0's captures, reads `AnalyzeCapture` and relays `StreamCapture` as a .pcap file. The
+  API takes inside IPv4 addresses only, so prisma-web resolves a PPPoE login (`ListPppoeSessions`)
+  and a public address and port (`LookupTranslation`) on the box first and says how it found the
+  address. An administrator's of that router; every start, stop, fetch and delete is in the change
+  log. The router's Capture page polls a running capture every second and opens an ended one in the
+  packet viewer, its table per port said plainly (`lib/capture.ts`).
 - **The packet viewer (#136):** `/packets` reads a .pcap or .pcapng in the browser, like
   Wireshark; the file never leaves it. `lib/pcap.ts` reads pcap (micro- and nanoseconds, either
   byte order) and pcapng (section, interface with `if_tsresol`, enhanced and simple packet blocks)

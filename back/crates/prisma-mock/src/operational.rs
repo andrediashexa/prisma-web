@@ -563,6 +563,69 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         let st = self.shared.state.lock().unwrap();
         crate::cgnat_screens::translation(&st, req.get_ref()).map(Response::new)
     }
+    // Traffic by named prefix set and the capture of one subscriber (Prisma 0.161.0, #140).
+    async fn set_prefix_sets(&self, req: Request<SetPrefixSetsRequest>) -> R<SetPrefixSetsResponse> {
+        crate::capture::enabled()?;
+        crate::capture::admin(&crate::session::account_of(&req))?;
+        Ok(Response::new(crate::capture::set_sets(req.into_inner())?))
+    }
+    async fn list_prefix_set_counters(&self, _: Request<ListPrefixSetCountersRequest>) -> R<ListPrefixSetCountersResponse> {
+        crate::capture::enabled()?;
+        Ok(Response::new(crate::capture::counters()))
+    }
+    async fn start_capture(&self, req: Request<StartCaptureRequest>) -> R<CaptureInfo> {
+        crate::capture::enabled()?;
+        let who = crate::session::account_of(&req);
+        crate::capture::admin(&who)?;
+        let info = crate::capture::start(&who, req.into_inner())?;
+        self.shared.state.lock().unwrap().record("info", "capture", "start", format!("capture {} of {} started", info.id, info.addresses.join(", ")), &who, "the API", None);
+        Ok(Response::new(info))
+    }
+    async fn get_capture(&self, req: Request<CaptureRef>) -> R<CaptureInfo> {
+        crate::capture::enabled()?;
+        crate::capture::admin(&crate::session::account_of(&req))?;
+        Ok(Response::new(crate::capture::get(req.get_ref().id)?))
+    }
+    async fn list_captures(&self, req: Request<ListCapturesRequest>) -> R<ListCapturesResponse> {
+        crate::capture::enabled()?;
+        crate::capture::admin(&crate::session::account_of(&req))?;
+        Ok(Response::new(ListCapturesResponse { captures: crate::capture::list() }))
+    }
+    async fn stop_capture(&self, req: Request<CaptureRef>) -> R<CaptureInfo> {
+        crate::capture::enabled()?;
+        let who = crate::session::account_of(&req);
+        crate::capture::admin(&who)?;
+        Ok(Response::new(crate::capture::stop(&who, req.get_ref().id)?))
+    }
+    async fn delete_capture(&self, req: Request<CaptureRef>) -> R<DeleteCaptureResponse> {
+        crate::capture::enabled()?;
+        crate::capture::admin(&crate::session::account_of(&req))?;
+        crate::capture::delete(req.get_ref().id)?;
+        Ok(Response::new(DeleteCaptureResponse {}))
+    }
+    async fn stream_capture(&self, req: Request<StreamCaptureRequest>) -> Result<Response<tonic::codegen::BoxStream<CaptureChunk>>, Status> {
+        crate::capture::enabled()?;
+        crate::capture::admin(&crate::session::account_of(&req))?;
+        let r = req.into_inner();
+        let data = crate::capture::pcap(r.id)?;
+        let size = if r.chunk_bytes == 0 { 64 * 1024 } else { r.chunk_bytes as usize };
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            let n = data.len().div_ceil(size).max(1);
+            for (i, c) in data.chunks(size).enumerate() {
+                let chunk = CaptureChunk { data: c.to_vec(), offset: (i * size) as u64, last: i + 1 == n };
+                if tx.send(Ok(chunk)).await.is_err() {
+                    return;
+                }
+            }
+        });
+        Ok(Response::new(Box::pin(tokio_stream::wrappers::ReceiverStream::new(rx))))
+    }
+    async fn analyze_capture(&self, req: Request<CaptureRef>) -> R<CaptureAnalysis> {
+        crate::capture::enabled()?;
+        crate::capture::admin(&crate::session::account_of(&req))?;
+        Ok(Response::new(crate::capture::analyze(req.get_ref().id)?))
+    }
     async fn list_top(&self, req: Request<ListTopRequest>) -> R<ListTopResponse> {
         before_0_150_3()?;
         Ok(Response::new(crate::cgnat_screens::top(req.get_ref().count)))

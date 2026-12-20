@@ -16,6 +16,17 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.76.0 - Capture a subscriber's packets — 2026-12-19
+
+### Added
+- Capture one subscriber's packets from prisma-web (#140, Prisma 0.161.0): the router's new Capture page takes an inside address, a PPPoE login or a public address and port (prisma-web finds the subscriber on the router), a protocol and a port, how long and how many packets; it shows the capture running and why it ended; then a table per port of the subscriber's, said plainly - both ways, reached from outside first, only received, only sent - and opens the packets in the packet viewer right there, or downloads the .pcap. What the subscriber's own machine would see: the upload before the CGNAT and the download after it, headers only, IPv4. An administrator's, one at a time, at most 120 s and 200,000 packets, refused when the router is too busy; every start, stop, download and delete is in the change log.
+
+### Changed
+- prisma-web follows Prisma 0.161.0 (#140), which also counts traffic by named set of prefixes, the content donut's source in the next release.
+
+### Internal
+- The contract is pinned at v0.161.0; the main mock and the SD-WAN branch mock report 0.161.0 and answer the capture and the prefix sets with made-up packets and counters, lost on a dataplane restart (#140).
+
 ## 0.75.3 - Prisma 0.160.6, and the traffic after a dataplane restart — 2026-12-19
 
 ### Fixed

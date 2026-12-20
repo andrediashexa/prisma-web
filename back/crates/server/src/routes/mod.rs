@@ -1,5 +1,6 @@
 pub mod bgp_detail;
 mod audit;
+mod capture;
 mod cgnat_screens;
 mod contents;
 mod auth;
@@ -83,6 +84,12 @@ pub fn router(state: AppState) -> Router {
         .route("/routers/{id}/clear", post(ops::clear))
         .route("/routers/{id}/schedule", get(ops::schedule))
         .route("/routers/{id}/cgnat/{screen}", get(cgnat_screens::screen))
+        // The capture of one subscriber (Prisma 0.161.0, #140).
+        .route("/routers/{id}/captures", get(capture::list).post(capture::start))
+        .route("/routers/{id}/captures/{cid}", get(capture::get).delete(capture::delete))
+        .route("/routers/{id}/captures/{cid}/stop", post(capture::stop))
+        .route("/routers/{id}/captures/{cid}/analysis", get(capture::analysis))
+        .route("/routers/{id}/captures/{cid}/pcap", get(capture::pcap))
         // Prisma 0.155.7 (#98): the BNG's PPPoE sessions.
         .route("/routers/{id}/pppoe/sessions", get(pppoe::sessions))
         .route("/routers/{id}/pppoe/sessions/{sid}", get(pppoe::session))
