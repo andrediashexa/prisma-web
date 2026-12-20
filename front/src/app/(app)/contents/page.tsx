@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { AlertTriangleIcon, Loader2Icon, PencilIcon, PlusIcon, RefreshCwIcon, SearchIcon, Trash2Icon } from "lucide-react"
 
 import { sourceName } from "@/components/content-tag"
+import { ContentTrafficCard } from "@/components/content-traffic-card"
 import { useT } from "@/components/i18n-provider"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -87,6 +88,9 @@ function ContentsView() {
           </>
         )}
       </PageHeader>
+
+      {/* The fleet's share of traffic by content (#141). */}
+      <ContentTrafficCard />
 
       <LookupCard initial={params.get("address") ?? ""} />
 

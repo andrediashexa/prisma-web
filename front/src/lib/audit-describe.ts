@@ -117,6 +117,14 @@ export function describeEntry(e: DescribedEntry, t: T = en): Description {
       sentence = say("{who} removed {name} from the certificate store of {on}{failed}.", { name: str(d.name) })
       used.push("name")
       break
+    case "router.content_counting.on":
+      sentence = say("{who} turned on counting traffic by content on {on}{failed}.")
+      take("The router said", "warning")
+      break
+    case "router.content_counting.off":
+      sentence = say("{who} turned off counting traffic by content on {on}{failed}.")
+      take("The router said", "warning")
+      break
     case "router.capture.start":
       sentence = say("{who} started a capture of {address} on {on}{failed}.", { address: str(d.address) })
       used.push("address", "via")

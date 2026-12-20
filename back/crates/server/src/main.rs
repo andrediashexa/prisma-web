@@ -2,6 +2,7 @@ mod audit;
 mod access;
 mod auth;
 mod config;
+mod content_traffic;
 mod contents;
 mod config_model;
 mod error;
@@ -37,6 +38,8 @@ pub struct AppState {
     pub releases: Arc<routes::system_update::ReleaseCache>,
     /// Each box's tunnels and BGP sessions as last read for the SD-WAN map (#108).
     pub sdwan: Arc<routes::sdwan::ReadingCache>,
+    /// Traffic by content, counted on the routers it is turned on for (#141).
+    pub content_traffic: Arc<content_traffic::ContentTraffic>,
 }
 
 #[tokio::main]
@@ -71,6 +74,8 @@ async fn main() -> anyhow::Result<()> {
     // Whose content an address is (#130): the shipped catalog, refreshed daily.
     contents::seed(&db).await?;
     tokio::spawn(contents::refresher(db.clone(), cfg.content_refresh));
+    let traffic = Arc::new(content_traffic::ContentTraffic::default());
+    tokio::spawn(content_traffic::run(db.clone(), routers.clone(), traffic.clone()));
 
     let state = AppState {
         db,
@@ -80,6 +85,7 @@ async fn main() -> anyhow::Result<()> {
         cfg: cfg.clone(),
         releases: Arc::default(),
         sdwan: Arc::default(),
+        content_traffic: traffic,
     };
 
     let app = routes::router(state);

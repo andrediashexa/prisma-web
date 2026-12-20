@@ -542,6 +542,16 @@ sequenceDiagram
   the catalog, `lookup`, `classify` (a table's addresses in one query) and the edits, each in the
   change log. The front's `/contents` page, and `ContentTag` beside BGP peers and routes
   (`hooks/use-content-labels.ts`). No subscriber data.
+- **Traffic by content (#141):** `content_traffic.rs`, every minute, for each router with
+  `routers.content_counting` on (an administrator's choice, off by default, since it loads the
+  catalog into the router's dataplane): the catalog as Prisma 0.161.0's named prefix sets, one per
+  enabled content named `c-<id>`, each prefix given only to the content a lookup would name (the
+  more trusted source, a shared CDN, the name), pushed with `SetPrefixSets` when its fingerprint
+  changed or the box lost them (`loaded` false or another `loaded_at`, as after a dataplane
+  restart); then `ListPrefixSetCounters`, whose bytes since the last reading go into the 5-minute
+  bucket of `content_traffic` (the nil UUID is "other"; 8 days kept). Off, the router's sets are
+  cleared. `routes/content_traffic.rs` sums a window (1 h, 24 h, 7 d) for a router or the routers
+  a user sees; the front's `ContentTrafficCard` draws the donut (`lib/content-traffic.ts`).
 - **The capture of one subscriber (#140):** `routes/capture.rs` starts, follows, stops and deletes
   Prisma 0.161.0's captures, reads `AnalyzeCapture` and relays `StreamCapture` as a .pcap file. The
   API takes inside IPv4 addresses only, so prisma-web resolves a PPPoE login (`ListPppoeSessions`)
