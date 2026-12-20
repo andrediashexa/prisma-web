@@ -804,6 +804,57 @@ def system_checks(admin, R, router_id):
     check(audit["items"] and audit["items"][0]["details"].get("connection_lost") is True, "the audit log says the connection was lost", audit["items"][:1])
 
 
+def content_traffic_checks(admin, args, R, router_id):
+    """Traffic by content (Prisma 0.161.0's prefix sets, #141): off until an administrator turns it
+    on for a router; on, the catalog is pushed into the box as prefix sets and what each content took
+    is counted; off, they are cleared."""
+    sfx = uuid.uuid4().hex[:6]
+    made, made_user = None, None
+    try:
+        st, b = admin.get(f"{R}/content-traffic?window=1h")
+        check(st == 200 and b["enabled"] is False and b["rows"] == [], "counting by content is off until an administrator turns it on", b)
+        st, b = admin.get(f"{R}/content-traffic?window=2h")
+        check(st == 422, "a window is 1h, 24h or 7d", b)
+        # A content of its own, so the catalog has prefixes even with no Internet.
+        st, c = admin.post("/contents", {"name": f"e2e traffic {sfx}", "color": "#22aa55"})
+        made = c["id"]
+        admin.put(f"/contents/{made}/manual", {"prefixes": ["198.51.100.0/24", "2001:db8:77::/48"]})
+
+        uname, pw = f"e2e-ct-{sfx}", uuid.uuid4().hex
+        st, u = admin.post("/users", {"username": uname, "password": pw, "role": "operator"})
+        made_user = u["id"]
+        op = Client(args.base)
+        op.post("/auth/login", {"username": uname, "password": pw})
+        st, b = op.put(f"{R}/content-traffic", {"enabled": True})
+        check(st == 403, "an operator cannot turn counting by content on", b)
+
+        st, b = admin.put(f"{R}/content-traffic", {"enabled": True})
+        sets = (b or {}).get("counting") or {}
+        check(st == 200 and b["enabled"] and sets.get("sets", 0) >= 1 and sets.get("prefixes", 0) >= 2 and not b["warning"],
+              f"turned on, the catalog is pushed into the router as prefix sets ({sets.get('sets')} contents, {sets.get('prefixes')} prefixes)", b)
+        time.sleep(3)
+        admin.put(f"{R}/content-traffic", {"enabled": True})
+        st, b = admin.get(f"{R}/content-traffic?window=1h")
+        mine = next((r for r in b["rows"] if r["content_id"] == made), None)
+        other = next((r for r in b["rows"] if r["content_id"] is None), None)
+        check(st == 200 and mine and mine["bytes_in"] > 0 and mine["name"] == f"e2e traffic {sfx}" and other and other["bytes_in"] > 0,
+              "what each content took is counted, and what no content holds is other", b["rows"][:3])
+        st, f = admin.get("/content-traffic?window=1h")
+        check(st == 200 and f["routers"] >= 1 and any(r["content_id"] == made for r in f["rows"]), "the fleet sums the routers counting", f)
+
+        st, au = admin.get(f"/audit?action=router.content_counting&limit=10&router_id={router_id}")
+        check(any(e["action"] == "router.content_counting.on" for e in au.get("items", [])), "turning it on is in the change log", au)
+        st, b = admin.put(f"{R}/content-traffic", {"enabled": False})
+        st2, g = admin.get(f"{R}/content-traffic?window=1h")
+        check(st == 200 and not b["enabled"] and not b["warning"] and g["enabled"] is False, "turned off, the router's sets are cleared", b)
+    finally:
+        admin.put(f"{R}/content-traffic", {"enabled": False})
+        if made:
+            admin.delete(f"/contents/{made}")
+        if made_user:
+            admin.delete(f"/users/{made_user}")
+
+
 def capture_checks(admin, args, R, router_id):
     """The capture of one subscriber (Prisma 0.161.0, #140): an administrator's, one at a time, for
     an inside address, a public address and port, or a PPPoE login; it ends by itself, its table
@@ -2763,6 +2814,7 @@ def main():
         log_watch_checks(admin, R, router_id)
         cgnat_screen_checks(admin, R, router_id)
         capture_checks(admin, args, R, router_id)
+        content_traffic_checks(admin, args, R, router_id)
         bng_checks(admin, R, router_id)
         bng_config_checks(admin, R)
         secret_text_checks(admin, R)

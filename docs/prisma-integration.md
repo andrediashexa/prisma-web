@@ -970,7 +970,8 @@ Read up to 0.161.0 in `clients.md` and the release notes; handled up to 0.161.0:
   capture as the router's Capture page: an inside address, a PPPoE login or a public address and
   port, which it resolves on the box (`ListPppoeSessions`, `LookupTranslation`) since the API takes
   inside addresses only; the progress, the table per port said plainly, the pcap in the packet
-  viewer (#136) or as a file. The sets feed the content donut in the next release (#141). The
+  viewer (#136) or as a file. The sets feed the content donut (#141, 0.77.0): an administrator turns
+  counting on per router, and prisma-web pushes the catalog and reads the counters every minute. The
   mock answers both, with made-up packets and counters, and loses them on a dataplane restart; it
   and the SD-WAN branch mock report 0.161.0.
 - On 0.151.5 (seen 2026-10-05 on 192.0.2.166, #92) GetSchema states the static route's

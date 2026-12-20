@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.77.0 - Traffic by content — 2026-12-19
+
+### Added
+- Traffic by content (#141, Prisma 0.161.0): a donut of what Google, Netflix, Meta and every content of the catalog took - downloads or uploads, over the last hour, day or week - with the identified traffic in its middle and what no content holds as "Other". On a router's dashboard, for the fleet on the Contents page, and as a home-page widget. Counting is off until an administrator turns it on for a router: prisma-web then loads the catalog into the router's dataplane as named prefix sets, and the router counts the bytes of each, before the CGNAT, with nothing about a subscriber. prisma-web reads the counters every minute, keeps a week in 5-minute buckets, pushes the sets again when the catalog changes or the router lost them (a dataplane restart), and clears them when counting is turned off. Turning it on or off is in the change log.
+
 ## 0.76.0 - Capture a subscriber's packets — 2026-12-19
 
 ### Added

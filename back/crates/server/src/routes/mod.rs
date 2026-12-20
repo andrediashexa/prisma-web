@@ -2,6 +2,7 @@ pub mod bgp_detail;
 mod audit;
 mod capture;
 mod cgnat_screens;
+mod content_traffic;
 mod contents;
 mod auth;
 pub mod config;
@@ -51,6 +52,9 @@ pub fn router(state: AppState) -> Router {
         .route("/contents/{id}", patch(contents::update).delete(contents::delete))
         .route("/contents/{id}/prefixes", get(contents::prefixes))
         .route("/contents/{id}/manual", put(contents::set_manual))
+        // Traffic by content (#141).
+        .route("/content-traffic", get(content_traffic::fleet))
+        .route("/routers/{id}/content-traffic", get(content_traffic::router).put(content_traffic::set))
         .route("/dashboard", get(dashboard::get).put(dashboard::put).delete(dashboard::reset))
         .route("/routers", get(routers::list).post(routers::create))
         .route("/routers/status", get(routers::status))

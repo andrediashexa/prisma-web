@@ -2,9 +2,10 @@
 
 import { tx } from "@/lib/i18n"
 import { useT } from "@/components/i18n-provider"
-import { TrophyIcon, ActivityIcon, BarChart3Icon, CpuIcon, GaugeIcon, NetworkIcon, ServerIcon, ShareIcon, TrendingUpIcon, TimerIcon, UnplugIcon, UsersIcon } from "lucide-react"
+import { TrophyIcon, ChartPieIcon, ActivityIcon, BarChart3Icon, CpuIcon, GaugeIcon, NetworkIcon, ServerIcon, ShareIcon, TrendingUpIcon, TimerIcon, UnplugIcon, UsersIcon } from "lucide-react"
 
 import { TopPortsCard } from "@/components/cgnat/top-ports-card"
+import { ContentTrafficCard } from "@/components/content-traffic-card"
 import { TrafficChart } from "@/components/traffic-chart"
 import { Card, CardContent } from "@/components/ui/card"
 import type { RouterView } from "@/lib/types"
@@ -93,6 +94,16 @@ export const WIDGETS: Record<WidgetType, WidgetDef> = {
     icon: TrophyIcon,
     defaultSize: 2,
     perRouter: true,
+  },
+  // The share of traffic by content, of a router or of the fleet (#141).
+  "content-traffic": {
+    title: tx("Traffic by content"),
+    description: tx("A donut of what Google, Netflix, Meta and the other contents took"),
+    icon: ChartPieIcon,
+    defaultSize: 2,
+    perRouter: false,
+    // The fleet by default, or one router.
+    optionalRouter: true,
   },
   bgp: {
     title: tx("BGP neighbors"),
@@ -247,6 +258,8 @@ export function WidgetView({ widget, routers }: { widget: Widget; routers: Route
       return routerId ? <LoadWidget routerId={routerId} title={router ? `${t("Dataplane load")} · ${router.name}` : undefined} /> : null
     case "activity":
       return <ActivityWidget routerId={router?.id} />
+    case "content-traffic":
+      return <ContentTrafficCard routerId={routerId} title={router ? `${t("Traffic by content")} · ${router.name}` : undefined} />
     case "cgnat-top":
       return routerId ? <TopPortsCard routerId={routerId} compact title={router ? `${t("Top port users")} · ${router.name}` : undefined} /> : null
   }
