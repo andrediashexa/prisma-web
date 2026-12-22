@@ -195,8 +195,10 @@ async fn turn(db: &PgPool, routers: &Registry, state: &ContentTraffic, id: Uuid,
         m
     };
     let lost = !counters.loaded || counters.loaded_at != known.loaded_at;
-    // A push that timed out here but that the box carried out: take its sets as loaded.
-    if lost && known.fingerprint != want.fingerprint && holds(&counters, want) {
+    // Sets the box already holds - put back by the box itself after a dataplane restart (Prisma
+    // 0.161.4, #146), or a push that timed out here but that it carried out (#145): taken as
+    // loaded, with a new baseline, not pushed again.
+    if lost && holds(&counters, want) {
         known = RouterCounting {
             loaded_at: counters.loaded_at,
             sets: want.sets.len(),
@@ -206,7 +208,7 @@ async fn turn(db: &PgPool, routers: &Registry, state: &ContentTraffic, id: Uuid,
             last: now_map(&counters),
             ..Default::default()
         };
-        tracing::info!(router = %r.name, "content sets found loaded on the router");
+        tracing::info!(router = %r.name, "content sets found loaded on the router: not pushed again");
         state.routers.lock().unwrap().insert(id, known);
         return;
     }

@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.77.5 - Prisma 0.161.4 — 2026-12-22
+
+### Changed
+- prisma-web follows Prisma 0.161.4 (#146): the router now keeps the prefix sets of traffic by content and puts them back after a dataplane restart or a reboot. prisma-web no longer pushes the catalog again when the router already holds it, so a router that just came back is not loaded with tens of thousands of prefixes once more.
+
+### Internal
+- The contract is pinned at v0.161.4; the main mock and the SD-WAN branch mock report 0.161.4 and keep the sets across a dataplane restart from it (#146).
+
 ## 0.77.4 - Counting by content without holding the router — 2026-12-22
 
 ### Fixed

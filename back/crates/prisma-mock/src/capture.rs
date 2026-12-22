@@ -56,10 +56,19 @@ pub fn admin(account: &str) -> Result<(), Status> {
     }
 }
 
-/// A dataplane restart loses every capture and every set, as on the box.
+/// A dataplane restart loses every capture, as on the box; the sets too before 0.161.4, which keeps
+/// the last push and puts it back (#713, #146), with a new loaded_at and counters from zero.
 pub fn dataplane_restarted() {
     CAPTURES.lock().unwrap().clear();
-    *SETS.lock().unwrap() = None;
+    let mut sets = SETS.lock().unwrap();
+    if crate::operational::release_at_least((0, 161, 4)) {
+        if let Some(s) = sets.as_mut() {
+            s.loaded_at = now_unix();
+            s.since = Instant::now();
+        }
+    } else {
+        *sets = None;
+    }
 }
 
 fn now_unix() -> i64 {
