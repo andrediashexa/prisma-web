@@ -842,12 +842,24 @@ def content_traffic_checks(admin, args, R, router_id):
         st, f = admin.get("/content-traffic?window=1h")
         check(st == 200 and f["routers"] >= 1 and any(r["content_id"] == made for r in f["rows"]), "the fleet sums the routers counting", f)
 
+        # A refused push is not tried again every minute: it holds the account's process on the box (#145).
+        admin.put(f"{R}/content-traffic", {"enabled": False})
+        admin.post(f"{R}/show", {"command": "mock prefix-sets refuse"})
+        st, b = admin.put(f"{R}/content-traffic", {"enabled": True})
+        c1 = (b or {}).get("counting") or {}
+        check(st == 200 and "refused" in (b.get("warning") or "") and c1.get("failures") == 1 and c1.get("retry_at"),
+              "a refused push says why, and when it is tried again", b)
+        st, b = admin.put(f"{R}/content-traffic", {"enabled": True})
+        c2 = (b or {}).get("counting") or {}
+        check(c2.get("failures") == 1 and c2.get("retry_at") == c1.get("retry_at"), "until then it is not pushed again", c2)
+        admin.post(f"{R}/show", {"command": "mock prefix-sets accept"})
         st, au = admin.get(f"/audit?action=router.content_counting&limit=10&router_id={router_id}")
         check(any(e["action"] == "router.content_counting.on" for e in au.get("items", [])), "turning it on is in the change log", au)
         st, b = admin.put(f"{R}/content-traffic", {"enabled": False})
         st2, g = admin.get(f"{R}/content-traffic?window=1h")
         check(st == 200 and not b["enabled"] and not b["warning"] and g["enabled"] is False, "turned off, the router's sets are cleared", b)
     finally:
+        admin.post(f"{R}/show", {"command": "mock prefix-sets accept"})
         admin.put(f"{R}/content-traffic", {"enabled": False})
         if made:
             admin.delete(f"/contents/{made}")
