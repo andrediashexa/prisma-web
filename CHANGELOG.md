@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.77.4 - Counting by content without holding the router — 2026-12-22
+
+### Fixed
+- Counting traffic by content no longer makes a router read "offline, timed out" (#145). On the first production box the catalog's 26,248 prefixes were refused, and pushed again every minute with a 10-second deadline; the router answers prisma-web's calls one at a time, so its status reads timed out behind the push. Now the router reads busy, with its last figures, while the sets load; a push may take two minutes; a failed one waits 15 minutes before the next, doubled each time up to 6 hours, and the card says why and when; the failure is in the server's log; and sets the router loaded after prisma-web stopped waiting are taken as loaded, not pushed again.
+
 ## 0.77.3 - Prisma 0.161.3 — 2026-12-20
 
 ### Changed

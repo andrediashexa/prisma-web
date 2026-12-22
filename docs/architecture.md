@@ -550,7 +550,10 @@ sequenceDiagram
   changed or the box lost them (`loaded` false or another `loaded_at`, as after a dataplane
   restart); then `ListPrefixSetCounters`, whose bytes since the last reading go into the 5-minute
   bucket of `content_traffic` (the nil UUID is "other"; 8 days kept). Off, the router's sets are
-  cleared. `routes/content_traffic.rs` sums a window (1 h, 24 h, 7 d) for a router or the routers
+  cleared. The push holds the router as busy (the console's guard: the box answers an account's
+  calls one at a time, so the status reads would time out behind it), may take 120 s, waits after a
+  failure 15 minutes doubled up to 6 hours (`backoff`), and takes sets the box loaded after the
+  deadline as loaded (`holds`), #145. `routes/content_traffic.rs` sums a window (1 h, 24 h, 7 d) for a router or the routers
   a user sees; the front's `ContentTrafficCard` draws the donut (`lib/content-traffic.ts`).
 - **The capture of one subscriber (#140):** `routes/capture.rs` starts, follows, stops and deletes
   Prisma 0.161.0's captures, reads `AnalyzeCapture` and relays `StreamCapture` as a .pcap file. The

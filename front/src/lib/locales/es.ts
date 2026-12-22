@@ -1643,4 +1643,5 @@ export const es: Record<string, string> = {
   "A donut of what Google, Netflix, Meta and the other contents took": "Una dona de cuánto usaron Google, Netflix, Meta y los demás contenidos",
   "{who} turned on counting traffic by content on {on}{failed}.": "{who} activó el conteo de tráfico por contenido en {on}{failed}.",
   "{who} turned off counting traffic by content on {on}{failed}.": "{who} desactivó el conteo de tráfico por contenido en {on}{failed}.",
+  "tried again {when}": "nuevo intento {when}",
 }

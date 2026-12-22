@@ -33,6 +33,12 @@ struct Sets {
 static CAPTURES: Mutex<Vec<Capture>> = Mutex::new(Vec::new());
 static NEXT: Mutex<u32> = Mutex::new(1);
 static SETS: Mutex<Option<Sets>> = Mutex::new(None);
+static REFUSE_SETS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `mock prefix-sets refuse|accept` (#145).
+pub fn refuse_sets(on: bool) {
+    REFUSE_SETS.store(on, std::sync::atomic::Ordering::SeqCst);
+}
 
 pub fn enabled() -> Result<(), Status> {
     if crate::operational::release_at_least((0, 161, 0)) {
@@ -376,6 +382,9 @@ fn prefix_ok(p: &str) -> bool {
 }
 
 pub fn set_sets(r: SetPrefixSetsRequest) -> Result<SetPrefixSetsResponse, Status> {
+    if REFUSE_SETS.load(std::sync::atomic::Ordering::SeqCst) && !r.sets.is_empty() {
+        return Err(Status::unavailable("the dataplane refused the file"));
+    }
     let mut seen = BTreeSet::new();
     for s in &r.sets {
         let ok = !s.name.is_empty() && s.name.len() <= 63 && s.name.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c));

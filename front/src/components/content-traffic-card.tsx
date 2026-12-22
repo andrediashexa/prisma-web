@@ -181,7 +181,11 @@ export function ContentTrafficCard({ routerId, title }: { routerId?: string; tit
             </div>
             {routerId && data.counting?.error && (
               <p className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300" data-content-traffic-error>
-                <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" /> {data.counting.error}
+                <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  {data.counting.error}
+                  {data.counting.retry_at && ` · ${t("tried again {when}", { when: formatRelative(data.counting.retry_at) })}`}
+                </span>
               </p>
             )}
           </>

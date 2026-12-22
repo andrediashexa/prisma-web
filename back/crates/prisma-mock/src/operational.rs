@@ -1279,6 +1279,15 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         // Test hook: how the next dataplane restart answers: it drops the connection, as on a box
         // whose management address is on a dataplane interface (#51), or answers apply_failed
         // though it ran, as 0.149.32 can (#57).
+        // The prefix sets refused or accepted from now on, to test what prisma-web does with a refusal (#145).
+        if let Some(how) = command.trim().strip_prefix("mock prefix-sets ") {
+            match how {
+                "refuse" => crate::capture::refuse_sets(true),
+                "accept" => crate::capture::refuse_sets(false),
+                _ => return Err(Status::invalid_argument("mock prefix-sets refuse|accept")),
+            }
+            return Ok(Response::new(ShowResponse { text: format!("prefix sets: {how}\n"), ..Default::default() }));
+        }
         if let Some(state) = command.trim().strip_prefix("mock restart-dataplane ") {
             let answer = match state {
                 "drops" | "apply-failed" => Some(state.to_string()),

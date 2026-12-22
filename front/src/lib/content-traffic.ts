@@ -20,6 +20,9 @@ export interface RouterCounting {
   prefixes: number
   last_read: string | null
   error: string | null
+  /** Pushes failed in a row, and when the next is tried (#145). */
+  failures: number
+  retry_at: string | null
 }
 
 export interface TrafficShare {

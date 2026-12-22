@@ -503,7 +503,7 @@ impl Registry {
                 let prev = self.status.read().unwrap().get(&st.id).cloned();
                 st = match prev.filter(|p| p.online) {
                     Some(p) => RouterStatus { busy: true, ..p },
-                    None => RouterStatus { busy: true, error: Some("busy with a console command".into()), ..st },
+                    None => RouterStatus { busy: true, error: Some("busy with a long command (the console, or loading the content sets)".into()), ..st },
                 };
             }
             let prev = self.status.read().unwrap().get(&st.id).cloned();

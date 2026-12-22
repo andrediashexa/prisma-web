@@ -19,8 +19,26 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::contents::SOURCE_RANK;
-use crate::grpc::req;
+use crate::grpc::{self, req};
 use crate::registry::Registry;
+
+/// How long a push may take: loading tens of thousands of prefixes is not a status read (#145).
+const PUSH_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The wait before trying a push again after `failures` in a row: 15 minutes, doubled each time,
+/// at most 6 hours (#145).
+pub fn backoff(failures: u32) -> chrono::Duration {
+    let minutes = 15i64.saturating_mul(1i64 << failures.saturating_sub(1).min(5));
+    chrono::Duration::minutes(minutes.min(360))
+}
+
+/// Whether the box holds exactly the sets prisma-web wants, by name: a push that timed out on
+/// prisma-web's side may still have been carried out by the box (#145).
+pub fn holds(counters: &prisma_proto::v1::ListPrefixSetCountersResponse, want: &Desired) -> bool {
+    counters.loaded
+        && counters.sets.len() == want.sets.len()
+        && want.sets.iter().all(|w| counters.sets.iter().any(|c| c.name == w.name && c.prefixes as usize == w.prefixes.len()))
+}
 
 /// Buckets older than this are deleted.
 const KEEP_DAYS: i32 = 8;
@@ -76,6 +94,10 @@ pub struct RouterCounting {
     pub last_read: Option<DateTime<Utc>>,
     /// Why the last push or read failed, in the box's words.
     pub error: Option<String>,
+    /// Pushes failed in a row, and when the next is tried (#145): a failed push is not tried
+    /// again every minute, since it holds the account's operational process on the box.
+    pub failures: u32,
+    pub retry_at: Option<DateTime<Utc>>,
     #[serde(skip)]
     fingerprint: u64,
     /// The counters at the last reading: set name -> (bytes in, bytes out).
@@ -173,13 +195,36 @@ async fn turn(db: &PgPool, routers: &Registry, state: &ContentTraffic, id: Uuid,
         m
     };
     let lost = !counters.loaded || counters.loaded_at != known.loaded_at;
+    // A push that timed out here but that the box carried out: take its sets as loaded.
+    if lost && known.fingerprint != want.fingerprint && holds(&counters, want) {
+        known = RouterCounting {
+            loaded_at: counters.loaded_at,
+            sets: want.sets.len(),
+            prefixes: want.sets.iter().map(|s| s.prefixes.len()).sum(),
+            last_read: Some(Utc::now()),
+            fingerprint: want.fingerprint,
+            last: now_map(&counters),
+            ..Default::default()
+        };
+        tracing::info!(router = %r.name, "content sets found loaded on the router");
+        state.routers.lock().unwrap().insert(id, known);
+        return;
+    }
     if lost || known.fingerprint != want.fingerprint {
         if want.sets.is_empty() {
             known.error = Some("the catalog has no prefix yet".into());
             state.routers.lock().unwrap().insert(id, known);
             return;
         }
-        match r.ops().set_prefix_sets(req(SetPrefixSetsRequest { sets: want.sets.clone() })).await {
+        if known.retry_at.is_some_and(|t| t > Utc::now()) {
+            return;
+        }
+        // While it loads, the box's operational process for this account answers nothing else:
+        // the status reads say busy, with the last figures, not offline.
+        let _busy = routers.console_started(id);
+        let pushed = r.ops().set_prefix_sets(grpc::req_with(SetPrefixSetsRequest { sets: want.sets.clone() }, PUSH_TIMEOUT)).await;
+        drop(_busy);
+        match pushed {
             Ok(_) => {
                 // The baseline is what the fresh sets read now.
                 let fresh = r.ops().list_prefix_set_counters(req(ListPrefixSetCountersRequest {})).await.map(|c| c.into_inner()).unwrap_or_default();
@@ -188,13 +233,19 @@ async fn turn(db: &PgPool, routers: &Registry, state: &ContentTraffic, id: Uuid,
                     sets: want.sets.len(),
                     prefixes: want.sets.iter().map(|s| s.prefixes.len()).sum(),
                     last_read: Some(Utc::now()),
-                    error: None,
                     fingerprint: want.fingerprint,
                     last: now_map(&fresh),
+                    ..Default::default()
                 };
                 tracing::info!(router = %r.name, sets = known.sets, prefixes = known.prefixes, "content sets pushed");
             }
-            Err(e) => known.error = Some(status_text(&e)),
+            Err(e) => {
+                known.failures += 1;
+                let wait = backoff(known.failures);
+                known.retry_at = Some(Utc::now() + wait);
+                known.error = Some(status_text(&e));
+                tracing::warn!(router = %r.name, failures = known.failures, retry_in_minutes = wait.num_minutes(), "pushing the content sets failed: {}", e.message());
+            }
         }
         state.routers.lock().unwrap().insert(id, known);
         return;
@@ -214,7 +265,8 @@ async fn turn(db: &PgPool, routers: &Registry, state: &ContentTraffic, id: Uuid,
 pub async fn clear(routers: &Registry, state: &ContentTraffic, id: Uuid) -> Result<(), String> {
     state.routers.lock().unwrap().remove(&id);
     let r = routers.get(id).await.map_err(|e| e.to_string())?;
-    r.ops().set_prefix_sets(req(SetPrefixSetsRequest { sets: vec![] })).await.map_err(|e| status_text(&e))?;
+    let _busy = routers.console_started(id);
+    r.ops().set_prefix_sets(grpc::req_with(SetPrefixSetsRequest { sets: vec![] }, PUSH_TIMEOUT)).await.map_err(|e| status_text(&e))?;
     Ok(())
 }
 
@@ -276,6 +328,27 @@ mod tests {
         let mut d = deltas(&last, &now);
         d.sort();
         assert_eq!(d, vec![("a".to_string(), 80, 2)], "b did not move, c went back, d is new");
+    }
+
+    #[test]
+    fn a_failed_push_waits_longer_each_time() {
+        assert_eq!(backoff(1).num_minutes(), 15);
+        assert_eq!(backoff(2).num_minutes(), 30);
+        assert_eq!(backoff(4).num_minutes(), 120);
+        assert_eq!(backoff(9).num_minutes(), 360, "at most 6 hours");
+        assert_eq!(backoff(0).num_minutes(), 15);
+    }
+
+    #[test]
+    fn a_box_that_holds_the_sets_is_not_pushed_again() {
+        use prisma_proto::v1::{ListPrefixSetCountersResponse, PrefixSetCounters};
+        let want = Desired { sets: vec![PrefixSet { name: "c-a".into(), prefixes: vec!["192.0.2.0/24".into(), "198.51.100.0/24".into()] }], fingerprint: 1 };
+        let mut box_ = ListPrefixSetCountersResponse { loaded: true, sets: vec![PrefixSetCounters { name: "c-a".into(), prefixes: 2, ..Default::default() }], ..Default::default() };
+        assert!(holds(&box_, &want));
+        box_.sets[0].prefixes = 1;
+        assert!(!holds(&box_, &want), "another set of the same name");
+        box_.loaded = false;
+        assert!(!holds(&box_, &want));
     }
 
     #[test]
