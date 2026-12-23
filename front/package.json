@@ -1,6 +1,6 @@
 {
   "name": "front",
-  "version": "0.77.9",
+  "version": "0.77.10",
   "private": true,
   "scripts": {
     "dev": "next dev",
