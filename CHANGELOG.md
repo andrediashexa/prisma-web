@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.77.6 - Prisma 0.161.5 — 2026-12-23
+
+### Internal
+- prisma-web follows Prisma 0.161.5 (#147), which lets the router's tuner set the RX ring of the dataplane card; the API is unchanged. The contract is pinned at v0.161.5, and the main mock and the SD-WAN branch mock report 0.161.5.
+
 ## 0.77.5 - Prisma 0.161.4 — 2026-12-22
 
 ### Changed
