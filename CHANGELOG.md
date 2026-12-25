@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.78.3 - Prisma 0.161.15 — 2026-12-25
+
+### Internal
+- prisma-web follows Prisma 0.161.15 (#157), which only cleans two entries of the router project's CHANGELOG; the API is unchanged. The contract is pinned at v0.161.15, and the main mock and the SD-WAN branch mock report 0.161.15.
+
 ## 0.78.2 - Prisma 0.161.14 — 2026-12-25
 
 ### Internal
