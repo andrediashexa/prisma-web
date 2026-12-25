@@ -1654,4 +1654,10 @@ export const pt: Record<string, string> = {
   "Receive ring (RX)": "Anel de recepção (RX)",
   "Transmit ring (TX)": "Anel de transmissão (TX)",
   "What the router says about its cards": "O que o roteador diz sobre suas placas",
+  "It takes effect at the next boot of the router, once saved for boot: after the commit you are asked to save.": "Vale a partir do próximo boot do roteador, depois de salva para o boot: após o commit, você será convidado a salvar.",
+  "How many packets the dataplane card holds as they arrive (RX) and as they leave (TX). A bigger ring absorbs bursts at the cost of memory; the router refuses a figure its card does not take and says what it takes. It takes effect at the next boot, and only if saved for boot: a boot replays the saved configuration.": "Quantos pacotes a placa do dataplane guarda ao chegarem (RX) e ao saírem (TX). Um anel maior absorve rajadas ao custo de memória; o roteador recusa um valor que a placa não aceita e diz o que ela aceita. Vale a partir do próximo boot, e só se for salva para o boot: o boot recarrega a configuração salva.",
+  "Save it for boot, or the next boot loses it": "Salve para o boot, ou o próximo boot perde a mudança",
+  "The router applies this setting at its next boot from the saved configuration only.": "O roteador aplica esta configuração no próximo boot, e só a partir da configuração salva.",
+  "Save for boot": "Salvar para o boot",
+  "Configuration saved": "Configuração salva",
 }

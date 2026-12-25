@@ -1654,4 +1654,10 @@ export const es: Record<string, string> = {
   "Receive ring (RX)": "Anillo de recepción (RX)",
   "Transmit ring (TX)": "Anillo de transmisión (TX)",
   "What the router says about its cards": "Lo que el router dice de sus tarjetas",
+  "It takes effect at the next boot of the router, once saved for boot: after the commit you are asked to save.": "Rige desde el próximo arranque del router, una vez guardada para el arranque: tras el commit se le pedirá guardar.",
+  "How many packets the dataplane card holds as they arrive (RX) and as they leave (TX). A bigger ring absorbs bursts at the cost of memory; the router refuses a figure its card does not take and says what it takes. It takes effect at the next boot, and only if saved for boot: a boot replays the saved configuration.": "Cuántos paquetes guarda la tarjeta del dataplane al llegar (RX) y al salir (TX). Un anillo mayor absorbe ráfagas a costa de memoria; el router rechaza un valor que la tarjeta no acepta y dice qué acepta. Rige desde el próximo arranque, y solo si se guarda para el arranque: el arranque recarga la configuración guardada.",
+  "Save it for boot, or the next boot loses it": "Guárdela para el arranque, o el próximo arranque la pierde",
+  "The router applies this setting at its next boot from the saved configuration only.": "El router aplica este ajuste en el próximo arranque, y solo desde la configuración guardada.",
+  "Save for boot": "Guardar para el arranque",
+  "Configuration saved": "Configuración guardada",
 }

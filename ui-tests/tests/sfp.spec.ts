@@ -11,5 +11,5 @@ test("the interfaces tab shows the SFP+ setting and stages allowing them for the
   await card.getByRole("button", { name: "Allow them" }).click()
   // The staged list shows the line, and the change's warning that the next boot applies it.
   await expect(page.getByText("unsupported-sfp allow", { exact: true })).toBeVisible()
-  await expect(page.getByText("It takes effect at the next boot of the router.")).toBeVisible()
+  await expect(page.getByText(/It takes effect at the next boot of the router, once saved for boot/)).toBeVisible()
 })

@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.78.1 - A ring needs a save — 2026-12-25
+
+### Fixed
+- After committing a card ring or the third-party SFP+ setting, prisma-web asks to save the configuration for boot, with a Save for boot button (#155). These settings only apply at the next boot, and a boot loads the saved configuration: a ring committed and not saved was lost, as Prisma 0.161.13 found on the first production router. The cards now say the setting takes effect "once saved for boot". Nothing is saved without the click.
+
+### Internal
+- The contract is pinned at v0.161.13 (no contract change); the main mock and the SD-WAN branch mock report 0.161.13.
+
 ## 0.78.0 - Card rings — 2026-12-25
 
 ### Added

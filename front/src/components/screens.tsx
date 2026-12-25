@@ -557,7 +557,8 @@ export function UnsupportedSfpCard({
                 lines: [configured ? "no unsupported-sfp" : "unsupported-sfp allow"],
                 label: configured ? t("refuse third-party SFP+ modules") : t("allow third-party SFP+ modules"),
                 key: "unsupported-sfp",
-                warning: tx("It takes effect at the next boot of the router."),
+                warning: tx("It takes effect at the next boot of the router, once saved for boot: after the commit you are asked to save."),
+                saveForBoot: true,
               })
             }
           >
@@ -573,7 +574,8 @@ export function UnsupportedSfpCard({
  * The rings of the dataplane card (Prisma 0.161.12, prismarouting #712, #154): how many packets
  * the card holds as they come in (RX) and go out (TX). Set under `system > hardware`, staged and
  * committed like any change; the router refuses a figure its card does not take, saying what it
- * takes, and the change takes effect at the next boot. Its `show system hardware` lists the cards,
+ * takes, and the change takes effect at the next boot once saved (a boot replays the saved file,
+ * #155). Its `show system hardware` lists the cards,
  * their limits and the rings configured.
  */
 export function CardRingsCard({
@@ -608,7 +610,8 @@ export function CardRingsCard({
       lines: [line],
       label: v ? t("set {ring} to {n}", { ring: w, n: v }) : t("{ring} back to the card's default", { ring: w }),
       key: w,
-      warning: tx("It takes effect at the next boot of the router."),
+      warning: tx("It takes effect at the next boot of the router, once saved for boot: after the commit you are asked to save."),
+      saveForBoot: true,
     })
   }
   const row = (w: "rx-ring" | "tx-ring", label: string, value: string, set: (v: string) => void) => (
@@ -637,7 +640,7 @@ export function CardRingsCard({
       <CardHeader>
         <CardTitle>{t("Card rings")}</CardTitle>
         <CardDescription>
-          {t("How many packets the dataplane card holds as they arrive (RX) and as they leave (TX). A bigger ring absorbs bursts at the cost of memory; the router refuses a figure its card does not take and says what it takes. It takes effect at the next boot.")}
+          {t("How many packets the dataplane card holds as they arrive (RX) and as they leave (TX). A bigger ring absorbs bursts at the cost of memory; the router refuses a figure its card does not take and says what it takes. It takes effect at the next boot, and only if saved for boot: a boot replays the saved configuration.")}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
