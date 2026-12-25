@@ -9,7 +9,7 @@ import { BoxesIcon, Loader2Icon, PencilIcon, PowerIcon, PowerOffIcon } from "luc
 import { AddressList } from "@/components/address-list"
 import { BundlesCard } from "@/components/bundles-card"
 import { ClearAction, useClears } from "@/components/clear-action"
-import { HardwareCard, SnmpFiles, UnsupportedSfpCard } from "@/components/screens"
+import { CardRingsCard, HardwareCard, SnmpFiles, UnsupportedSfpCard } from "@/components/screens"
 import { ManagementCard } from "@/components/management-card"
 import { TransceiversCard } from "@/components/transceivers-card"
 import { ChangeReview } from "@/components/config/change-review"
@@ -318,6 +318,8 @@ export default function InterfacesPage() {
       <ManagementCard routerId={id} />
       {/* Prisma 0.151.2 (#69): third-party SFP+ modules, opt-in. */}
       <UnsupportedSfpCard routerId={id} editable={canEdit} onStage={(c) => cc.stage(c)} />
+      {/* Prisma 0.161.12 (#154): the rings of the dataplane card. */}
+      <CardRingsCard routerId={id} editable={canEdit} onStage={(c) => cc.stage(c)} />
       <SnmpFiles routerId={id} />
     </>
   )

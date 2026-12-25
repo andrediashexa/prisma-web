@@ -276,6 +276,13 @@ impl Config {
         self.blocks.iter().find(|b| b.path.iter().map(String::as_str).eq(path.iter().copied()))
     }
 
+    /// `rx-ring <n>` / `tx-ring <n>` under `system > hardware` (0.161.12, #712); `None` when the
+    /// driver's default is kept.
+    pub fn ring(&self, which: &str) -> Option<u32> {
+        let head = format!("{which} ");
+        self.block(&["system", "hardware"])?.lines.iter().find_map(|l| l.strip_prefix(&head)?.trim().parse().ok())
+    }
+
     /// `unsupported-sfp allow` under `system > hardware` (0.151.2, #69).
     pub fn unsupported_sfp_allowed(&self) -> bool {
         self.block(&["system", "hardware"]).is_some_and(|b| b.lines.iter().any(|l| l == "unsupported-sfp allow"))
@@ -842,6 +849,11 @@ impl Config {
             check_static(path, line)?;
         }
         check_pool_line(path, line)?;
+        // The rings of the dataplane card (0.161.12, #712): a figure the card does not take is
+        // refused where it is typed, with what it takes.
+        if path.len() == 2 && path[0] == "system" && path[1] == "hardware" {
+            check_ring_line(line).map_err(|m| refuse(m, path, line))?;
+        }
         // Listen ranges (0.156.13, #629), and a group a range names kept.
         if path.len() == 1 && path[0].starts_with("router bgp ") {
             let lines = self.blocks.iter().find(|b| b.path == path).map(|b| b.lines.clone()).unwrap_or_default();
@@ -1000,6 +1012,33 @@ const MULTI: &[&[&str]] = &[
 ];
 
 /// The port and bundle statements beyond description, mtu, shutdown and the addresses (#40).
+/// The mock's dataplane card is an ixgbe: 64 to 8192 descriptors in steps of 8 (#712).
+pub const RING_CARD: (&str, u32, u32, u32) = ("ixgbe", 64, 8192, 8);
+
+fn check_ring_line(line: &str) -> Result<(), String> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let (which, n) = match words.as_slice() {
+        [w @ ("rx-ring" | "tx-ring"), n] => (*w, *n),
+        ["no", "rx-ring" | "tx-ring"] => return gate(line),
+        [w @ ("rx-ring" | "tx-ring"), ..] => return Err(format!("{w} takes one figure: {line}")),
+        _ => return Ok(()),
+    };
+    gate(line)?;
+    let (driver, lo, hi, step) = RING_CARD;
+    match n.parse::<u32>() {
+        Ok(v) if v >= lo && v <= hi && v % step == 0 => Ok(()),
+        _ => Err(format!("{which} {n}: the card ({driver}) takes {lo} to {hi} in steps of {step}")),
+    }
+}
+
+fn gate(line: &str) -> Result<(), String> {
+    if crate::operational::release_at_least((0, 161, 12)) || cfg!(test) {
+        Ok(())
+    } else {
+        Err(format!("unknown command: {line}"))
+    }
+}
+
 fn edit_extra(i: &mut Iface, path: &[String], line: &str) -> Result<(), Refusal> {
     let (no, body) = match line.strip_prefix("no ") {
         Some(b) => (true, b.trim()),
@@ -1165,6 +1204,18 @@ mod tests {
 
     /// Grammar observed in a real Prisma 0.148.3's `show running-config`
     /// (issue #9): `ipv4 address`, `shutdown` before `mtu`, block closed with `exit`.
+    #[test]
+    fn a_ring_the_card_does_not_take_is_refused_with_what_it_takes() {
+        assert!(check_ring_line("rx-ring 2048").is_ok());
+        assert!(check_ring_line("tx-ring 64").is_ok());
+        assert!(check_ring_line("no tx-ring").is_ok());
+        let e = check_ring_line("rx-ring 100").unwrap_err();
+        assert!(e.contains("64 to 8192 in steps of 8"), "{e}");
+        assert!(check_ring_line("rx-ring 16384").is_err());
+        assert!(check_ring_line("tx-ring lots").is_err());
+        assert!(check_ring_line("unsupported-sfp allow").is_ok(), "other lines are not its business");
+    }
+
     #[test]
     fn interface_grammar_matches_real_box() {
         let mut c = Config::seed("x");

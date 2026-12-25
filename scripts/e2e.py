@@ -1546,6 +1546,18 @@ def sfp_checks(admin, R):
         check(st == 200, "unsupported-sfp allow is taken under system > hardware", b)
         st, cmp = admin.get(f"{C}/compare")
         check("unsupported-sfp allow" in cmp["diff"], "and reaches the diff", cmp)
+        # The rings of the dataplane card (Prisma 0.161.12, #154): a figure the card takes is staged,
+        # one it does not is refused with what it takes, and the box's screen lists them.
+        st, b = admin.post(f"{C}/edit", {"path": ["system", "hardware"], "lines": ["rx-ring 2048", "tx-ring 4096"]})
+        check(st == 200, "rx-ring and tx-ring the card takes are taken under system > hardware", b)
+        st, b = admin.post(f"{C}/edit", {"path": ["system", "hardware"], "lines": ["rx-ring 100"]})
+        check(st >= 400 and "64 to 8192 in steps of 8" in errmsg(b), "a ring the card does not take is refused with what it takes", b)
+        st, cmp = admin.get(f"{C}/compare")
+        check("rx-ring 2048" in cmp["diff"] and "tx-ring 4096" in cmp["diff"], "and the rings reach the diff", cmp)
+        st, g = admin.get(f"{R}/config/grammar")
+        hw = next((m for m in g["modes"] if m["key"] == "system > hardware"), {})
+        check(any(x["syntax"].startswith("rx-ring") for grp in hw.get("groups", []) for x in grp["statements"]), "the grammar offers the rings", hw)
+        check("rx-ring" in s["hardware_text"] and "steps of 8" in s["hardware_text"], "show system hardware lists the card's rings and what it takes", s["hardware_text"])
     finally:
         admin.delete(C)
 
@@ -2290,7 +2302,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.161.11"), "the main mock reports 0.161.11 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.161.12"), "the main mock reports 0.161.12 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:

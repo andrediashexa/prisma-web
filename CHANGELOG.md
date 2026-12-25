@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.78.0 - Card rings — 2026-12-25
+
+### Added
+- The rings of the dataplane card can be seen and set (#154), following Prisma 0.161.12. The router's Interfaces page has a "Card rings" card: how many packets the card holds as they arrive (RX) and as they leave (TX), as configured or the card's default; a field for each that stages the change for review and commit, like any other; and what the router says about its cards - their limits and the rings configured. The router refuses a figure its card does not take and says what it takes; the change takes effect at the next boot.
+
+### Internal
+- The contract is pinned at v0.161.12 (the coverage map gains `rx-ring` and `tx-ring`, so the configuration editor offers them). The main mock and the SD-WAN branch mock report 0.161.12, take the rings with an ixgbe card's rule and list them on `show system hardware`.
+
 ## 0.77.12 - Prisma 0.161.11 — 2026-12-24
 
 ### Internal
