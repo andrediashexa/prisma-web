@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { useT } from "@/components/i18n-provider"
 import { api, ApiError, errorMessage } from "@/lib/api"
 import type { SetConfigResponse, TypedEdit } from "@/lib/typed-config"
 import { routerApi, type Diagnostic, type OpenCandidateResponse } from "@/lib/types"
@@ -27,6 +28,12 @@ export interface ConfigChange {
   key?: string
   /** What the user should know before the review (a remap the gates will ask about), shown with the change (#41). */
   warning?: string
+  /**
+   * A setting the router applies at its next boot from the saved file only (the rings, #155): after
+   * the commit the user is asked to save for boot, since a boot replays the saved file and a
+   * committed, unsaved setting is lost (Prisma 0.161.13, prismarouting #725).
+   */
+  saveForBoot?: boolean
 }
 
 /** The lines the box staged for a change's typed edits, where it staged them. */
@@ -52,6 +59,7 @@ export interface ChangeRefusal {
  * review: a refused line closes the candidate and says which change it was.
  */
 export function useConfigChanges(routerId: string) {
+  const { t } = useT()
   const [changes, setChanges] = useState<ConfigChange[]>([])
   const [preparing, setPreparing] = useState(false)
   const [refusal, setRefusal] = useState<ChangeRefusal | null>(null)
@@ -128,8 +136,26 @@ export function useConfigChanges(routerId: string) {
 
   /** After a commit: what it carried is no longer staged. */
   function committed() {
+    if (reviewed.some((c) => c.saveForBoot)) offerSave()
     setChanges((all) => all.filter((c) => !reviewed.includes(c)))
     setReviewed([])
+  }
+
+  /** A boot replays the saved file: a committed, unsaved boot setting is lost (#155). */
+  function offerSave() {
+    toast.warning(t("Save it for boot, or the next boot loses it"), {
+      description: t("The router applies this setting at its next boot from the saved configuration only."),
+      duration: Infinity,
+      action: {
+        label: t("Save for boot"),
+        onClick: () => {
+          api
+            .post<{ output: string }>(routerApi(routerId, "/config/save"))
+            .then((r) => toast.success(r.output?.trim() || t("Configuration saved")))
+            .catch((err) => toast.error(errorMessage(err)))
+        },
+      },
+    })
   }
 
   return {
