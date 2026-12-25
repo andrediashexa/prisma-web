@@ -568,3 +568,88 @@ export function UnsupportedSfpCard({
     </Card>
   )
 }
+
+/**
+ * The rings of the dataplane card (Prisma 0.161.12, prismarouting #712, #154): how many packets
+ * the card holds as they come in (RX) and go out (TX). Set under `system > hardware`, staged and
+ * committed like any change; the router refuses a figure its card does not take, saying what it
+ * takes, and the change takes effect at the next boot. Its `show system hardware` lists the cards,
+ * their limits and the rings configured.
+ */
+export function CardRingsCard({
+  routerId,
+  editable,
+  onStage,
+}: {
+  routerId: string
+  editable: boolean
+  onStage: (c: import("@/hooks/use-config-changes").ConfigChange) => void
+}) {
+  const { t } = useT()
+  const { data: system } = useSWR<Screen>(routerApi(routerId, "/system"), fetcher, { revalidateOnFocus: false })
+  const { data: grammar } = useSWR<{ modes: { key: string; groups?: { statements: { syntax: string }[] }[] }[] }>(
+    routerApi(routerId, "/config/grammar"),
+    fetcher,
+    { revalidateOnFocus: false },
+  )
+  const { data: tree } = useSWR<{ instances: { path: string[]; lines: { text: string }[] }[] }>(routerApi(routerId, "/config/tree"), fetcher)
+  const [rx, setRx] = useState("")
+  const [tx_, setTx] = useState("")
+  const hw = grammar?.modes.find((m) => m.key === "system > hardware")
+  const offered = !!hw?.groups?.some((g) => g.statements.some((s) => s.syntax.startsWith("rx-ring")))
+  if (!system || !offered) return null
+  const lines = tree?.instances.find((i) => i.path.join(" > ") === "system > hardware")?.lines.map((l) => l.text) ?? []
+  const configured = (w: string) => lines.find((l) => l.startsWith(`${w} `))?.split(/\s+/)[1] ?? null
+  const stage = (w: "rx-ring" | "tx-ring", value: string) => {
+    const v = value.trim()
+    const line = v ? `${w} ${v}` : `no ${w}`
+    onStage({
+      path: ["system", "hardware"],
+      lines: [line],
+      label: v ? t("set {ring} to {n}", { ring: w, n: v }) : t("{ring} back to the card's default", { ring: w }),
+      key: w,
+      warning: tx("It takes effect at the next boot of the router."),
+    })
+  }
+  const row = (w: "rx-ring" | "tx-ring", label: string, value: string, set: (v: string) => void) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="w-48">{label}</span>
+      <Badge variant="outline" className="font-mono">{configured(w) ?? t("card's default")}</Badge>
+      {editable && (
+        <>
+          <Input
+            aria-label={label}
+            value={value}
+            onChange={(e) => set(e.target.value.replace(/[^0-9]/g, ""))}
+            placeholder={t("empty: the card's default")}
+            className="w-48 font-mono"
+            inputMode="numeric"
+          />
+          <Button variant="outline" size="sm" onClick={() => stage(w, value)}>
+            {t("Stage")}
+          </Button>
+        </>
+      )}
+    </div>
+  )
+  return (
+    <Card data-card-rings>
+      <CardHeader>
+        <CardTitle>{t("Card rings")}</CardTitle>
+        <CardDescription>
+          {t("How many packets the dataplane card holds as they arrive (RX) and as they leave (TX). A bigger ring absorbs bursts at the cost of memory; the router refuses a figure its card does not take and says what it takes. It takes effect at the next boot.")}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {row("rx-ring", t("Receive ring (RX)"), rx, setRx)}
+        {row("tx-ring", t("Transmit ring (TX)"), tx_, setTx)}
+        {system.hardware_text && (
+          <details>
+            <summary className="cursor-pointer text-muted-foreground">{t("What the router says about its cards")}</summary>
+            <pre className="bg-muted mt-2 overflow-x-auto rounded p-3 font-mono text-xs">{system.hardware_text}</pre>
+          </details>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

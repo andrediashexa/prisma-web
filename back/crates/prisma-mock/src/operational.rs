@@ -483,11 +483,7 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
             unsupported_sfp_configured: sfp_configured,
             unsupported_sfp_booted: sfp_booted,
             unsupported_sfp_booted_known: true,
-            hardware_text: format!(
-                "unsupported-sfp: {} (booted: {})\n",
-                if sfp_configured { "allow" } else { "refuse" },
-                if sfp_booted { "allow" } else { "refuse" }
-            ),
+            hardware_text: hardware_text(&st, sfp_configured, sfp_booted),
             boot_time: ts(boot),
             dataplane_started: ts(dataplane),
             control_plane_started: ts(boot + chrono::Duration::seconds(50)),
@@ -1337,4 +1333,20 @@ mod tests {
         }
         assert!(load[4].busy_ratio > 0.35, "the last worker runs near saturation: {:?}", load[4]);
     }
+}
+
+/// `show system hardware` (0.151.2, #69; the cards and their rings since 0.161.12, #712).
+fn hardware_text(st: &crate::state::State, sfp_configured: bool, sfp_booted: bool) -> String {
+    let word = |on: bool| if on { "allow" } else { "refuse" };
+    let mut t = format!("unsupported-sfp: {} (booted: {})\n", word(sfp_configured), word(sfp_booted));
+    if release_at_least((0, 161, 12)) {
+        let (driver, lo, hi, step) = crate::config::RING_CARD;
+        let ring = |w: &str| st.running.ring(w).map_or("default (1024)".to_string(), |n| n.to_string());
+        t.push_str(&format!(
+            "\nCards the dataplane claims:\n  0000:03:00.0  8086:10fb  {driver}  rings {lo} to {hi} in steps of {step}\n    rx-ring: {}\n    tx-ring: {}\n",
+            ring("rx-ring"),
+            ring("tx-ring")
+        ));
+    }
+    t
 }
