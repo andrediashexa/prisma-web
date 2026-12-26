@@ -61,3 +61,25 @@ export const SCHEDULE_FROM: [number, number, number] = [0, 159, 0]
 
 /** The capture of one subscriber and traffic by prefix set (Prisma 0.161.0, prismarouting #706 and #701; #140). */
 export const CAPTURE_FROM: [number, number, number] = [0, 161, 0]
+
+/**
+ * A `system cpu` or `system memory` commit on a router whose dataplane runs no longer hands the
+ * management card to DPDK (Prisma 0.161.16, prismarouting #712, #158). Before it, such a commit on
+ * a live box could cost the box its management.
+ */
+export const LIVE_TUNING_SAFE_FROM: [number, number, number] = [0, 161, 16]
+
+/** The modes whose commit runs the tuner on the live box. */
+export const LIVE_TUNING_MODES = ["system > cpu", "system > memory"]
+
+type TreeInstance = { path: string[]; lines: { text: string }[] }
+
+/** The live-tuning modes whose lines differ between the running and the candidate configuration. */
+export function liveTuningTouched(running: TreeInstance[], candidate: TreeInstance[]): string[] {
+  const lines = (all: TreeInstance[], mode: string) =>
+    all
+      .filter((i) => i.path.join(" > ") === mode)
+      .flatMap((i) => i.lines.map((l) => l.text))
+      .join("\n")
+  return LIVE_TUNING_MODES.filter((m) => lines(running, m) !== lines(candidate, m))
+}

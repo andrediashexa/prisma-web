@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { applyLines, routerId, undoLastCommit } from "./helpers"
+import { applyLines, linesRouterId, routerId, undoLastCommit } from "./helpers"
 
 test("a VTY refusal shows the path and the line it refers to", async ({ page }) => {
   await applyLines(page, "interface lan0", "mtu 1000")
@@ -47,4 +47,27 @@ test("the pending-commit banner counts down and goes away once confirmed", async
   } finally {
     await undoLastCommit(page.request)
   }
+})
+
+test("a system memory change on a router before Prisma 0.161.16 is said to risk its management, and acknowledged (#158)", async ({ page }) => {
+  // The line-only mock reports 0.149.26: a system cpu or memory commit there runs the tuner live.
+  await page.goto(`/routers/${linesRouterId()}/config`)
+  await page.getByRole("button", { name: "New change" }).click()
+  await page.locator("#edit-path").fill("system / memory")
+  await page.locator("#edit-lines").fill("hugepages 8")
+  await page.getByRole("button", { name: "Apply to candidate" }).click()
+  await expect(page.getByText("Applied to this candidate")).toBeVisible()
+  await page.getByRole("button", { name: "Review and apply" }).click()
+  const dialog = page.getByRole("dialog")
+  const risk = dialog.locator("[data-live-tuning]")
+  await expect(risk).toContainText("This change can cost the router its management")
+  await expect(risk).toContainText("system > memory")
+  const apply = dialog.getByRole("button", { name: /^Apply/ })
+  await expect(apply).toBeDisabled()
+  await risk.getByRole("switch", { name: "I understand the risk" }).click()
+  await expect(apply).toBeEnabled()
+  // Nothing is committed.
+  await dialog.getByRole("button", { name: "Back" }).click()
+  await page.getByRole("button", { name: "Discard" }).click()
+  await expect(page.getByRole("button", { name: "New change" })).toBeVisible()
 })

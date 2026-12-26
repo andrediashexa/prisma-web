@@ -1660,4 +1660,7 @@ export const pt: Record<string, string> = {
   "The router applies this setting at its next boot from the saved configuration only.": "O roteador aplica esta configuração no próximo boot, e só a partir da configuração salva.",
   "Save for boot": "Salvar para o boot",
   "Configuration saved": "Configuração salva",
+  "This change can cost the router its management": "Esta mudança pode tirar a gerência do roteador",
+  "On a router running Prisma before 0.161.16, committing {modes} while the dataplane runs can hand the management card to the dataplane, and the router stops answering on it. Upgrade the router first, or make this change at a window with console access.": "Num roteador com Prisma anterior à 0.161.16, commitar {modes} com o dataplane rodando pode entregar a placa de gerência ao dataplane, e o roteador para de responder por ela. Atualize o roteador antes, ou faça esta mudança numa janela com acesso ao console.",
+  "I understand the risk": "Entendo o risco",
 }
