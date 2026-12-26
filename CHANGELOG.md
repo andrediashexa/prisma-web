@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.78.5 - Prisma 0.161.17 — 2026-12-26
+
+### Internal
+- prisma-web follows Prisma 0.161.17 (#159), which changes only the router project's lab, tests and tools; the API is unchanged. The contract is pinned at v0.161.17, and the main mock and the SD-WAN branch mock report 0.161.17.
+
 ## 0.78.4 - A CPU or memory change can cost an older router its management — 2026-12-26
 
 ### Fixed
