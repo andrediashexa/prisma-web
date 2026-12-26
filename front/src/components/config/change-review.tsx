@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useFleetStatus } from "@/hooks/use-routers"
 import { api, ApiError, errorMessage } from "@/lib/api"
-import { releaseAtLeast, SCHEDULE_FROM } from "@/lib/release"
+import { LIVE_TUNING_SAFE_FROM, liveTuningTouched, releaseAtLeast, SCHEDULE_FROM } from "@/lib/release"
 import { tx } from "@/lib/i18n"
 import { MOMENT_EXAMPLES, momentProblem } from "@/lib/schedule"
 import {
@@ -97,6 +97,11 @@ export function ChangeReview({
   // `commit at <when>` (Prisma 0.159.0, #117): the router applies it by itself, as it is.
   const release = useFleetStatus().data?.find((r) => r.id === routerId)?.version?.release
   const [later, setLater] = useState(false)
+  // A system cpu or memory commit on a live box before Prisma 0.161.16 could hand the management
+  // card to the dataplane (#158): said, and acknowledged before Apply.
+  const [tuning, setTuning] = useState<string[]>([])
+  const [tuningAck, setTuningAck] = useState(false)
+  const tuningRisk = !releaseAtLeast(release, LIVE_TUNING_SAFE_FROM)
   const [at, setAt] = useState("")
   const [committing, setCommitting] = useState(false)
   const [commitError, setCommitError] = useState<ApiError | Error | null>(null)
@@ -117,6 +122,8 @@ export function ChangeReview({
     setAcks({ remap: false, cutoff: false, diverge: false })
     setLater(false)
     setAt("")
+    setTuning([])
+    setTuningAck(false)
   }
 
   useEffect(() => {
@@ -134,6 +141,18 @@ export function ChangeReview({
       cancelled = true
     }
   }, [routerId, candidateId])
+
+  useEffect(() => {
+    if (!candidateId || !tuningRisk) return
+    let cancelled = false
+    type Tree = { instances: { path: string[]; lines: { text: string }[] }[] }
+    Promise.all([api.get<Tree>(routerApi(routerId, "/config/tree")), api.get<Tree>(routerApi(routerId, `/config/tree?candidate=${candidateId}`))])
+      .then(([running, cand]) => !cancelled && setTuning(liveTuningTouched(running.instances, cand.instances)))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [routerId, candidateId, tuningRisk])
 
   async function cancel() {
     if (candidateId && !keepCandidateOnCancel) await discardCandidate(routerId, candidateId)
@@ -177,7 +196,7 @@ export function ChangeReview({
   const offerLater = releaseAtLeast(release, SCHEDULE_FROM) && gates.length === 0
   const scheduling = later && offerLater
   const atProblem = scheduling ? momentProblem(at, t) : null
-  const canCommit = !!check?.passed && !!compare?.changed && gatesOk && !committing && !atProblem
+  const canCommit = !!check?.passed && !!compare?.changed && gatesOk && (tuning.length === 0 || tuningAck) && !committing && !atProblem
 
   return (
     <Dialog open={!!candidateId} onOpenChange={(o) => !o && !committing && cancel()}>
@@ -234,6 +253,21 @@ export function ChangeReview({
               {check.diagnostics.length === 0 && check.output && (
                 <p className="text-muted-foreground font-mono text-xs">{check.output}</p>
               )}
+            </section>
+          )}
+
+          {tuning.length > 0 && (
+            <section className="space-y-3 rounded-lg border border-red-500/40 bg-red-500/10 p-3" data-live-tuning>
+              <h3 className="flex items-center gap-2 text-sm font-medium text-red-900 dark:text-red-200">
+                <ShieldAlertIcon className="size-4" /> {t("This change can cost the router its management")}
+              </h3>
+              <p className="text-sm">
+                {t("On a router running Prisma before 0.161.16, committing {modes} while the dataplane runs can hand the management card to the dataplane, and the router stops answering on it. Upgrade the router first, or make this change at a window with console access.", { modes: tuning.join(", ") })}
+              </p>
+              <label className="flex items-start gap-3 text-sm">
+                <Switch checked={tuningAck} onCheckedChange={setTuningAck} className="mt-0.5" aria-label={t("I understand the risk")} />
+                <span>{t("I understand the risk")}</span>
+              </label>
             </section>
           )}
 

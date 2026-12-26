@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { peerPathError, releaseAtLeast, vrFamily, vrKey } from "./release.ts"
+import { liveTuningTouched, peerPathError, releaseAtLeast, vrFamily, vrKey } from "./release.ts"
 
 test("a release is compared part by part; an unknown one is not recent", () => {
   assert.ok(releaseAtLeast("0.152.11", [0, 152, 11]))
@@ -27,4 +27,18 @@ test("a virtual router is keyed by its family too, and an old box's 0 is IPv4", 
   const v6 = { interface: "lan0", vr_id: 10, family: 6 }
   assert.notEqual(vrKey(v4), vrKey(v6))
   assert.equal(vrKey({ interface: "lan0", vr_id: 10, family: 0 }), vrKey(v4))
+})
+
+test("a commit that changes system cpu or memory is told apart from one that does not (#158)", () => {
+  const running = [
+    { path: ["system", "cpu"], lines: [{ text: "workers 3-7" }] },
+    { path: ["system", "hardware"], lines: [{ text: "rx-ring 1024" }] },
+  ]
+  assert.deepEqual(liveTuningTouched(running, running), [])
+  const ring = [running[0], { path: ["system", "hardware"], lines: [{ text: "rx-ring 2048" }] }]
+  assert.deepEqual(liveTuningTouched(running, ring), [], "the rings do not run the tuner live")
+  const cpu = [{ path: ["system", "cpu"], lines: [{ text: "workers 2-7" }] }, running[1]]
+  assert.deepEqual(liveTuningTouched(running, cpu), ["system > cpu"])
+  const memory = [...running, { path: ["system", "memory"], lines: [{ text: "hugepages 8" }] }]
+  assert.deepEqual(liveTuningTouched(running, memory), ["system > memory"], "a mode added counts")
 })

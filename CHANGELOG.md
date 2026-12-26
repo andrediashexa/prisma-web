@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.78.4 - A CPU or memory change can cost an older router its management — 2026-12-26
+
+### Fixed
+- Before committing a change to the router's CPU or memory settings, prisma-web warns when the router runs a Prisma older than 0.161.16, and asks you to acknowledge the risk before Apply (#158). On those releases such a commit, made while the dataplane runs, can hand the management card to the dataplane, and the router stops answering on it; Prisma 0.161.16 fixes it. Other changes, and routers at 0.161.16 or later, are not asked.
+
+### Internal
+- The contract is pinned at v0.161.16 (no contract change); the main mock and the SD-WAN branch mock report 0.161.16.
+
 ## 0.78.3 - Prisma 0.161.15 — 2026-12-25
 
 ### Internal
