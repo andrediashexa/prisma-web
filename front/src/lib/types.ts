@@ -87,6 +87,10 @@ export interface VersionInfo {
   frr_version: string
   hostname: string
   api_transport: string
+  /** `show license` (Prisma 0.161.19, #163): the SPDX identifier; empty before it. */
+  license?: string
+  source_url?: string
+  donate_url?: string
 }
 
 export interface SystemInfo {

@@ -64,6 +64,8 @@ export interface InterfaceConfig {
   vlanInner: string
   linuxName: string
   macAddress: string
+  /** `mpls` (Prisma 0.161.19, #163): labelled packets are let in on the interface, in the dataplane and on its Linux pair. */
+  mpls: boolean
   members: string[]
   lacpMode: LacpMode
   lacpRate: LacpRate
@@ -98,6 +100,7 @@ export const emptyInterface = (name: string): InterfaceConfig => ({
   vlanInner: "",
   linuxName: "",
   macAddress: "",
+  mpls: false,
   members: [],
   lacpMode: "",
   lacpRate: "",
@@ -112,6 +115,10 @@ function read(c: InterfaceConfig, line: string): boolean {
   const w = line.split(/\s+/)
   const rest = (n: number) => w.slice(n).join(" ")
   // Before the switch: its `ipv6` case takes addresses only (the suppress-ra line was never read, #61).
+  if (line === "mpls") {
+    c.mpls = true
+    return true
+  }
   if (line === "ipv6 nd suppress-ra") {
     c.suppressRa = true
     return true
@@ -252,6 +259,7 @@ export function interfaceLines(old: InterfaceConfig, cur: InterfaceConfig): stri
   swap(out, vlan(old), vlan(cur), (v) => `vlan ${v}`)
   swap(out, old.linuxName, cur.linuxName.trim(), (v) => `linux-name ${v}`)
   swap(out, old.macAddress, cur.macAddress.trim().toLowerCase(), (v) => `mac-address ${v}`)
+  if (cur.mpls !== old.mpls) out.push(cur.mpls ? "mpls" : "no mpls")
   if (cur.bundle) {
     lists(out, old.members, cur.members, (m) => `member ${m}`)
     swap(out, old.lacpMode, cur.lacpMode, (v) => `lacp mode ${v}`)
@@ -303,7 +311,7 @@ export function readInterfacesTyped(typed: TypedInterface[], instances: Instance
 }
 
 /** Lines GetConfig types: they never show among an interface's others in the typed form. */
-const TYPED_LINE = /^(no )?(description|mtu|tcp-mss|shutdown|ipv[46] address|dhcp default-route distance|pppoe|vrf|cgnat|urpf|vlan|linux-name|mac-address|ipv6 nd suppress-ra|ipv6 nd nat64)\b/
+const TYPED_LINE = /^(no )?(description|mtu|tcp-mss|shutdown|ipv[46] address|dhcp default-route distance|pppoe|vrf|cgnat|urpf|vlan|linux-name|mac-address|ipv6 nd suppress-ra|ipv6 nd nat64)\b|^mpls$/
 
 function typedFields(t: TypedInterface) {
   return {
@@ -331,6 +339,7 @@ function typedFields(t: TypedInterface) {
     vlanInner: n2s(t.vlan_inner),
     linuxName: t.linux_name,
     macAddress: t.mac_address,
+    mpls: !!t.mpls,
   }
 }
 
@@ -362,6 +371,7 @@ export function typedInterfaceFields(a: InterfaceConfig, b: InterfaceConfig): st
   if (b.vlan !== a.vlan || b.vlanInner !== a.vlanInner) out.push("vlan")
   if (b.linuxName.trim() !== a.linuxName) out.push("linux_name")
   if (b.macAddress.trim().toLowerCase() !== a.macAddress) out.push("mac_address")
+  if (b.mpls !== a.mpls) out.push("mpls")
   return out
 }
 
@@ -393,6 +403,7 @@ export function toTypedInterface(c: InterfaceConfig): Partial<TypedInterface> & 
     vlan_inner: s2n(c.vlanInner),
     linux_name: c.linuxName.trim(),
     mac_address: c.macAddress.trim().toLowerCase(),
+    mpls: c.mpls,
   }
 }
 

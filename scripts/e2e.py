@@ -346,6 +346,36 @@ def interface_form_checks(admin, R):
         admin.delete(C)
 
 
+def mpls_checks(admin, R):
+    """MPLS on an interface and `show license` (Prisma 0.161.19, prismarouting #733 and #735; #163)."""
+    st, v = admin.get(f"{R}/version")
+    check(st == 200 and v.get("license") == "GPL-3.0-or-later" and v.get("source_url", "").startswith("https://")
+          and v.get("donate_url", "").startswith("https://"), "GetVersion carries show license: the license, the source and the donation link", v)
+    st, c = admin.post(f"{R}/config/candidates")
+    cid = c["candidate_id"]
+    C, T = f"{R}/config/candidates/{cid}", f"{R}/config/typed/{cid}"
+    try:
+        st, b = admin.post(f"{T}/set", {"interface": {"name": "lan0", "mpls": True}, "fields": ["mpls"]})
+        check(st == 200 and b["lines"] == ["mpls"] and b["path"] == ["interface lan0"], "SetConfig turns mpls on as a field", b)
+        st, t = admin.get(f"{R}/config/typed?areas=interfaces&candidate={cid}")
+        lan = next((i for i in (t or {}).get("interfaces", []) if i["name"] == "lan0"), {})
+        check(st == 200 and lan.get("mpls") is True, "the candidate reads mpls back as a typed field", lan)
+        st, tr = admin.get(f"{R}/config/tree?candidate={cid}")
+        inst = {tuple(i["path"]): i for i in (tr or {}).get("instances", [])}
+        line = next((l for l in (inst.get(("interface lan0",)) or {}).get("lines", []) if l["text"] == "mpls"), None)
+        check(line is not None and line["statement"], "mpls reads back in the tree as a statement of the grammar", line)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface lan0"], "lines": ["no mpls"]})
+        check(st == 200, "no mpls takes it away, as a line", b)
+        st, b = admin.post(f"{C}/edit", {"path": ["interface lan0"], "lines": ["mpls ldp"]})
+        check(st == 422, "mpls takes no word after it on an interface", b)
+        st, g = admin.get(f"{R}/config/grammar")
+        text = __import__("json").dumps(g)
+        check(st == 200 and "mpls ldp" in text and "labeled-unicast" in text,
+              "the structured editor's grammar offers mpls ldp and the labeled-unicast families (0.161.20)", st)
+    finally:
+        admin.delete(C)
+
+
 TYPED_SECRET = "e2e-Secret-46"
 
 
@@ -2487,7 +2517,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.161.18"), "the main mock reports 0.161.18 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.161.21"), "the main mock reports 0.161.21 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
@@ -3019,6 +3049,7 @@ def main():
         config_model_checks(admin, R)
         routing_form_checks(admin, R)
         interface_form_checks(admin, R)
+        mpls_checks(admin, R)
         typed_form_checks(admin, R)
         clear_checks(admin, R, router_id)
         log_watch_checks(admin, R, router_id)

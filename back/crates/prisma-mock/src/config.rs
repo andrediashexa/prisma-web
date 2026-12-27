@@ -972,6 +972,11 @@ fn check_static(path: &[String], line: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// `mpls` on an interface from 0.161.19 (prismarouting #733, #163).
+pub fn mpls() -> bool {
+    cfg!(test) || crate::operational::release_at_least((0, 161, 19))
+}
+
 pub fn is_bundle(name: &str) -> bool {
     name.strip_prefix("bond").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -1001,6 +1006,8 @@ const SINGLE: &[&[&str]] = &[
 const MULTI: &[&[&str]] = &[
     &["member"],
     &["ipv6", "nd", "suppress-ra"],
+    // Labels forwarded on the interface (0.161.19, prismarouting #733).
+    &["mpls"],
     // PREF64 (0.150.2, #61): one line per NAT64 prefix the advertisements carry.
     &["ipv6", "nd", "nat64"],
     &["ip", "ospf"],
@@ -1077,6 +1084,8 @@ fn edit_extra(i: &mut Iface, path: &[String], line: &str) -> Result<(), Refusal>
             }
             (["linux-name"] | ["member"], [_]) => true,
             (["ipv6", "nd", "suppress-ra"], []) => true,
+            (["mpls"], []) => mpls(),
+            (["mpls"], _) => false,
             (["ipv6", "nd", "nat64"], [p]) => p.split_once('/').is_some_and(|(a, l)| {
                 a.parse::<std::net::Ipv6Addr>().is_ok() && l.parse::<u8>().is_ok_and(|l| l <= 128)
             }),

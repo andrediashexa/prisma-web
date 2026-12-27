@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { liveTuningTouched, peerPathError, releaseAtLeast, vrFamily, vrKey } from "./release.ts"
+import { liveTuningTouched, MPLS_FROM, peerPathError, releaseAtLeast, vrFamily, vrKey, webLink } from "./release.ts"
 
 test("a release is compared part by part; an unknown one is not recent", () => {
   assert.ok(releaseAtLeast("0.152.11", [0, 152, 11]))
@@ -41,4 +41,15 @@ test("a commit that changes system cpu or memory is told apart from one that doe
   assert.deepEqual(liveTuningTouched(running, cpu), ["system > cpu"])
   const memory = [...running, { path: ["system", "memory"], lines: [{ text: "hugepages 8" }] }]
   assert.deepEqual(liveTuningTouched(running, memory), ["system > memory"], "a mode added counts")
+})
+
+test("show license's links are kept only when they are web addresses (#163)", () => {
+  assert.equal(webLink("https://github.com/example/prisma"), "https://github.com/example/prisma")
+  assert.equal(webLink("HTTP://example.com/donate"), "HTTP://example.com/donate")
+  assert.equal(webLink("javascript:alert(1)"), undefined)
+  assert.equal(webLink("//example.com"), undefined)
+  assert.equal(webLink(""), undefined)
+  assert.equal(webLink(undefined), undefined)
+  assert.ok(releaseAtLeast("0.161.19", MPLS_FROM))
+  assert.ok(!releaseAtLeast("0.161.18-mock", MPLS_FROM))
 })

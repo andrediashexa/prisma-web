@@ -427,6 +427,10 @@ impl OperationalService for OperationalSvc {
             frr_version: "10.3".into(),
             hostname: self.hostname.clone(),
             api_transport: "vpp_papi".into(),
+            // `show license` from 0.161.19 (prismarouting #735).
+            license: if release_at_least((0, 161, 19)) { "GPL-3.0-or-later".into() } else { String::new() },
+            source_url: if release_at_least((0, 161, 19)) { "https://github.com/andrediashexa/prismarouting".into() } else { String::new() },
+            donate_url: if release_at_least((0, 161, 19)) { "https://example.com/donate".into() } else { String::new() },
             ..Default::default()
         }))
     }

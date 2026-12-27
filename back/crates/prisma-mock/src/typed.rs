@@ -260,6 +260,8 @@ fn interface(i: &crate::config::Iface) -> InterfaceConfig {
         pppoe_password_set: crate::wan::pppoe_value(i, "password").is_some(),
         pppoe_service_name: crate::wan::pppoe_value(i, "service-name").unwrap_or_default().into(),
         pppoe_distance: crate::wan::pppoe_distance(i),
+        // 0.161.19 (prismarouting #733): labels forwarded on the interface.
+        mpls: i.extra.iter().any(|l| l == "mpls"),
         ..Default::default()
     }
 }
@@ -632,10 +634,10 @@ fn list(out: &mut Vec<String>, old: &[String], new: &[String], line: impl Fn(&st
     }
 }
 
-const IFACE_FIELDS: [&str; 22] = [
+const IFACE_FIELDS: [&str; 23] = [
     "description", "mtu", "shutdown", "ipv4", "ipv6", "cgnat_role", "vrf", "linux_name", "vlan", "mac_address", "urpf",
     "router_advertisements", "name", "pref64", "tcp_mss", "ipv4_dhcp", "dhcp_distance", "ipv4_pppoe", "pppoe_username",
-    "pppoe_password", "pppoe_service_name", "pppoe_distance",
+    "pppoe_password", "pppoe_service_name", "pppoe_distance", "mpls",
 ];
 
 pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Result<Plan, Usage> {
@@ -672,6 +674,9 @@ pub fn set_interface(c: &Config, i: &InterfaceConfig, fields: &[String]) -> Resu
             "tcp_mss" if !crate::tunnels::typed() => return usage("unknown field tcp_mss"),
             "tcp_mss" if i.tcp_mss != 0 && !(536..=9000).contains(&i.tcp_mss) => return usage(format!("% tcp-mss {}: 536 to 9000", i.tcp_mss)),
             "tcp_mss" if i.tcp_mss != cur.tcp_mss => out.push(if i.tcp_mss == 0 { "no tcp-mss".into() } else { format!("tcp-mss {}", i.tcp_mss) }),
+            // 0.161.19 (prismarouting #733).
+            "mpls" if !crate::config::mpls() => return usage("unknown field mpls"),
+            "mpls" if i.mpls != cur.mpls => out.push(if i.mpls { "mpls" } else { "no mpls" }.into()),
             // 0.156.14 (#631).
             "ipv4_dhcp" | "dhcp_distance" if !crate::wan::dhcp() => return usage(format!("unknown field {f}")),
             "ipv4_dhcp" if i.ipv4_dhcp != cur.ipv4_dhcp => out.push(if i.ipv4_dhcp { "ipv4 address dhcp" } else { "no ipv4 address dhcp" }.into()),
@@ -1273,6 +1278,18 @@ mod tests {
         apply(&mut c, &p);
         let w = interface(c.iface("wan0").unwrap());
         assert_eq!((w.cgnat_role.as_str(), w.vrf, w.router_advertisements), ("outside", 5, false));
+    }
+
+    #[test]
+    fn mpls_is_a_field_read_back_and_taken_away() {
+        let mut c = Config::seed("x");
+        let i = InterfaceConfig { name: "lan0".into(), mpls: true, ..Default::default() };
+        let p = set_interface(&c, &i, &s(&["mpls"])).ok().unwrap();
+        assert_eq!(p.shown, ["mpls"]);
+        apply(&mut c, &p);
+        assert!(interface(c.iface("lan0").unwrap()).mpls, "read back as the field");
+        let p = set_interface(&c, &InterfaceConfig { name: "lan0".into(), ..Default::default() }, &s(&["mpls"])).ok().unwrap();
+        assert_eq!(p.shown, ["no mpls"]);
     }
 
     #[test]

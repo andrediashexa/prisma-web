@@ -69,6 +69,12 @@ export const CAPTURE_FROM: [number, number, number] = [0, 161, 0]
  */
 export const LIVE_TUNING_SAFE_FROM: [number, number, number] = [0, 161, 16]
 
+/** `mpls` on an interface and `show license` in GetVersion (Prisma 0.161.19, prismarouting #733 and #735; #163). */
+export const MPLS_FROM: [number, number, number] = [0, 161, 19]
+
+/** A link the router sent (`show license`'s source and donation), only when it is a web address: never `javascript:`. */
+export const webLink = (u?: string) => (u && /^https?:\/\//i.test(u) ? u : undefined)
+
 /** The modes whose commit runs the tuner on the live box. */
 export const LIVE_TUNING_MODES = ["system > cpu", "system > memory"]
 

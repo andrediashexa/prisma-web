@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { fetcher } from "@/lib/api"
 import { formatBytes, formatNumber, formatPercent, formatUptime, isIpv6, isLinkLocal } from "@/lib/format"
 import { restartNote } from "@/lib/start-cause"
+import { webLink } from "@/lib/release"
 import {
   routerApi,
   type RouterInterface,
@@ -46,6 +47,24 @@ export function RouterStatsWidget({ routerId }: { routerId: string }) {
           ver && (
             <span className="flex flex-wrap items-center gap-1.5">
               Prisma {ver.release}
+              {/* `show license` (Prisma 0.161.19, prismarouting #735, #163). */}
+              {ver.license && (
+                <a
+                  href={webLink(ver.source_url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline-offset-2 hover:underline"
+                  title={t("Free software: no key needed. The link opens its source.")}
+                  data-license
+                >
+                  {ver.license}
+                </a>
+              )}
+              {webLink(ver.donate_url) && (
+                <a href={webLink(ver.donate_url)} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline" data-donate>
+                  {t("support the maintainer")}
+                </a>
+              )}
               {restartNote(sys) && (
                 <Badge variant={restartNote(sys)!.tone === "destructive" ? "destructive" : "outline"} title={t(restartNote(sys)!.long)}>
                   {t(restartNote(sys)!.short)}
