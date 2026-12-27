@@ -272,6 +272,11 @@ impl Config {
         }
     }
 
+    /// The blocks whose first path element starts with `head` (`mpls ldp`, `mpls traffic-eng tunnel `).
+    pub fn blocks_starting(&self, head: &str) -> Vec<&Block> {
+        self.blocks.iter().filter(|b| b.path.first().is_some_and(|p| p.starts_with(head))).collect()
+    }
+
     pub fn block(&self, path: &[&str]) -> Option<&Block> {
         self.blocks.iter().find(|b| b.path.iter().map(String::as_str).eq(path.iter().copied()))
     }

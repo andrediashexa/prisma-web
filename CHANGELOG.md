@@ -16,6 +16,17 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.82.0 - The MPLS page — 2026-12-27
+
+### Added
+- Routing > MPLS (#164): the LDP neighbours, where they were discovered and the labels bound to each prefix, the label table (who gave each label, its next hop and whether it swaps or pops), and the RSVP-TE tunnels this router is the head, a transit or the tail of, with their labels in and out. Read from Prisma's GetMpls (0.162.2) and ListRsvpTunnels (0.162.1), refreshed every 15 seconds, for every account
+- A silent ldpd is said as LDP not configured, never as "no neighbour"; label 3 (implicit null) shows as "pop"; a router before 0.162.1 gets a note that MPLS needs it
+- The structured editor offers `mpls traffic-eng router-id` and `mpls traffic-eng tunnel <name>` (Prisma 0.162.1) from the coverage map
+
+### Internal
+- Contract pinned at Prisma v0.162.2 (0.162.0 changes no contract); the mocks report 0.162.2 and draw LDP, the label table and the LSPs from their configuration
+- e2e checks for both calls, silent and configured; a UI test for the page
+
 ## 0.81.0 - MPLS on an interface, and the router's license — 2026-12-27
 
 ### Added

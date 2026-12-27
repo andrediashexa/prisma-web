@@ -648,6 +648,22 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         tokio::time::sleep(std::time::Duration::from_secs(u64::from(seconds))).await;
         Ok(Response::new(crate::system_load::measure(chrono::Utc::now(), seconds)))
     }
+    // `show mpls ldp ...` and `show mpls table` (0.162.2, prismarouting #741, #164).
+    async fn get_mpls(&self, _: Request<GetMplsRequest>) -> R<GetMplsResponse> {
+        if !crate::mpls::mpls_enabled() {
+            return Err(Status::unimplemented("GetMpls is not implemented"));
+        }
+        let st = self.shared.state.lock().unwrap();
+        Ok(Response::new(crate::mpls::get_mpls(&st.running)))
+    }
+    // `show mpls traffic-eng tunnel` (0.162.1, prismarouting #740, #164).
+    async fn list_rsvp_tunnels(&self, _: Request<ListRsvpTunnelsRequest>) -> R<ListRsvpTunnelsResponse> {
+        if !crate::mpls::rsvp_enabled() {
+            return Err(Status::unimplemented("ListRsvpTunnels is not implemented"));
+        }
+        let st = self.shared.state.lock().unwrap();
+        Ok(Response::new(crate::mpls::list_rsvp(&st.running)))
+    }
     async fn get_interface_drops(&self, _: Request<GetInterfaceDropsRequest>) -> R<InterfaceDropsReport> {
         if !crate::interface_drops::enabled() {
             return Err(Status::unimplemented("GetInterfaceDrops is not implemented"));

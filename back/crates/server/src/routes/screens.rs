@@ -40,6 +40,10 @@ pub async fn screen(State(st): State<AppState>, _: CurrentUser, Path((id, name))
         "routing-logging" => to_json(&ops.get_routing_logging(req(GetRoutingLoggingRequest {})).await?.into_inner()),
         // Prisma 0.151.5 (#70): what the boot left out.
         "pending-configuration" => to_json(&ops.get_pending_configuration(req(GetPendingConfigurationRequest {})).await?.into_inner()),
+        // Prisma 0.162.2 (prismarouting #741, #164): LDP and the label table, silent told from empty.
+        "mpls" => to_json(&ops.get_mpls(req(GetMplsRequest {})).await?.into_inner()),
+        // Prisma 0.162.1 (prismarouting #740, #164): the RSVP-TE LSPs, as head, transit or tail.
+        "rsvp-tunnels" => to_json(&ops.list_rsvp_tunnels(req(ListRsvpTunnelsRequest {})).await?.into_inner()),
         // Prisma 0.150.10 (#66): states by name.
         "bfd-sessions" => {
             let b = ops.list_bfd_sessions(req(ListBfdSessionsRequest::default())).await?.into_inner();
