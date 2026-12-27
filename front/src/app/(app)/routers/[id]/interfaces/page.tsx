@@ -45,7 +45,7 @@ import {
   type InterfaceConfig,
 } from "@/lib/interface-config"
 import { tx } from "@/lib/i18n"
-import { DHCP_FROM, PPPOE_CLIENT_FROM, releaseAtLeast, TCP_MSS_FROM } from "@/lib/release"
+import { DHCP_FROM, MPLS_FROM, PPPOE_CLIENT_FROM, releaseAtLeast, TCP_MSS_FROM } from "@/lib/release"
 import { useTypedConfig } from "@/lib/typed-config"
 import { roleAtLeast, routerApi, type RouterInterface } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -280,6 +280,7 @@ export default function InterfacesPage() {
         mss={releaseAtLeast(release, TCP_MSS_FROM)}
         dhcp={releaseAtLeast(release, DHCP_FROM)}
         pppoe={releaseAtLeast(release, PPPOE_CLIENT_FROM)}
+        mpls={releaseAtLeast(release, MPLS_FROM)}
         onClose={() => setEditing(null)}
         onSave={(running, cur) => {
           cc.stage(interfaceChange(running, cur, writeTyped))

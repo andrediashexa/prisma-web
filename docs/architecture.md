@@ -292,7 +292,7 @@ sequenceDiagram
 - **Interface forms (#40):** the **Interfaces** tab edits a port (`interface <name>`) or a bundle
   (`interface bond<n>`) in one form: description, MTU, admin state, IPv4 and IPv6 addresses (a
   list per family, dual stack), VRF, CGNAT side, uRPF, `ipv6 nd suppress-ra`, VLAN, Linux name and
-  MAC address, and for a bundle its members, LACP mode and rate and load balancing. A new bundle is
+  MAC address, `mpls` from Prisma 0.161.19 (#163), and for a bundle its members, LACP mode and rate and load balancing. A new bundle is
   created by its first lines. The rest of the mode (OSPF, IS-IS, VRRP) is listed and reached on the
   Settings page (`settings?at=interface <name>`). The form reads the running configuration tree and
   MUST refuse an invalid address before it reaches the box: not an address of the family, a /0, an

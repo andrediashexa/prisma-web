@@ -48,6 +48,7 @@ export function InterfaceForm({
   mss = false,
   dhcp = false,
   pppoe = false,
+  mpls = false,
 }: {
   routerId: string
   /** The box answers SetConfig for interfaces (#46): the form sends fields, not lines. */
@@ -58,6 +59,8 @@ export function InterfaceForm({
   dhcp?: boolean
   /** The box dials by PPPoE on a WAN (Prisma 0.157.5, #109). */
   pppoe?: boolean
+  /** The box takes `mpls` on an interface (Prisma 0.161.19, #163). */
+  mpls?: boolean
   editing: InterfaceEditing | null
   /** Every interface, for overlaps and bundle members. */
   all: InterfaceConfig[]
@@ -337,6 +340,14 @@ export function InterfaceForm({
               <Switch checked={cur.suppressRa} onCheckedChange={(c) => set({ suppressRa: c })} aria-label={t("Suppress router advertisements")} />
               {t("Suppress IPv6 router advertisements")} (<span className="font-mono">ipv6 nd suppress-ra</span>)
             </label>
+            {/* MPLS (Prisma 0.161.19, prismarouting #733): labelled packets let in, in the dataplane and on the Linux pair. */}
+            {(mpls || cur.mpls) && (
+              <label className="flex items-center gap-2 text-sm" data-mpls>
+                <Switch checked={cur.mpls} onCheckedChange={(c) => set({ mpls: c })} aria-label={t("Forward MPLS labels")} />
+                {t("Forward MPLS labels")} (<span className="font-mono">mpls</span>)
+                <span className="text-muted-foreground text-xs">{t("for LDP or BGP labeled-unicast, set on the Settings page")}</span>
+              </label>
+            )}
             {/* PREF64 (Prisma 0.150.2, #61): a subscriber's CLAT learns the NAT64 prefix from the advertisements. */}
             {(!cur.suppressRa || cur.pref64.length > 0) && (
               <div className="max-w-md" data-pref64>

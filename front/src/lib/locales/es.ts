@@ -1713,4 +1713,8 @@ export const es: Record<string, string> = {
   "In Microsoft Entra ID: App registrations, Authentication, platform Web.": "En Microsoft Entra ID: Registros de aplicaciones, Autenticación, plataforma Web.",
   "In Google Cloud: Credentials, OAuth client ID, Web application.": "En Google Cloud: Credenciales, ID de cliente de OAuth, Aplicación web.",
   "Save {provider}": "Guardar {provider}",
+  "Forward MPLS labels": "Reenviar etiquetas MPLS",
+  "for LDP or BGP labeled-unicast, set on the Settings page": "para LDP o BGP labeled-unicast, configurados en la página Configuración",
+  "Free software: no key needed. The link opens its source.": "Software libre: no necesita clave. El enlace abre el código fuente.",
+  "support the maintainer": "apoyar al mantenedor",
 }

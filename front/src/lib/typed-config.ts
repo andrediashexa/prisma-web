@@ -52,6 +52,8 @@ export interface TypedInterface {
   pppoe_service_name?: string
   /** `pppoe default-route distance <1-255>`; 0 is no statement (254). */
   pppoe_distance?: number
+  /** `mpls` (Prisma 0.161.19, prismarouting #733, #163): labels forwarded on the interface. */
+  mpls?: boolean
 }
 
 export interface TypedPool {

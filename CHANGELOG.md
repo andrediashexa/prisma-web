@@ -16,6 +16,17 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.81.0 - MPLS on an interface, and the router's license — 2026-12-27
+
+### Added
+- Interfaces: from Prisma 0.161.19 the form turns MPLS on for a port or bundle (`mpls`, prismarouting #733): labelled packets are let in on it, in the dataplane and on its Linux pair (#163). It is sent as a named field on a router that answers SetConfig, and as the line `mpls` or `no mpls` otherwise; older routers are not offered it
+- The structured editor offers `mpls ldp` and `address-family ipv4|ipv6 labeled-unicast` (Prisma 0.161.19 and 0.161.20) from the coverage map; LDP and BGP labeled-unicast are configured there
+- The router overview shows the license the router reports (`show license`, prismarouting #735), linked to its source, and its donation link. A link the router sends is shown only when it is an http(s) address
+
+### Internal
+- Contract pinned at Prisma v0.161.21 (0.161.21 changes no contract); the mocks report 0.161.21, take `mpls` on an interface and answer `show license`'s fields
+- e2e checks for MPLS as a field and as a line, the new grammar and the license; a UI test for the form and the overview
+
 ## 0.80.0 - A donation link — 2026-12-27
 
 ### Added
