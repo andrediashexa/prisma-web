@@ -168,6 +168,12 @@ the router); when that role is read-only, nobody can change that router through 
 | Real Prisma, **read-only** | `E2E_USER=admin E2E_PASSWORD=… scripts/e2e.py --lab https://<ip>:50051 --lab-profile host/prisma-api` |
 | Documentation and versions | `scripts/check-docs.py` |
 
+## Supporting the project
+
+prisma-web is free software and needs no licence. If it is useful to you and you want to give something
+back, you can buy the maintainer a coffee at <https://buymeacoffee.com/andrediashexa>. Nothing in the
+product asks for it.
+
 ## Contributing
 
 The rules for issues, branches, documentation and releases are in [`CONTRIBUTING.md`](CONTRIBUTING.md).

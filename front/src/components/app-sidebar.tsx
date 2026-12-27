@@ -11,6 +11,7 @@ import {
   FileSearchIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
+  HeartIcon,
   HistoryIcon,
   KeyRoundIcon,
   LayoutDashboardIcon,
@@ -285,6 +286,13 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
                   <Link href="/settings">
                     <KeyRoundIcon /> {t("Change password")}
                   </Link>
+                </DropdownMenuItem>
+                {/* A link and nothing else (#162): prisma-web is free software and asks for nothing. Nothing
+                    is fetched from the donation site; the page only opens it when it is followed. */}
+                <DropdownMenuItem asChild>
+                  <a href="https://buymeacoffee.com/andrediashexa" target="_blank" rel="noopener noreferrer">
+                    <HeartIcon /> {t("Support the project")}
+                  </a>
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onSelect={logout}>
                   <LogOutIcon /> {t("Sign out")}

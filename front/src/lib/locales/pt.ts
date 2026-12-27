@@ -45,6 +45,7 @@ export const pt: Record<string, string> = {
   "{name} pages": "páginas de {name}",
   "Signed in as {name}": "Conectado como {name}",
   "Sign out": "Sair",
+  "Support the project": "Apoiar o projeto",
   "login": "login",
   "login blocked": "login bloqueado",
   "logout": "logout",
