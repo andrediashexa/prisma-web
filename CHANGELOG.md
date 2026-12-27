@@ -16,6 +16,12 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.80.0 - A donation link — 2026-12-27
+
+### Added
+- A "Support the project" entry in the user menu opens the maintainer's Buy Me a Coffee page in a new tab (#162), in English, Portuguese and Spanish. It is a link and nothing else: prisma-web is free software, needs no licence and asks for nothing, and the page fetches nothing from the donation site
+- The repository's Sponsor button (`.github/FUNDING.yml`) and a short README section carry the same link
+
 ## 0.79.0 - Sign in with Microsoft or Google — 2026-12-27
 
 ### Added
