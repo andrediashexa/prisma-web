@@ -12,6 +12,7 @@ const PAGES = [
   { label: "IS-IS", path: "/isis", shows: "IS-IS" },
   { label: "BFD", path: "/bfd", shows: "Add a profile" },
   { label: "VRRP", path: "/vrrp", shows: "VRRP" },
+  { label: "MPLS", path: "/mpls", shows: "Label table" },
   { label: "Logging", path: "/logging", shows: "bgpd" },
 ]
 

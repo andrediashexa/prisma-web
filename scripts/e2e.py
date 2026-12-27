@@ -374,6 +374,35 @@ def mpls_checks(admin, R):
               "the structured editor's grammar offers mpls ldp and the labeled-unicast families (0.161.20)", st)
     finally:
         admin.delete(C)
+    mpls_screen_checks(admin, R)
+
+
+def mpls_screen_checks(admin, R):
+    """GetMpls and ListRsvpTunnels (Prisma 0.162.2 and 0.162.1, prismarouting #741 and #740; #164), as screens."""
+    st, m = admin.get(f"{R}/screens/mpls")
+    check(st == 200 and m.get("ldp_unreadable") is True and not m.get("ldp_neighbors") and m.get("labels_unreadable") is not True,
+          "GetMpls: with no mpls ldp, ldpd is silent (ldp_unreadable), not 'no neighbour'", m)
+    st, r = admin.get(f"{R}/screens/rsvp-tunnels")
+    check(st == 200 and not r.get("lsps"), "ListRsvpTunnels: no tunnel, no LSP", r)
+    chk, st, b = commit_lines(admin, R, [(["mpls ldp"], ["router-id 192.0.2.1"]), (["mpls traffic-eng tunnel e2e-te"], ["destination 203.0.113.2"])],
+                              "e2e: LDP and an RSVP-TE tunnel", acknowledge_diverge=True)
+    check(st == 200, "mpls ldp and mpls traffic-eng tunnel are committed as blocks", b)
+    try:
+        st, m = admin.get(f"{R}/screens/mpls")
+        n = (m.get("ldp_neighbors") or [{}])[0]
+        check(st == 200 and m.get("ldp_unreadable") is False and n.get("state") == "OPERATIONAL" and m.get("ldp_discovery")
+              and any(x["local_label"] == "imp-null" for x in m.get("ldp_bindings", [])) and any(l.get("out_labels") for l in m.get("labels", [])),
+              "GetMpls: the neighbour, discovery, bindings (imp-null kept as said) and the label table", m)
+        st, r = admin.get(f"{R}/screens/rsvp-tunnels")
+        lsps = {l["role"]: l for l in (r or {}).get("lsps", [])}
+        head = lsps.get("ingress", {})
+        check(st == 200 and head.get("name") == "e2e-te" and head.get("destination") == "203.0.113.2" and head.get("state") == "up"
+              and lsps.get("transit", {}).get("label_out") == 3, "ListRsvpTunnels: the tunnel's head LSP, and a transit popping (label 3)", r)
+    finally:
+        chk, st, b = commit_lines(admin, R, [([], ["no mpls ldp", "no mpls traffic-eng tunnel e2e-te"])], "e2e: LDP and the tunnel removed", acknowledge_diverge=True)
+        check(st == 200, "the MPLS blocks are removed", b)
+    st, m = admin.get(f"{R}/screens/mpls")
+    check(st == 200 and m.get("ldp_unreadable") is True, "with mpls ldp removed, ldpd is silent again", m)
 
 
 TYPED_SECRET = "e2e-Secret-46"
@@ -2517,7 +2546,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.161.21"), "the main mock reports 0.161.21 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.162.2"), "the main mock reports 0.162.2 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
