@@ -17,12 +17,46 @@ export interface CurrentUser {
 export interface UserView {
   id: string
   username: string
+  /** What a Microsoft or Google account is matched by (#161). */
+  email: string | null
+  /** The providers whose accounts are linked. */
+  sso: SsoProvider[]
   role: Role
   disabled: boolean
   must_change_password: boolean
   created_at: string
   last_login_at: string | null
   active_sessions: number
+}
+
+export type SsoProvider = "microsoft" | "google"
+
+/** A provider the sign-in page offers (#161). */
+export interface SsoOffered {
+  provider: SsoProvider
+  label: string
+}
+
+export interface SsoProviderView {
+  provider: SsoProvider
+  label: string
+  enabled: boolean
+  client_id: string
+  /** Whether a secret is stored; the secret itself never comes back. */
+  has_secret: boolean
+  tenant: string
+  allowed_domains: string[]
+  auto_create: boolean
+  default_role: Role
+  redirect_uri: string | null
+  offered: boolean
+}
+
+export interface SsoView {
+  public_url: string
+  providers: SsoProviderView[]
+  /** Providers the stack points at the simulated one (tests only). */
+  simulated: SsoProvider[]
 }
 
 export interface AuditEntry {

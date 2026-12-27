@@ -15,6 +15,10 @@ use crate::AppState;
 pub struct UserView {
     id: Uuid,
     username: String,
+    /// What a Microsoft or Google account is matched by (#161).
+    email: Option<String>,
+    /// The providers whose accounts are linked to this user.
+    sso: Vec<String>,
     role: Role,
     disabled: bool,
     must_change_password: bool,
@@ -24,7 +28,9 @@ pub struct UserView {
 }
 
 const SELECT_USERS: &str = "
-    SELECT u.id, u.username, u.role, u.disabled, u.must_change_password, u.created_at, u.last_login_at,
+    SELECT u.id, u.username, u.email,
+           ARRAY(SELECT DISTINCT i.provider FROM user_identities i WHERE i.user_id = u.id ORDER BY i.provider) AS sso,
+           u.role, u.disabled, u.must_change_password, u.created_at, u.last_login_at,
            (SELECT count(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > now()) AS active_sessions
       FROM users u";
 
@@ -41,6 +47,33 @@ pub struct CreateUser {
     username: String,
     password: String,
     role: Role,
+    #[serde(default)]
+    email: Option<String>,
+}
+
+/// An email as typed: trimmed, lowercase; empty is none.
+fn normalize_email(e: Option<&str>) -> AppResult<Option<String>> {
+    let Some(e) = e.map(str::trim).filter(|e| !e.is_empty()) else { return Ok(None) };
+    let e = e.to_lowercase();
+    let ok = e.len() <= 254
+        && e.split_once('@').is_some_and(|(l, d)| !l.is_empty() && d.contains('.') && !d.starts_with('.') && !d.ends_with('.'))
+        && e.matches('@').count() == 1
+        && !e.chars().any(|c| c.is_whitespace() || c.is_control());
+    if ok { Ok(Some(e)) } else { Err(AppError::BadRequest(format!("'{e}' is not an email"))) }
+}
+
+async fn email_free(st: &AppState, email: &Option<String>, except: Option<Uuid>) -> AppResult<()> {
+    if let Some(e) = email {
+        let taken: Option<String> = sqlx::query_scalar("SELECT username FROM users WHERE lower(email) = $1 AND id IS DISTINCT FROM $2")
+            .bind(e)
+            .bind(except)
+            .fetch_optional(&st.db)
+            .await?;
+        if let Some(u) = taken {
+            return Err(AppError::Conflict(format!("the email {e} is already {u}'s")));
+        }
+    }
+    Ok(())
 }
 
 pub async fn create(
@@ -53,17 +86,20 @@ pub async fn create(
     let username = req.username.trim().to_string();
     auth::validate_username(&username)?;
     auth::validate_password(&req.password)?;
+    let email = normalize_email(req.email.as_deref())?;
+    email_free(&st, &email, None).await?;
     let hash = auth::hash_password(req.password).await?;
 
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO users (username, password_hash, role, must_change_password)
-         VALUES ($1, $2, $3, TRUE)
+        "INSERT INTO users (username, password_hash, role, must_change_password, email)
+         VALUES ($1, $2, $3, TRUE, $4)
          ON CONFLICT DO NOTHING
          RETURNING id",
     )
     .bind(&username)
     .bind(hash)
     .bind(req.role)
+    .bind(&email)
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(|| AppError::Conflict(format!("a user '{username}' already exists")))?;
@@ -72,7 +108,7 @@ pub async fn create(
         &st.db,
         Entry::by(&user, &meta, "user.create")
             .target(&username)
-            .details(json!({ "role": req.role })),
+            .details(json!({ "role": req.role, "email": email })),
     )
     .await;
     Ok((StatusCode::CREATED, Json(fetch(&st, id).await?)))
@@ -83,6 +119,8 @@ pub struct UpdateUser {
     role: Option<Role>,
     disabled: Option<bool>,
     password: Option<String>,
+    /// An email; empty removes it (#161).
+    email: Option<String>,
 }
 
 pub async fn update(
@@ -132,6 +170,21 @@ pub async fn update(
         .execute(&mut *tx)
         .await?;
         changes.insert("password".into(), json!("reset"));
+    }
+
+    if let Some(raw) = req.email.as_deref() {
+        let email = normalize_email(Some(raw))?;
+        if email != before.email {
+            email_free(&st, &email, Some(id)).await?;
+            sqlx::query("UPDATE users SET email = $1, updated_at = now() WHERE id = $2")
+                .bind(&email)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            // The accounts linked through the old email no longer speak for this user.
+            sqlx::query("DELETE FROM user_identities WHERE user_id = $1").bind(id).execute(&mut *tx).await?;
+            changes.insert("email".into(), json!({ "from": before.email, "to": email }));
+        }
     }
 
     if changes.is_empty() {

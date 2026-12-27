@@ -68,6 +68,12 @@ With `COMPOSE_PROFILES=mock` (the default in `.env.example`), the first mock is 
 automatically. The second one is registered under **Routers** with the address
 `https://prisma-mock-2:50051`, the TLS profile `dev/mock` and the server name `prisma-api`.
 
+Users can also sign in with their Microsoft (Entra ID) or Google account (#161): an
+administrator registers the application at the provider and turns it on in Users > Single
+sign-on, as `docs/sso.md` explains. With the `mock` profile, `.env.example` points both providers
+at a simulated one (`sso-mock`) for the tests; an installation MUST NOT set `SSO_GOOGLE_ISSUER` or
+`SSO_MICROSOFT_AUTHORITY`.
+
 The catalog of contents (#130) refreshes daily over HTTPS from Google's, Cloudflare's and AWS's published
 ranges and from RIPEstat (the prefixes each content's autonomous systems announce). On an
 installation without the Internet set `CONTENT_REFRESH=off`: the catalog then holds only the

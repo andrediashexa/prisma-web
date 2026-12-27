@@ -52,6 +52,10 @@ services:
       # The catalog of contents (#130) refreshes daily from the providers' published ranges and
       # RIPEstat; "off" for an installation without the Internet.
       CONTENT_REFRESH: ${CONTENT_REFRESH:-on}
+      # Single sign-on (#161) reads Google's and Microsoft's discovery documents. Leave these
+      # unset: the tests set them to the simulated provider (sso-mock, docs/sso.md).
+      SSO_GOOGLE_ISSUER: ${SSO_GOOGLE_ISSUER:-}
+      SSO_MICROSOFT_AUTHORITY: ${SSO_MICROSOFT_AUTHORITY:-}
       RUST_LOG: ${RUST_LOG:-info,tower_http=info,sqlx=warn}
     volumes:
       # Certificates of the real Prismas: read-only, never inside the image (issue #4).
@@ -218,6 +222,22 @@ services:
       MOCK_HOSTNAME: prisma-lines
       MOCK_NO_TYPED: "1"
     networks: [internal]
+
+  # A simulated Microsoft and Google sign-in for the single sign-on tests (#161): it signs in
+  # whoever the browser says. The browser reaches it on the host's loopback only.
+  sso-mock:
+    profiles: [mock]
+    image: python:3.12-alpine
+    restart: unless-stopped
+    command: ["python3", "-I", "/sso-mock.py"]
+    environment:
+      MOCK_SSO_PUBLIC_URL: http://127.0.0.1:${SSO_MOCK_PORT:-8092}
+      MOCK_SSO_INTERNAL_URL: http://sso-mock:8092
+    volumes:
+      - ./scripts/sso-mock.py:/sso-mock.py:ro
+    ports:
+      - "127.0.0.1:${SSO_MOCK_PORT:-8092}:8092"
+    networks: [edge]
 
 networks:
   # Both networks are dual-stack. ULA prefixes (fd00::/8) are only valid inside the host.

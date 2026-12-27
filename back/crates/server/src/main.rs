@@ -11,6 +11,7 @@ mod limiter;
 mod ping;
 mod registry;
 mod routes;
+mod sso;
 mod telemetry;
 mod tls;
 
