@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input"
 import { api, errorMessage } from "@/lib/api"
 import { useT } from "@/components/i18n-provider"
 
+import { SsoButtons } from "./sso-buttons"
+
 export function LoginForm() {
   const { t } = useT()
   const router = useRouter()
@@ -57,6 +59,7 @@ export function LoginForm() {
             </Button>
           </FieldGroup>
         </form>
+        <SsoButtons />
       </CardContent>
     </Card>
   )

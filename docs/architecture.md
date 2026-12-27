@@ -672,6 +672,18 @@ sequenceDiagram
 | Typed calls made when the review opens, the box's lines shown there | Calling SetConfig at "Add to the changes" | One candidate per review, as for lines: nothing reaches the box before the review, and a reopened change (#10) applies the same calls again. |
 | A third mock with `MOCK_NO_TYPED=1` | A per-test switch on one mock | The mock has no control plane, and a box either has the calls or not: two registered routers keep both paths under test in the same run. |
 
+## Single sign-on
+
+Besides a username and password (argon2, sessions as SHA-256 of the token), users can sign in with
+Microsoft Entra ID or Google by OpenID Connect (#161, `docs/sso.md`). `sso.rs` reads the provider's
+discovery document, sends the browser with `state` (hashed in `sso_pending`, bound to the `pw_sso`
+cookie, used once), `nonce` and PKCE S256, trades the code for the ID token and checks it with
+`jsonwebtoken` against the provider's `jwks_uri`. The account finds its user in `user_identities`,
+else by `users.email`, else a user is created when the provider allows it for its domains. The
+providers' configuration is in `sso_providers` (the client secret never leaves the back end) and
+prisma-web's address in `sso_settings`. The tests use `scripts/sso-mock.py`, a simulated provider,
+only when `SSO_GOOGLE_ISSUER` and `SSO_MICROSOFT_AUTHORITY` point at it.
+
 ## Errors
 
 The back converts the gRPC status into HTTP and passes the `Diagnostics` from

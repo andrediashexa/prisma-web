@@ -3,9 +3,10 @@
 import { useState } from "react"
 import useSWR from "swr"
 import { toast } from "sonner"
-import { KeyRoundIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon, ServerCogIcon, Trash2Icon, UserCheckIcon, UserXIcon } from "lucide-react"
+import { AtSignIcon, KeyRoundIcon, Loader2Icon, UnlinkIcon, MoreHorizontalIcon, PlusIcon, ServerCogIcon, Trash2Icon, UserCheckIcon, UserXIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
+import { SsoSettings } from "@/components/sso-settings"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,6 +63,7 @@ type Dialogs =
   | { kind: "password"; user: UserView }
   | { kind: "delete"; user: UserView }
   | { kind: "access"; user: UserView }
+  | { kind: "email"; user: UserView }
   | null
 
 export default function UsersPage() {
@@ -82,7 +84,7 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader title={t("Users")} description={t("Local accounts with access to this UI")}>
+      <PageHeader title={t("Users")} description={t("Accounts with access to this UI: a password, or a Microsoft or Google account")}>
         <Button onClick={() => setDialog({ kind: "create" })}>
           <PlusIcon /> {t("New user")}
         </Button>
@@ -116,6 +118,7 @@ export default function UsersPage() {
                     <TableCell className="pl-4 font-medium">
                       {u.username}
                       {self && <span className="text-muted-foreground ml-2 text-xs">{t("(you)")}</span>}
+                      {u.email && <div className="text-muted-foreground text-xs font-normal">{u.email}</div>}
                     </TableCell>
                     <TableCell>
                       <Badge variant={u.role === "admin" ? "default" : "secondary"}>{t(ROLE_LABEL[u.role])}</Badge>
@@ -123,6 +126,11 @@ export default function UsersPage() {
                     <TableCell>
                       <div className="flex flex-wrap gap-1.5">
                         {u.disabled ? <Badge variant="destructive">{t("disabled")}</Badge> : <Badge variant="outline">{t("active")}</Badge>}
+                        {u.sso.map((p) => (
+                          <Badge key={p} variant="outline" data-sso-linked={p}>
+                            {p === "google" ? "Google" : "Microsoft"}
+                          </Badge>
+                        ))}
                         {u.must_change_password && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300">{t("temporary password")}</Badge>}
                       </div>
                     </TableCell>
@@ -153,6 +161,24 @@ export default function UsersPage() {
                           <DropdownMenuItem onSelect={() => setDialog({ kind: "password", user: u })}>
                             <KeyRoundIcon /> {t("Reset password")}
                           </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setDialog({ kind: "email", user: u })}>
+                            <AtSignIcon /> {t("Email")}
+                          </DropdownMenuItem>
+                          {u.sso.length > 0 && (
+                            <DropdownMenuItem
+                              onSelect={async () => {
+                                try {
+                                  await api.delete(`/users/${u.id}/identities`)
+                                  await mutate()
+                                  toast.success(t("{name}'s Microsoft and Google accounts unlinked", { name: u.username }))
+                                } catch (err) {
+                                  toast.error(errorMessage(err))
+                                }
+                              }}
+                            >
+                              <UnlinkIcon /> {t("Unlink accounts")}
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem disabled={u.role === "admin"} onSelect={() => setDialog({ kind: "access", user: u })}>
                             <ServerCogIcon /> {t("Router access")}
                           </DropdownMenuItem>
@@ -181,6 +207,7 @@ export default function UsersPage() {
       <CreateUserDialog open={dialog?.kind === "create"} onClose={() => setDialog(null)} onCreated={() => mutate()} />
       <ResetPasswordDialog user={dialog?.kind === "password" ? dialog.user : null} onClose={() => setDialog(null)} onDone={() => mutate()} />
       <RouterAccessDialog user={dialog?.kind === "access" ? dialog.user : null} onClose={() => setDialog(null)} />
+      <EmailDialog user={dialog?.kind === "email" ? dialog.user : null} onClose={() => setDialog(null)} onDone={() => mutate()} />
       <AlertDialog open={dialog?.kind === "delete"} onOpenChange={(o) => !o && setDialog(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -209,7 +236,65 @@ export default function UsersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <SsoSettings />
     </>
+  )
+}
+
+/** A user's email, which a Microsoft or Google account is matched by (#161). */
+function EmailDialog({ user, onClose, onDone }: { user: UserView | null; onClose: () => void; onDone: () => void }) {
+  const { t } = useT()
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!user) return
+    const form = new FormData(e.currentTarget)
+    setPending(true)
+    setError(null)
+    try {
+      await api.patch(`/users/${user.id}`, { email: form.get("email") ?? "" })
+      toast.success(t("{name}'s email saved", { name: user.username }))
+      onDone()
+      onClose()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form onSubmit={submit}>
+          <DialogHeader>
+            <DialogTitle>{t("Email of {name}", { name: user?.username ?? "" })}</DialogTitle>
+            <DialogDescription>
+              {t("A Microsoft or Google account with this email signs in as this user. Changing it unlinks the accounts linked before; empty removes it.")}
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup className="py-4">
+            <Field>
+              <FieldLabel htmlFor="user-email">{t("Email")}</FieldLabel>
+              <Input id="user-email" name="email" type="email" defaultValue={user?.email ?? ""} autoComplete="off" />
+            </Field>
+            {error && <FieldError>{error}</FieldError>}
+          </FieldGroup>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">{t("Cancel")}</Button>
+            </DialogClose>
+            <Button type="submit" disabled={pending}>
+              {pending && <Loader2Icon className="animate-spin" />}
+              {t("Save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -225,7 +310,7 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
     setPending(true)
     setError(null)
     try {
-      await api.post("/users", { username: form.get("username"), password: form.get("password"), role })
+      await api.post("/users", { username: form.get("username"), password: form.get("password"), role, email: form.get("email") || null })
       toast.success(t("User created"))
       onCreated()
       onClose()
@@ -248,6 +333,11 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
             <Field>
               <FieldLabel htmlFor="new-username">{t("Username")}</FieldLabel>
               <Input id="new-username" name="username" required minLength={3} maxLength={32} pattern="[A-Za-z0-9._\-]+" autoComplete="off" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="new-email">{t("Email (optional)")}</FieldLabel>
+              <Input id="new-email" name="email" type="email" autoComplete="off" />
+              <FieldDescription>{t("For signing in with Microsoft or Google.")}</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="new-password">{t("Temporary password")}</FieldLabel>

@@ -29,6 +29,10 @@ pub struct Config {
     pub github_api: String,
     /// Whether the catalog of contents refreshes from the Internet by itself (#130).
     pub content_refresh: bool,
+    /// Single sign-on (#161): where Google's and Microsoft's discovery documents are read. Unset,
+    /// the real providers; set only to point the tests at the simulated provider.
+    pub sso_google_issuer: Option<String>,
+    pub sso_microsoft_authority: Option<String>,
 }
 
 impl Config {
@@ -49,6 +53,8 @@ impl Config {
             updater_spool: var("UPDATER_SPOOL").unwrap_or_else(|| "/run/prisma-web-updater".into()).into(),
             github_api: var("GITHUB_API_URL").unwrap_or_else(|| "https://api.github.com".into()),
             content_refresh: !matches!(var("CONTENT_REFRESH").as_deref().map(str::to_lowercase).as_deref(), Some("off" | "false" | "0" | "no")),
+            sso_google_issuer: var("SSO_GOOGLE_ISSUER").map(|v| v.trim_end_matches('/').to_string()),
+            sso_microsoft_authority: var("SSO_MICROSOFT_AUTHORITY").map(|v| v.trim_end_matches('/').to_string()),
         };
         if cfg.session_ttl.is_zero() {
             bail!("SESSION_TTL_HOURS must be greater than zero");

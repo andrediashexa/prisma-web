@@ -24,6 +24,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime
@@ -1764,6 +1765,190 @@ def content_checks(admin, args):
             admin.delete(f"/users/{made_user}")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+class Browser:
+    """A browser for the single sign-on (#161): keeps cookies, follows no redirect by itself."""
+
+    def __init__(self, base):
+        self.base = base.rstrip("/")
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), _NoRedirect)
+
+    def open(self, url):
+        """(status, Location, body) of one request, never followed."""
+        if url.startswith("/"):
+            url = self.base + url
+        try:
+            with self.opener.open(urllib.request.Request(url), timeout=40) as r:
+                return r.status, r.headers.get("Location"), r.read().decode(errors="replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get("Location"), e.read().decode(errors="replace")
+
+    def api(self):
+        c = Client(self.base)
+        c.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        return c
+
+
+def sso_sign_in(base, provider, email=None, extra="", next_path="/routers"):
+    """Start -> the provider (told who signs in) -> the callback. (browser, where the page goes,
+    the callback URL)."""
+    b = Browser(base)
+    st, loc, body = b.open(f"/api/auth/sso/{provider}/start?next={urllib.parse.quote(next_path)}")
+    if st != 302:
+        return b, None, (st, body[:300])
+    q = (f"&mock_user={urllib.parse.quote(email)}" if email else "") + extra
+    st, back, body = b.open(loc + q)
+    if st != 302 or not back:
+        return b, None, (st, body[:300])
+    st, _, page = b.open(back)
+    m = re.search(r'http-equiv="refresh" content="0;url=([^"]+)"', page)
+    return b, (m.group(1).replace("&amp;", "&") if m else None), back
+
+
+def sso_checks(admin, args):
+    """Single sign-on with Microsoft and Google (#161), against the simulated provider."""
+    st, before = admin.get("/sso")
+    check(st == 200 and set(before.get("simulated", [])) == {"microsoft", "google"},
+          "single sign-on settings read; the stack points both providers at the simulated one (SSO_*_ISSUER/AUTHORITY)", before)
+    sfx = uuid.uuid4().hex[:6]
+    made = []
+    try:
+        # From nothing: no address, both providers off.
+        for p in before["providers"]:
+            admin.put(f"/sso/{p['provider']}", {"enabled": False, "client_id": p["client_id"], "tenant": p["tenant"], "clear_secret": True})
+        admin.put("/sso", {"public_url": ""})
+        st, v = admin.get("/sso")
+        check(not any(p["has_secret"] for p in v["providers"]), "a stored client secret can be forgotten", v)
+        st, b = Client(args.base).get("/sso")
+        check(st == 401, "the configuration is for administrators only", b)
+        st, b = admin.put("/sso/google", {"enabled": True, "client_id": "mock-google-client", "client_secret": "x"})
+        check(st == 422 and "address" in b["error"]["message"], "a provider is not turned on before prisma-web's address is set", b)
+        st, b = admin.put("/sso", {"public_url": "prisma.example.com"})
+        check(st == 422, "an address without a scheme is refused", b)
+        st, v = admin.put("/sso", {"public_url": args.base})
+        check(st == 200 and v["public_url"] == args.base.rstrip("/"), "prisma-web's address is set", v)
+        st, b = admin.put("/sso/google", {"enabled": True, "client_id": "mock-google-client"})
+        check(st == 422 and "secret" in b["error"]["message"], "turning a provider on needs the client secret", b)
+        st, v = admin.put("/sso/google", {"enabled": True, "client_id": "mock-google-client", "client_secret": "mock-google-secret"})
+        g = next(p for p in v["providers"] if p["provider"] == "google") if st == 200 else {}
+        check(st == 200 and g.get("has_secret") and g.get("offered") and g.get("redirect_uri") == f"{args.base.rstrip('/')}/api/auth/sso/google/callback",
+              "Google turned on: the page shows the redirect URI to register", v)
+        check("mock-google-secret" not in json.dumps(v) and "mock-google-secret" not in json.dumps(admin.get("/sso")[1]),
+              "the client secret is never sent back")
+        st, b = admin.put("/sso/microsoft", {"enabled": True, "client_id": "mock-microsoft-client", "client_secret": "mock-microsoft-secret", "tenant": "common"})
+        check(st == 422 and "common" in b["error"]["message"], "Microsoft's multi-tenant endpoint (common) is refused", b)
+        st, b = admin.put("/sso/microsoft", {"enabled": True, "client_id": "mock-microsoft-client", "client_secret": "mock-microsoft-secret",
+                                             "tenant": "00000000-0000-4000-8000-0000000000e2", "auto_create": True})
+        check(st == 422 and "domains" in b["error"]["message"], "creating users needs the allowed domains", b)
+        st, v = admin.put("/sso/microsoft", {"enabled": True, "client_id": "mock-microsoft-client", "client_secret": "mock-microsoft-secret",
+                                             "tenant": "00000000-0000-4000-8000-0000000000e2"})
+        check(st == 200, "Microsoft turned on, bound to one tenant", v)
+        st, offered = Client(args.base).get("/auth/sso")
+        check(st == 200 and [o["provider"] for o in offered] == ["microsoft", "google"], "the sign-in page offers both, to anyone", offered)
+
+        email = f"ana-{sfx}@example.com"
+        name, pw = f"e2e-sso-{sfx}", uuid.uuid4().hex
+        st, u = admin.post("/users", {"username": name, "password": pw, "role": "operator", "email": email.upper()})
+        check(st == 201 and u["email"] == email and u["sso"] == [], "a user with an email (kept lowercase), no account linked yet", u)
+        made.append(u["id"])
+        st, b = admin.post("/users", {"username": f"e2e-sso2-{sfx}", "password": pw, "role": "viewer", "email": email})
+        check(st == 409, "an email belongs to one user", b)
+
+        br, to, _ = sso_sign_in(args.base, "google", email)
+        st, me = br.api().get("/auth/me")
+        check(to == "/routers" and st == 200 and me["username"] == name and me["role"] == "operator",
+              "Google signs the user in by the matching email, and goes back to where it was asked", {"to": to, "me": me})
+        st, users = admin.get("/users")
+        check(next(x for x in users if x["id"] == u["id"])["sso"] == ["google"], "the account is linked to the user")
+        br, to, _ = sso_sign_in(args.base, "microsoft", email.replace("ana", "ANA"))
+        st, me = br.api().get("/auth/me")
+        check(st == 200 and me["username"] == name, "Microsoft signs the same user in by its sign-in name", me)
+        st, users = admin.get("/users")
+        check(next(x for x in users if x["id"] == u["id"])["sso"] == ["google", "microsoft"], "both accounts are linked")
+        st, aud = admin.get(f"/audit?action=auth.login&username={name}&limit=5")
+        check(any(e["success"] and e["details"].get("method") == "sso" and e["details"].get("provider") == "microsoft" for e in aud["items"]),
+              "the sign-in is in the change log, with the provider", aud["items"][:2])
+
+        br, to, cb = sso_sign_in(args.base, "google", f"nobody-{sfx}@example.com")
+        check(to == "/login?sso_error=no_account" and br.api().get("/auth/me")[0] == 401, "an account matching no user is refused, with no session", to)
+        _, to, _ = sso_sign_in(args.base, "google", email, "&mock_unverified=1")
+        check(to == "/login?sso_error=unverified", "Google with an unverified email is refused", to)
+        _, to, _ = sso_sign_in(args.base, "google", email, "&mock_deny=1")
+        check(to == "/login?sso_error=denied", "cancelled at the provider: the sign-in page says so", to)
+
+        br, to, cb = sso_sign_in(args.base, "google", email)
+        st, _, page = br.open(cb)
+        check("sso_error=expired" in page, "a callback used again is refused: the state is used once")
+        b2 = Browser(args.base)
+        st, loc, _ = b2.open("/api/auth/sso/google/start")
+        st, back, _ = b2.open(loc + f"&mock_user={email}")
+        st, _, page = Browser(args.base).open(back)
+        check("sso_error=expired" in page, "a callback from another browser (no state cookie) is refused")
+        b3 = Browser(args.base)
+        st, loc, _ = b3.open("/api/auth/sso/google/start?next=//evil.example")
+        st, back, _ = b3.open(loc + f"&mock_user={email}")
+        st, _, page = b3.open(back)
+        check('content="0;url=/"' in page, "a next that leaves prisma-web goes to the start page instead")
+        st, _, page = Browser(args.base).open("/api/auth/sso/github/start")
+        check(st == 404, "an unknown provider does not exist")
+
+        admin.patch(f"/users/{u['id']}", {"disabled": True})
+        _, to, _ = sso_sign_in(args.base, "microsoft", email)
+        check(to == "/login?sso_error=disabled", "a disabled user does not sign in by single sign-on", to)
+        admin.patch(f"/users/{u['id']}", {"disabled": False})
+
+        st, v = admin.put("/sso/google", {"enabled": True, "client_id": "mock-google-client", "allowed_domains": ["@Example.NET", "example.net"],
+                                          "auto_create": True, "default_role": "viewer"})
+        g = next(p for p in v["providers"] if p["provider"] == "google") if st == 200 else {}
+        check(st == 200 and g["allowed_domains"] == ["example.net"] and g["has_secret"], "domains normalized; the secret kept when not sent", v)
+        _, to, _ = sso_sign_in(args.base, "google", email)
+        check(to == "/login?sso_error=domain", "with allowed domains, an account from another domain is refused, linked or not", to)
+        _, to, _ = sso_sign_in(args.base, "google", f"bia-{sfx}@example.net", "&mock_hd=gmail.com")
+        check(to == "/login?sso_error=domain", "an email at the domain that Google does not manage there (hd) is refused", to)
+        br, to, _ = sso_sign_in(args.base, "google", f"bia-{sfx}@example.net")
+        st, me = br.api().get("/auth/me")
+        check(st == 200 and me["username"] == f"bia-{sfx}" and me["role"] == "viewer" and not me["must_change_password"],
+              "an account from an allowed domain becomes a user with the role chosen", me)
+        new = next(x for x in admin.get("/users")[1] if x["username"] == f"bia-{sfx}")
+        made.append(new["id"])
+        check(new["email"] == f"bia-{sfx}@example.net" and new["sso"] == ["google"], "the new user carries the email and the link", new)
+        st, _ = Client(args.base).post("/auth/login", {"username": f"bia-{sfx}", "password": "sso-only"})
+        check(st == 422, "a user made by single sign-on has no password to sign in with")
+        st, aud = admin.get(f"/audit?action=user.create&username=bia-{sfx}&limit=2")
+        check(aud["items"] and aud["items"][0]["details"].get("via") == "google", "the creation is in the change log", aud["items"][:1])
+
+        st, _ = admin.delete(f"/users/{u['id']}/identities")
+        st2, users = admin.get("/users")
+        check(st == 204 and next(x for x in users if x["id"] == u["id"])["sso"] == [], "an administrator unlinks a user's accounts")
+        admin.put("/sso/google", {"enabled": True, "client_id": "mock-google-client"})
+        sso_sign_in(args.base, "google", email)
+        admin.patch(f"/users/{u['id']}", {"email": f"other-{sfx}@example.com"})
+        st, users = admin.get("/users")
+        check(next(x for x in users if x["id"] == u["id"])["sso"] == [], "changing the email drops the accounts linked through the old one")
+        _, to, _ = sso_sign_in(args.base, "google", email)
+        check(to == "/login?sso_error=no_account", "and the old account no longer signs in as the user", to)
+
+        admin.put("/sso/google", {"enabled": False, "client_id": "mock-google-client"})
+        st, offered = Client(args.base).get("/auth/sso")
+        check([o["provider"] for o in offered] == ["microsoft"], "a provider turned off is no longer offered", offered)
+        _, to, _ = sso_sign_in(args.base, "google", email)
+        check(to is None, "nor can it be started")
+        st, _, page = Browser(args.base).open("/api/auth/sso/google/start")
+        check("sso_error=not_configured" in page, "starting it says it is not configured")
+    finally:
+        for uid in made:
+            admin.delete(f"/users/{uid}")
+        for p in before.get("providers", []):
+            admin.put(f"/sso/{p['provider']}", {"enabled": False, "client_id": p["client_id"], "tenant": p["tenant"],
+                                                "allowed_domains": p["allowed_domains"], "auto_create": p["auto_create"], "default_role": p["default_role"]})
+        admin.put("/sso", {"public_url": before.get("public_url", "")})
+
+
 def access_checks(admin, args):
     """Per-router access (#6): two routers, a viewer raised on one and hidden from the other."""
     sfx = uuid.uuid4().hex[:6]
@@ -2803,6 +2988,7 @@ def main():
 
     tls_checks(admin, args)
     access_checks(admin, args)
+    sso_checks(admin, args)
     content_checks(admin, args)
     self_update_checks(admin, args, password)
 

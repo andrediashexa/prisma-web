@@ -16,6 +16,17 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.79.0 - Sign in with Microsoft or Google — 2026-12-27
+
+### Added
+- Single sign-on with Microsoft (Entra ID) and Google by OpenID Connect (#161). An administrator registers prisma-web at the provider and turns it on in Users > Single sign-on, with the client ID, the client secret (never sent back) and, for Microsoft, the tenant; the page shows the redirect URI to register. The sign-in page offers a button for each provider turned on.
+- An account signs in as the user it was linked to, or the user with its email; users now carry an optional email, the list shows the linked accounts, and an administrator can unlink them. A provider can create users for new accounts from allowed domains, with a chosen role.
+- The flow uses `state` bound to a cookie and used once, `nonce` and PKCE; the ID token's signature is checked against the provider's keys, with its issuer, audience and expiry. Microsoft is bound to one tenant (`common` is refused) and uses the tenant's sign-in name; Google needs a verified email and, with allowed domains, a Google Workspace account of them. A disabled user does not sign in; every refusal is said on the sign-in page and every attempt is in the change log.
+- `docs/sso.md`: registering the application in Microsoft Entra ID and Google Cloud, and how accounts find their users.
+
+### Internal
+- `scripts/sso-mock.py` (the `sso-mock` service, `mock` profile): a simulated Microsoft and Google for the e2e and browser tests, used only when `SSO_GOOGLE_ISSUER` and `SSO_MICROSOFT_AUTHORITY` point at it.
+
 ## 0.78.6 - Prisma 0.161.18 — 2026-12-27
 
 ### Internal

@@ -1032,6 +1032,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsonwebtoken"
+version = "9.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a87cc7a48537badeae96744432de36f4be2b4a34a05a5ef32e9dd8a1c169dde"
+dependencies = [
+ "base64 0.22.1",
+ "js-sys",
+ "ring",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1511,7 +1524,7 @@ dependencies = [
 
 [[package]]
 name = "prisma-mock"
-version = "0.78.6"
+version = "0.79.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1533,7 +1546,7 @@ dependencies = [
 
 [[package]]
 name = "prisma-proto"
-version = "0.78.6"
+version = "0.79.0"
 dependencies = [
  "chrono",
  "prost",
@@ -1548,7 +1561,7 @@ dependencies = [
 
 [[package]]
 name = "prisma-web-server"
-version = "0.78.6"
+version = "0.79.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1556,6 +1569,7 @@ dependencies = [
  "axum-extra",
  "base64 0.22.1",
  "chrono",
+ "jsonwebtoken",
  "prisma-proto",
  "prisma-web-updater",
  "prost-types",
@@ -1580,7 +1594,7 @@ dependencies = [
 
 [[package]]
 name = "prisma-web-updater"
-version = "0.78.6"
+version = "0.79.0"
 dependencies = [
  "chrono",
  "reqwest",

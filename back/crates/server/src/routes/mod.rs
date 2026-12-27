@@ -12,6 +12,7 @@ mod ops;
 mod pppoe;
 mod route_table;
 mod screens;
+mod sso;
 pub mod sdwan;
 mod system;
 pub mod system_update;
@@ -33,6 +34,12 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
         .route("/auth/password", post(auth::change_password))
+        .route("/auth/sso", get(sso::offered))
+        .route("/auth/sso/{provider}/start", get(sso::start))
+        .route("/auth/sso/{provider}/callback", get(sso::callback))
+        .route("/sso", get(sso::get_config).put(sso::put_settings))
+        .route("/sso/{provider}", put(sso::put_provider))
+        .route("/users/{id}/identities", axum::routing::delete(sso::unlink))
         .route("/users", get(users::list).post(users::create))
         .route("/users/{id}", patch(users::update).delete(users::delete))
         .route("/users/{id}/access", get(users::access))
