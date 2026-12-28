@@ -16,6 +16,15 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.86.0 - FlowSpec rate limits and markings — 2026-12-28
+
+### Changed
+- Routing > FlowSpec (#168) says the dataplane drops, rate-limits or marks with a DSCP what the accepted peers announce, and that a redirect is not enforced, as Prisma 0.162.6 and 0.162.7 do: rules by packet length, DSCP, fragment and ranges, and one rate limit or one marking, are enforced; redirect and flow label stay refused
+
+### Internal
+- Contract pinned at Prisma v0.162.8 (0.162.6 to 0.162.8 change no contract file); the mocks report 0.162.8, enforce the rate rule with a packet length and keep a redirect rule refused
+- An e2e check for both verdicts
+
 ## 0.85.0 - Prisma's colours — 2026-12-28
 
 ### Changed
