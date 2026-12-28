@@ -13,6 +13,7 @@ const PAGES = [
   { label: "BFD", path: "/bfd", shows: "Add a profile" },
   { label: "VRRP", path: "/vrrp", shows: "VRRP" },
   { label: "MPLS", path: "/mpls", shows: "Label table" },
+  { label: "FlowSpec", path: "/flowspec", shows: "BGP FlowSpec" },
   { label: "Logging", path: "/logging", shows: "bgpd" },
 ]
 

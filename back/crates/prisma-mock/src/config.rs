@@ -724,6 +724,23 @@ impl Config {
                 return Ok(());
             }
         }
+        // `flowspec interface|peer|maximum-rules` (0.162.5, prismarouting #730, #165): one statement
+        // each, kept as a block with no body, so `no <statement>` above takes it away.
+        if crate::flowspec::configurable() {
+            if let Some(err) = crate::flowspec::check_statement(line) {
+                return err.map_err(|m| refuse(m, &[], line));
+            }
+            if line.starts_with("flowspec ") && !self.blocks.iter().any(|b| b.path[0] == line) {
+                if line.starts_with("flowspec maximum-rules ") {
+                    self.blocks.retain(|b| !b.path[0].starts_with("flowspec maximum-rules "));
+                }
+                self.blocks.push(Block { path: vec![line.to_string()], lines: vec![] });
+                return Ok(());
+            }
+            if line.starts_with("flowspec ") {
+                return Ok(());
+            }
+        }
         match line.strip_prefix("hostname ").map(str::trim) {
             Some(h) if !h.is_empty() && !h.contains(char::is_whitespace) => {
                 self.hostname = h.to_string();

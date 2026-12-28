@@ -664,6 +664,14 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         let st = self.shared.state.lock().unwrap();
         Ok(Response::new(crate::mpls::list_rsvp(&st.running)))
     }
+    // `show flowspec` (0.162.4 and 0.162.5, prismarouting #730, #165).
+    async fn list_flowspec_rules(&self, _: Request<ListFlowspecRulesRequest>) -> R<ListFlowspecRulesResponse> {
+        if !crate::flowspec::enabled() {
+            return Err(Status::unimplemented("ListFlowspecRules is not implemented"));
+        }
+        let st = self.shared.state.lock().unwrap();
+        Ok(Response::new(crate::flowspec::list(&st.running)))
+    }
     async fn get_interface_drops(&self, _: Request<GetInterfaceDropsRequest>) -> R<InterfaceDropsReport> {
         if !crate::interface_drops::enabled() {
             return Err(Status::unimplemented("GetInterfaceDrops is not implemented"));

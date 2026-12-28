@@ -12,6 +12,7 @@ mod schedule;
 mod system_load;
 mod lists;
 mod mpls;
+mod flowspec;
 mod cgnat_screens;
 mod config_service;
 mod cpus;

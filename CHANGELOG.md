@@ -16,6 +16,17 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.83.0 - The FlowSpec page — 2026-12-28
+
+### Added
+- Routing > FlowSpec (#165): the BGP FlowSpec rules the peers announce, each with its peer, family, components and action, its state (enforced, pending, refused or only received) and what the dataplane can do with it, or what it cannot say (packet length, DSCP, rate...). Counts by state in the title; read from Prisma's ListFlowspecRules (0.162.4), refreshed every 15 seconds, for every account
+- When every rule is only received, the page says nothing is enforced and how enforcement is turned on (`flowspec interface` and `flowspec peer`, Prisma 0.162.5); a silent bgpd is said as such; a router before 0.162.4 gets a note
+- The structured editor offers `flowspec interface`, `flowspec peer` and `flowspec maximum-rules` (Prisma 0.162.5) from the coverage map
+
+### Internal
+- Contract pinned at Prisma v0.162.5 (0.162.3 is documentation only); the mocks report 0.162.5, take the three `flowspec` statements and draw a peer's rules, enforced once an interface is set
+- e2e checks (no rule, received, enforced and refused, a bad maximum refused, removed); a UI test for the page
+
 ## 0.82.0 - The MPLS page — 2026-12-27
 
 ### Added
