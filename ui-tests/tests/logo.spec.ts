@@ -26,3 +26,19 @@ test("the sign-in page shows the official signature, and the favicon is the kit'
   expect((await ico.body()).length).toBe(16958)
   await context.close()
 })
+
+test("the favicon follows the system's light or dark mode (#167)", async ({ page }) => {
+  await page.goto("/login")
+  const light = page.locator('link[rel="icon"][media="(prefers-color-scheme: light)"]')
+  const dark = page.locator('link[rel="icon"][media="(prefers-color-scheme: dark)"]')
+  await expect(light.first()).toHaveAttribute("href", /icon-light-32\.png/)
+  await expect(dark.first()).toHaveAttribute("href", /icon-dark-32\.png/)
+  await expect(page.locator('link[rel="icon"][href*=".ico"]')).toHaveCount(0)
+  const svg = await page.request.get("/brand/icon.svg")
+  expect(svg.headers()["content-type"]).toContain("image/svg+xml")
+  expect(await svg.text()).toContain("prefers-color-scheme: dark")
+  for (const href of ["/brand/icon-light-32.png", "/brand/icon-dark-32.png"]) {
+    const r = await page.request.get(href)
+    expect(r.ok() && r.headers()["content-type"]).toContain("image/png")
+  }
+})

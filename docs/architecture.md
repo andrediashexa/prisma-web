@@ -688,13 +688,27 @@ only when `SSO_GOOGLE_ISSUER` and `SSO_MICROSOFT_AUTHORITY` point at it.
 
 prisma-web shows Prisma's official mark (#166), taken from the brand kit in prismarouting
 (`docs/brand`): the symbol (`03-symbol`) in the sidebar, the horizontal signature (`02-horizontal`)
-on the sign-in page, and the kit's `favicon.ico`. They live in `front/src/assets/brand/` and
-`front/src/app/favicon.ico`, drawn by `components/prisma-logo.tsx`: the positive version on the
+on the sign-in page, and a favicon by the system's mode. They live in `front/src/assets/brand/`, drawn by `components/prisma-logo.tsx`: the positive version on the
 light theme, the negative one (white instead of black, the green `#33CC33` kept) on the dark.
-The kit's PNGs are only trimmed of empty margins and scaled, never recoloured or redrawn. The
+The favicon follows the system's light or dark mode, not the page's theme (#167): the root
+layout's metadata lists `public/brand/icon-light-*.png` and `icon-dark-*.png` with
+`prefers-color-scheme` media queries, then `public/brand/icon.svg`, which holds both and switches
+by itself (Chrome, Edge and Firefox honour media queries inside an SVG favicon); the kit's
+`favicon.ico` stays in `public/` as the last resort for a client that asks for it by name, and is
+not linked, so a browser does not prefer it over the others. The kit's PNGs are only trimmed of
+empty margins and scaled, never recoloured or redrawn. The
 negative symbol is cut from the negative signature, because the kit's own
 `03-symbol/prisma-symbol-negative-transparent.png` is truncated at 64 KiB. When the kit changes,
 the images are taken again from it.
+
+The colours are the kit's too (#167), in `front/src/app/globals.css`: `--primary` is the green
+`#33CC33` in both themes, with the kit's black `#080B0A` as its foreground (9.2:1), and so are the
+focus ring, the active navigation and the first chart series. Green text on a light background
+uses `--primary-ink` (`text-primary-ink`), the same hue deeper (`#1A7A1A`, 5.5:1 on white),
+because `#33CC33` on white is 2.1:1; on the dark theme the ink is the green itself. The dark
+theme's background is `#080B0A`, and the neutrals lean slightly toward the green. The other chart
+series are blue, violet, amber and red, so they stay apart from the green; amber still means
+"getting full" and red "full or failed". The packet viewer keeps its own colours per protocol.
 
 ## Errors
 

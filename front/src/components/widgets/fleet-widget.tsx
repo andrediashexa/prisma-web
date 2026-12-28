@@ -31,7 +31,7 @@ export function FleetWidget() {
         {!data && <Skeleton className="h-28 w-full" />}
         {data?.length === 0 && (
           <p className="text-muted-foreground text-sm">
-            {t("No routers registered.")} <Link href="/routers" className="text-primary underline-offset-4 hover:underline">{t("Add one")}</Link>
+            {t("No routers registered.")} <Link href="/routers" className="text-primary-ink underline-offset-4 hover:underline">{t("Add one")}</Link>
           </p>
         )}
         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(15rem,100%),1fr))] *:min-w-0">
@@ -50,7 +50,7 @@ export function FleetWidget() {
               >
                 <div className="flex items-center gap-2">
                   {r.online ? (
-                    <ServerIcon className="text-primary size-4" />
+                    <ServerIcon className="text-primary-ink size-4" />
                   ) : (
                     <ServerOffIcon className="text-destructive size-4" />
                   )}

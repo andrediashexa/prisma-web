@@ -16,6 +16,16 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.85.0 - Prisma's colours — 2026-12-28
+
+### Changed
+- The interface takes Prisma's palette from its brand kit (#167): buttons, focus rings, the active navigation, the sign-in background and the first chart series in Prisma's green `#33CC33` with black text, the dark theme on Prisma's black `#080B0A`, and neutrals toward the green instead of violet
+- Green text on the light theme uses a deeper tone of the same green, readable on white (5.5:1); the other chart series are blue, violet, amber and red
+- The favicon follows the system's light or dark mode: Prisma's symbol in black and green on a light system, in white and green on a dark one (an SVG that switches by itself in Chrome, Edge and Firefox, PNGs by media query elsewhere, the kit's `favicon.ico` as the last resort)
+
+### Internal
+- `--primary-ink` (`text-primary-ink`) for green text; a UI test for the colours in both themes
+
 ## 0.84.0 - Prisma's own logo — 2026-12-28
 
 ### Changed

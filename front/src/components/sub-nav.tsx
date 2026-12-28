@@ -20,7 +20,7 @@ export function SubNav({ label, base, pages }: { label: string; base: string; pa
             aria-current={active ? "page" : undefined}
             className={cn(
               "rounded-md px-2.5 py-1 text-sm font-medium whitespace-nowrap transition-colors",
-              active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted",
+              active ? "bg-primary/10 text-primary-ink" : "text-muted-foreground hover:text-foreground hover:bg-muted",
             )}
           >
             {p.label}

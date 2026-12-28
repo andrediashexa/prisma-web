@@ -266,7 +266,7 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg">
                   <Avatar className="size-8 rounded-lg">
-                    <AvatarFallback className="bg-primary/10 text-primary rounded-lg font-medium uppercase">
+                    <AvatarFallback className="bg-primary/10 text-primary-ink rounded-lg font-medium uppercase">
                       {user.username.slice(0, 2)}
                     </AvatarFallback>
                   </Avatar>

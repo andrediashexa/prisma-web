@@ -228,7 +228,7 @@ export function BoxLogWidget({ routerId }: { routerId: string }) {
               <h3 className="font-medium">{t("Sent to remote syslog")}</h3>
               <Link
                 href={`/routers/${routerId}/settings?at=${encodeURIComponent("system > logging")}`}
-                className="text-primary text-xs underline-offset-4 hover:underline"
+                className="text-primary-ink text-xs underline-offset-4 hover:underline"
               >
                 {t("Edit in Settings")}
               </Link>

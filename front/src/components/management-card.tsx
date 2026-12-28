@@ -89,7 +89,7 @@ export function ManagementCard({ routerId }: { routerId: string }) {
         )}
         <p className="text-muted-foreground text-xs">
           {t("Changed in")}{" "}
-          <Link href={`/routers/${routerId}/settings?at=${encodeURIComponent("system > management")}`} className="text-primary underline-offset-4 hover:underline">
+          <Link href={`/routers/${routerId}/settings?at=${encodeURIComponent("system > management")}`} className="text-primary-ink underline-offset-4 hover:underline">
             {t("Settings, system > management")}
           </Link>
           . {t("Moving management into or out of a VRF can end the connections made over it, prisma-web's to this router included.")}

@@ -343,7 +343,7 @@ function AddWidgetDialog({
                   onClick={() => (def.perRouter || def.optionalRouter ? setPicked(type) : onAdd(newWidget(type)))}
                   className="hover:border-primary/50 hover:bg-accent/50 flex items-start gap-3 rounded-lg border p-3 text-left transition-colors disabled:pointer-events-none disabled:opacity-50"
                 >
-                  <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+                  <span className="bg-primary/10 text-primary-ink flex size-9 shrink-0 items-center justify-center rounded-lg">
                     <def.icon className="size-4" />
                   </span>
                   <span>
