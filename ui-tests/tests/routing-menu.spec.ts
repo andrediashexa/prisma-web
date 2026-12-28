@@ -17,27 +17,23 @@ const PAGES = [
   { label: "Logging", path: "/logging", shows: "bgpd" },
 ]
 
-test("the sidebar's Routing opens a sub-menu, a page per protocol and the routing table", async ({ page }) => {
+test("Routing is a router tab, its pages a list beside them; the sidebar no longer repeats them (#170)", async ({ page }) => {
   const base = `/routers/${routerId()}`
   await page.goto(base)
   const sidebar = page.locator("[data-sidebar=sidebar]")
-  await expect(sidebar.getByRole("list", { name: "Routing" })).toHaveCount(0)
-  await sidebar.getByRole("link", { name: "Routing", exact: true }).click()
+  await expect(sidebar.getByRole("link", { name: "Routing", exact: true })).toHaveCount(0)
+  await page.getByRole("navigation", { name: "Router sections" }).getByRole("link", { name: "Routing", exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`${base}/routing$`))
-  const menu = sidebar.getByRole("list", { name: "Routing" })
+  await expect(page.getByRole("navigation", { name: "Router sections" }).getByRole("link", { name: "Routing", exact: true })).toHaveAttribute("aria-current", "page")
+  const menu = page.getByRole("navigation", { name: "Routing" })
   await expect(menu.getByRole("link")).toHaveText(PAGES.map((p) => p.label))
 
   for (const p of PAGES) {
     await menu.getByRole("link", { name: p.label, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`${base}/routing${p.path}$`))
-    await expect(menu.getByRole("link", { name: p.label, exact: true })).toHaveAttribute("data-active", "true")
-    await expect(page.getByRole("navigation", { name: "Routing" }).getByRole("link", { name: p.label, exact: true })).toHaveAttribute("aria-current", "page")
+    await expect(menu.getByRole("link", { name: p.label, exact: true })).toHaveAttribute("aria-current", "page")
     await expect(page.getByRole("main").getByText(p.shows, { exact: true }).first()).toBeVisible()
   }
-
-  // Leaving Routing closes the sub-menu.
-  await sidebar.getByRole("link", { name: "Interfaces", exact: true }).click()
-  await expect(sidebar.getByRole("list", { name: "Routing" })).toHaveCount(0)
 })
 
 test("a change staged on one routing page stays staged on another, for one review", async ({ page }) => {

@@ -56,9 +56,10 @@ test("the session trail says who held an address, and its chain is intact", asyn
   await expect(page.locator("[data-trail-verdict]")).toHaveAttribute("data-trail-verdict", "INTACT")
 })
 
-test("the sidebar opens the BNG's pages", async ({ page }) => {
-  await page.goto(`/routers/${routerId()}/bng/status`)
-  await expect(page.getByRole("link", { name: "Session trail" }).first()).toBeVisible()
+test("BNG is a router tab, and its pages a list beside them (#170)", async ({ page }) => {
+  await page.goto(`/routers/${routerId()}`)
+  await page.getByRole("navigation", { name: "Router sections" }).getByRole("link", { name: "BNG", exact: true }).click()
+  await expect(page.getByRole("navigation", { name: "BNG" }).getByRole("link", { name: "Session trail" })).toBeVisible()
 })
 
 // The BNG's configuration as fields (Prisma 0.155.7, #99): staged and reviewed, never committed here.

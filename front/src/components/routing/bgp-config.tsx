@@ -54,6 +54,7 @@ import {
 } from "@/lib/routing-config"
 import type { BgpNeighbor } from "@/lib/types"
 import { LISTEN_LIMIT_DEFAULT } from "@/lib/wan"
+import { HelpMark } from "@/components/ui/help-mark"
 import { useT } from "@/components/i18n-provider"
 import { ContentTag } from "@/components/content-tag"
 import { useContentLabels } from "@/hooks/use-content-labels"
@@ -360,13 +361,13 @@ function ListenRanges({ bgp, live, editable, stage }: { bgp: BgpConfig; live?: B
   const shownLimit = limit ?? bgp.listenLimit ?? ""
   const limitWhy = listenLimitError(shownLimit)
   return (
-    <section className="space-y-3 rounded-md border p-3" data-listen>
-      <div>
-        <h3 className="text-sm font-medium">{t("Listen ranges")}</h3>
-        <p className="text-muted-foreground text-xs">
-          A session from any address of a range is accepted as a member of its peer-group, which gives it its AS, BFD and policy. {accepted} accepted of{" "}
-          {bgp.listenLimit || `${LISTEN_LIMIT_DEFAULT} (the default)`}.
-        </p>
+    <section className="space-y-3 border-t pt-4" data-listen>
+      <div className="flex flex-wrap items-center gap-x-2">
+        <h3 className="text-sm font-semibold">{t("Listen ranges")}</h3>
+        <span className="text-muted-foreground font-mono text-xs">
+          {accepted} accepted of {bgp.listenLimit || `${LISTEN_LIMIT_DEFAULT} (the default)`}
+        </span>
+        <HelpMark>A session from any address of a range is accepted as a member of its peer-group, which gives it its AS, BFD and policy.</HelpMark>
       </div>
       {ranges.length === 0 && <p className="text-muted-foreground text-sm">{t("No listen range: every neighbor is configured by its address.")}</p>}
       {ranges.map((r) => (

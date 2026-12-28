@@ -22,6 +22,8 @@ const TABS = [
   { href: "/settings", label: tx("Settings") },
   { href: "/config", label: tx("Configuration") },
   { href: "/cgnat", label: "CGNAT" },
+  // The BNG's PPPoE sessions (Prisma 0.155.7, #98); in the sidebar's tree until #170.
+  { href: "/bng", label: "BNG" },
   { href: "/routing", label: tx("Routing") },
   { href: "/policies", label: tx("Policies") },
   { href: "/console", label: tx("Console") },
@@ -43,7 +45,7 @@ export default function RouterLayout({ children }: { children: React.ReactNode }
   const myRole = useRouterRole(id)
   const tabs = TABS.filter((tab) => tab.href !== "/system" || (!!status?.system_service && roleAtLeast(myRole, "admin")))
 
-  if (!routers) return <Skeleton className="h-96 w-full rounded-xl" />
+  if (!routers) return <Skeleton className="h-96 w-full" />
   if (!router) {
     return (
       <div className="text-muted-foreground flex min-h-64 flex-col items-center justify-center gap-3 text-sm">
@@ -59,35 +61,31 @@ export default function RouterLayout({ children }: { children: React.ReactNode }
   const base = `/routers/${id}`
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={cn(
-                "size-2.5 shrink-0 rounded-full",
-                !status ? "bg-muted-foreground" : status.health === "not-serving" ? "bg-amber-500" : status.online ? "bg-emerald-500" : "bg-destructive",
-              )}
-            />
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{router.name}</h1>
-          </div>
-          <p className="text-muted-foreground truncate text-sm">
-            {router.description ?? status?.system?.hostname ?? "Prisma"}
-            <span className="mx-2">·</span>
-            <span className="font-mono text-xs">{router.api_url}</span>
-            {status?.version && <span className="ml-2 text-xs">· Prisma {status.version.release}</span>}
-            {access && (
-              <Badge variant="outline" className="ml-2 align-middle font-normal" title={t("The account the box sees prisma-web as (client certificate CN) and its VTY role.")}>
-                {access.account} · {access.role}
-                {access.can_operate && " · operator"}
-              </Badge>
+      {/* The router's name, state and address on one line, its sections as tabs under it (#170). */}
+      <div className="-mx-4 -mt-4 border-b px-4 md:-mx-6 md:-mt-6 md:px-6">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pt-3 pb-1">
+          <span
+            className={cn(
+              "size-2 shrink-0 rounded-full",
+              !status ? "bg-muted-foreground" : status.health === "not-serving" ? "bg-chart-4" : status.online ? "bg-primary" : "bg-destructive",
             )}
-          </p>
+          />
+          <h1 className="truncate font-mono text-lg font-medium">{router.name}</h1>
+          <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
+            {router.description ?? status?.system?.hostname ?? "Prisma"}
+            <span className="mx-1.5">·</span>
+            {router.api_url}
+            {status?.version && <span> · Prisma {status.version.release}</span>}
+          </span>
+          {access && (
+            <Badge variant="outline" className="font-mono font-normal" title={t("The account the box sees prisma-web as (client certificate CN) and its VTY role.")}>
+              {access.account} · {access.role}
+              {access.can_operate && " · operator"}
+            </Badge>
+          )}
         </div>
         {/* On a phone the tabs wrap, every one in sight (#80); from md up, one row. */}
-        <nav
-          aria-label={t("Router sections")}
-          className="bg-muted text-muted-foreground flex max-w-full flex-wrap items-center gap-0.5 rounded-lg p-1 md:inline-flex md:h-9 md:flex-nowrap md:overflow-x-auto"
-        >
+        <nav aria-label={t("Router sections")} className="-mb-px flex max-w-full flex-wrap gap-x-4 md:flex-nowrap md:gap-x-5 md:overflow-x-auto">
           {tabs.map((tab) => {
             const href = base + tab.href
             const active = tab.href === "" ? pathname === base : pathname.startsWith(href)
@@ -95,9 +93,10 @@ export default function RouterLayout({ children }: { children: React.ReactNode }
               <Link
                 key={tab.label}
                 href={href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap transition-colors",
-                  active ? "bg-background text-foreground shadow-sm" : "hover:text-foreground",
+                  "border-b-2 py-2 text-sm whitespace-nowrap transition-colors md:py-2.5",
+                  active ? "border-primary text-foreground font-medium" : "text-muted-foreground hover:text-foreground border-transparent",
                 )}
               >
                 {t(tab.label)}

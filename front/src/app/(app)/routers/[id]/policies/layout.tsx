@@ -13,8 +13,9 @@ export default function PoliciesLayout({ children }: { children: React.ReactNode
   const { id } = useParams<{ id: string }>()
   return (
     <PoliciesProvider routerId={id}>
-      <SubNav label={t("Policies")} base={`/routers/${id}/policies`} pages={POLICY_PAGES} />
-      {children}
+      <SubNav label={t("Policies")} base={`/routers/${id}/policies`} pages={POLICY_PAGES}>
+        {children}
+      </SubNav>
     </PoliciesProvider>
   )
 }

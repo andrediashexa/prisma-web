@@ -10,8 +10,9 @@ export default function BngLayout({ children }: { children: React.ReactNode }) {
   const { id } = useParams<{ id: string }>()
   return (
     <>
-      <SubNav label="BNG" base={`/routers/${id}/bng`} pages={BNG_PAGES} />
-      {children}
+      <SubNav label="BNG" base={`/routers/${id}/bng`} pages={BNG_PAGES}>
+        {children}
+      </SubNav>
     </>
   )
 }

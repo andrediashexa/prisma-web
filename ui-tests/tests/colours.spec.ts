@@ -21,16 +21,33 @@ function near(got: number[], want: number[]) {
   expect(got.every((v, i) => Math.abs(v - want[i]) <= 3), `${got} ≈ ${want}`).toBe(true)
 }
 
+// Since #170 the main action is the kit's black (light on the dark theme), and green marks a state
+// or the place you are: the active tab is underlined in it.
+const WHITE = [255, 255, 255]
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`the sign-in button is Prisma's green with black text (${colorScheme})`, async ({ browser }) => {
+  test(`the sign-in button is the kit's black, or light on it (${colorScheme})`, async ({ browser }) => {
     const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, storageState: { cookies: [], origins: [] }, colorScheme })
     const page = await context.newPage()
     await page.goto("/login")
     const button = page.getByRole("button", { name: "Sign in", exact: true })
-    near(await rgb(page, await style(button, "background-color")), GREEN)
-    near(await rgb(page, await style(button, "color")), BLACK)
-    if (colorScheme === "dark") near(await rgb(page, await style(page.locator("body"), "background-color")), BLACK)
+    if (colorScheme === "light") {
+      near(await rgb(page, await style(button, "background-color")), BLACK)
+      near(await rgb(page, await style(button, "color")), WHITE)
+    } else {
+      near(await rgb(page, await style(button, "color")), BLACK)
+    }
+    // Beside the form, the kit's black with its symbol (wide screens).
+    near(await rgb(page, await style(page.locator("main aside"), "background-color")), BLACK)
     await context.close()
+  })
+
+  test(`the active router tab is underlined in Prisma's green, the menu on the kit's black in the dark (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    await page.goto("/")
+    await page.locator("[data-sidebar=sidebar] a[href^='/routers/']").first().click()
+    const tab = page.getByRole("navigation", { name: "Router sections" }).locator('a[aria-current="page"]')
+    near(await rgb(page, await style(tab, "border-bottom-color")), GREEN)
+    if (colorScheme === "dark") near(await rgb(page, await style(page.locator("[data-slot=sidebar-inner]").first(), "background-color")), BLACK)
   })
 }
 

@@ -16,6 +16,19 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.88.0 - A network operations look — 2026-12-28
+
+### Changed
+- A new look (#170), approved from a mock-up: Oxanium, Hexa Networks' typeface, for the text and IBM Plex Mono for addresses and figures, both served by prisma-web itself; 4 px corners, hairline borders, no shadows, no card inside a card; green only for a state or the active tab, the main action in the kit's black
+- The sidebar lists the routers, one line each with its state; a router's sections are underlined tabs under its name, BNG among them, and Routing, Policies and BNG list their pages beside them
+- The dashboard's summary is one strip of figures without icons; the traffic and CGNAT charts are lines with no fill
+- A card's or a page's long explanation sits behind a help mark beside its title
+- The sign-in page has the form on a plain ground and the kit's black beside it, without the blurred shapes
+- Light and dark themes both follow the new look
+
+### Internal
+- Geist is no longer a dependency; the UI tests of the sidebar's sub-menus (#90) now check the tabs and the side lists
+
 ## 0.87.0 - What each FlowSpec rule matched — 2026-12-28
 
 ### Changed

@@ -13,8 +13,9 @@ export default function RoutingLayout({ children }: { children: React.ReactNode 
   const { id } = useParams<{ id: string }>()
   return (
     <RoutingProvider routerId={id}>
-      <SubNav label={t("Routing")} base={`/routers/${id}/routing`} pages={ROUTING_PAGES} />
-      {children}
+      <SubNav label={t("Routing")} base={`/routers/${id}/routing`} pages={ROUTING_PAGES}>
+        {children}
+      </SubNav>
     </RoutingProvider>
   )
 }
