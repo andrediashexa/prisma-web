@@ -418,6 +418,10 @@ def flowspec_checks(admin, R):
         check(st == 200 and rules and all(r["state"] == "received" and r["peer"] == "192.0.2.2" for r in rules)
               and any(r["dataplane"].startswith("unsupported:") for r in rules) and any(r["dataplane"] == "enforceable" for r in rules),
               "ListFlowspecRules: with no flowspec interface the peer's rules are only received, each with what the dataplane can say", f)
+        rate = next((r for r in rules if r["action"].startswith("rate ")), {})
+        redirect = next((r for r in rules if r["action"].startswith("redirect")), {})
+        check(rate.get("dataplane") == "enforceable" and redirect.get("dataplane") == "unsupported: redirect",
+              "0.162.7: a rate limit with a packet length is enforceable (classifier and policer); a redirect stays refused by name", rules)
         chk, st, b = commit_lines(admin, R, [([], ["flowspec interface wan0"])], "e2e: FlowSpec enforced on wan0", acknowledge_diverge=True)
         check(st == 200, "flowspec interface is committed", b)
         st, f = admin.get(f"{R}/screens/flowspec")
@@ -2580,7 +2584,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.162.5"), "the main mock reports 0.162.5 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.162.8"), "the main mock reports 0.162.8 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:

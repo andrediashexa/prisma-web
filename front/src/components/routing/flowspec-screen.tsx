@@ -60,7 +60,7 @@ export function FlowspecScreen({ routerId }: { routerId: string }) {
           ))}
         </CardTitle>
         <CardDescription>
-          {t("The rules the BGP peers announce, and what the dataplane does with each: it drops the drop rules of the accepted peers (flowspec peer) on the input of the listed interfaces (flowspec interface), on the Settings page.")}
+          {t("The rules the BGP peers announce, and what the dataplane does with each: it drops, rate-limits or marks with a DSCP what the accepted peers announce (flowspec peer) on the input of the listed interfaces (flowspec interface), on the Settings page. A redirect is not enforced.")}
         </CardDescription>
         <CardAction>
           <Button variant="ghost" size="icon" aria-label={t("Refresh")} onClick={() => mutate()}>
