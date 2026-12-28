@@ -5,7 +5,6 @@ import { useState } from "react"
 import { Loader2Icon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { api, errorMessage } from "@/lib/api"
@@ -40,8 +39,8 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="bg-card/80 backdrop-blur">
-      <CardContent>
+    <div>
+      <div>
         <form onSubmit={onSubmit}>
           <FieldGroup>
             <Field>
@@ -53,14 +52,14 @@ export function LoginForm() {
               <Input id="password" name="password" type="password" autoComplete="current-password" required />
             </Field>
             {error && <FieldError>{error}</FieldError>}
-            <Button type="submit" disabled={pending} className="w-full">
+            <Button type="submit" size="lg" disabled={pending} className="h-10 w-full">
               {pending && <Loader2Icon className="animate-spin" />}
               {t("Sign in")}
             </Button>
           </FieldGroup>
         </form>
         <SsoButtons />
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }

@@ -3,7 +3,7 @@
 import useSWR from "swr"
 import { ClockIcon, CpuIcon, MemoryStickIcon, NetworkIcon, UsersIcon } from "lucide-react"
 
-import { StatCard } from "@/components/stat-card"
+import { StatCard, StatStrip } from "@/components/stat-card"
 import { Badge } from "@/components/ui/badge"
 import { fetcher } from "@/lib/api"
 import { formatBytes, formatNumber, formatPercent, formatUptime, isIpv6, isLinkLocal } from "@/lib/format"
@@ -37,7 +37,7 @@ export function RouterStatsWidget({ routerId }: { routerId: string }) {
 
   return (
     // A track is never wider than the screen, and a card never wider than its track (#80).
-    <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr))] *:min-w-0">
+    <StatStrip>
       <StatCard
         label={t("Uptime")}
         icon={ClockIcon}
@@ -114,6 +114,6 @@ export function RouterStatsWidget({ routerId }: { routerId: string }) {
         value={ifs && `${up} / ${physical.length}`}
         hint={ifs && t("{n} global IPv6 prefixes", { n: v6 })}
       />
-    </div>
+    </StatStrip>
   )
 }

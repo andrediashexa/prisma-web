@@ -1,14 +1,19 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* Hexa Networks' typeface for the text, IBM Plex Mono for addresses and figures (#170), both
+   self-hosted from npm: the page asks no font service for anything. */
+@import "@fontsource-variable/oxanium/wght.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: "Oxanium Variable", "Oxanium", "Saira", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -36,6 +41,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-primary-ink: var(--primary-ink);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-foreground);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -50,8 +57,10 @@
 }
 
 :root {
-  /* Prisma's palette (#167), from the brand kit (prismarouting docs/brand): green #33CC33, black #080B0A. */
-  --background: oklch(0.995 0.002 160);
+  /* Prisma's palette (#167), from the brand kit (prismarouting docs/brand): green #33CC33, black
+     #080B0A. A network operations look (#170): white ground, hairlines, green only for a state or
+     the place you are; the main action is the kit's black. */
+  --background: oklch(1 0 0);
   --foreground: oklch(0.146 0.006 174);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.146 0.006 174);
@@ -62,65 +71,73 @@
   --primary-foreground: oklch(0.146 0.006 174);
   /* The same green, deeper, for text on a light background (#1A7A1A, 5.5:1 on white). */
   --primary-ink: oklch(0.507 0.156 142.8);
+  /* The main action: the kit's black, white on it. */
+  --action: oklch(0.146 0.006 174);
+  --action-foreground: oklch(1 0 0);
   --secondary: oklch(0.97 0.003 160);
   --secondary-foreground: oklch(0.205 0.006 174);
   --muted: oklch(0.97 0.003 160);
-  --muted-foreground: oklch(0.54 0.008 170);
-  --accent: oklch(0.96 0.025 143);
-  --accent-foreground: oklch(0.3 0.08 143);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0.004 160);
-  --input: oklch(0.922 0.004 160);
+  /* #5B6560, 5.9:1 on white. */
+  --muted-foreground: oklch(0.5 0.012 165);
+  --accent: oklch(0.965 0.004 160);
+  --accent-foreground: oklch(0.146 0.006 174);
+  --destructive: oklch(0.55 0.2 27);
+  --border: oklch(0.915 0.005 160);
+  --input: oklch(0.86 0.007 160);
   --ring: oklch(0.739 0.227 142.9);
-  --chart-1: oklch(0.739 0.227 142.9);
-  --chart-2: oklch(0.62 0.16 240);
-  --chart-3: oklch(0.6 0.2 300);
-  --chart-4: oklch(0.75 0.16 70);
-  --chart-5: oklch(0.63 0.22 20);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0.004 160);
+  --chart-1: oklch(0.507 0.156 142.8);
+  --chart-2: oklch(0.55 0.15 255);
+  --chart-3: oklch(0.55 0.18 300);
+  --chart-4: oklch(0.6 0.13 70);
+  --chart-5: oklch(0.55 0.2 27);
+  --radius: 0.25rem;
+  --sidebar: oklch(0.973 0.002 160);
   --sidebar-foreground: oklch(0.146 0.006 174);
   --sidebar-primary: oklch(0.739 0.227 142.9);
   --sidebar-primary-foreground: oklch(0.146 0.006 174);
-  --sidebar-accent: oklch(0.955 0.03 143);
-  --sidebar-accent-foreground: oklch(0.3 0.08 143);
-  --sidebar-border: oklch(0.922 0.004 160);
+  --sidebar-accent: oklch(1 0 0);
+  --sidebar-accent-foreground: oklch(0.146 0.006 174);
+  --sidebar-border: oklch(0.915 0.005 160);
   --sidebar-ring: oklch(0.739 0.227 142.9);
 }
 
 .dark {
-  /* The kit's black as the base, neutrals toward the green (#167). */
-  --background: oklch(0.146 0.006 174);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.185 0.008 170);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.185 0.008 170);
-  --popover-foreground: oklch(0.985 0 0);
+  /* The kit's black under the menu, a step lighter under the page (#170). */
+  --background: oklch(0.175 0.007 160);
+  --foreground: oklch(0.93 0.005 160);
+  --card: oklch(0.175 0.007 160);
+  --card-foreground: oklch(0.93 0.005 160);
+  --popover: oklch(0.2 0.008 160);
+  --popover-foreground: oklch(0.93 0.005 160);
   --primary: oklch(0.739 0.227 142.9);
   --primary-foreground: oklch(0.146 0.006 174);
-  --primary-ink: oklch(0.739 0.227 142.9);
-  --secondary: oklch(0.25 0.01 170);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.25 0.01 170);
-  --muted-foreground: oklch(0.708 0.008 170);
-  --accent: oklch(0.26 0.03 150);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  /* #5FD35F on the dark ground. */
+  --primary-ink: oklch(0.78 0.18 142.5);
+  --action: oklch(0.93 0.005 160);
+  --action-foreground: oklch(0.146 0.006 174);
+  --secondary: oklch(0.24 0.009 160);
+  --secondary-foreground: oklch(0.93 0.005 160);
+  --muted: oklch(0.22 0.008 160);
+  /* #8E9893, 6:1 on the ground. */
+  --muted-foreground: oklch(0.67 0.012 160);
+  --accent: oklch(0.23 0.009 160);
+  --accent-foreground: oklch(0.93 0.005 160);
+  --destructive: oklch(0.7 0.16 28);
+  --border: oklch(0.27 0.01 160);
+  --input: oklch(0.33 0.011 160);
   --ring: oklch(0.739 0.227 142.9);
-  --chart-1: oklch(0.739 0.227 142.9);
-  --chart-2: oklch(0.72 0.14 240);
-  --chart-3: oklch(0.7 0.17 300);
-  --chart-4: oklch(0.8 0.15 75);
-  --chart-5: oklch(0.7 0.19 20);
-  --sidebar: oklch(0.165 0.007 172);
-  --sidebar-foreground: oklch(0.985 0 0);
+  --chart-1: oklch(0.78 0.18 142.5);
+  --chart-2: oklch(0.72 0.12 255);
+  --chart-3: oklch(0.72 0.14 300);
+  --chart-4: oklch(0.78 0.13 75);
+  --chart-5: oklch(0.7 0.16 28);
+  --sidebar: oklch(0.146 0.006 174);
+  --sidebar-foreground: oklch(0.93 0.005 160);
   --sidebar-primary: oklch(0.739 0.227 142.9);
   --sidebar-primary-foreground: oklch(0.146 0.006 174);
-  --sidebar-accent: oklch(0.24 0.025 150);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-accent: oklch(0.175 0.007 160);
+  --sidebar-accent-foreground: oklch(0.93 0.005 160);
+  --sidebar-border: oklch(0.27 0.01 160);
   --sidebar-ring: oklch(0.739 0.227 142.9);
 }
 
@@ -137,17 +154,23 @@
   html {
     @apply font-sans;
   }
+  /* Figures line up from one row to the next (#170). */
+  .font-mono, .tabular-nums, td, th {
+    font-variant-numeric: tabular-nums;
+  }
+}
+@layer components {
+  /* A card inside a card is a section of it (#170): a hairline above it, not a second box. */
+  [data-slot="card"] [data-slot="card"] {
+    border-width: 1px 0 0 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  [data-slot="card"] [data-slot="card"] > :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) {
+    padding-inline: 0;
+  }
 }
 @layer utilities {
-  /* The "prism" gradient: used in the logo and in highlights. */
-  .bg-prism {
-    background-image: linear-gradient(135deg, var(--chart-1), var(--chart-2) 50%, var(--chart-3));
-  }
-  .text-prism {
-    background-image: linear-gradient(90deg, var(--chart-1), var(--chart-2));
-    background-clip: text;
-    color: transparent;
-  }
   /*
    * Scroll shadows (#80): a shadow on the side a box can still scroll to, so a table wider
    * than the screen shows it scrolls. The covers move with the content (`local`) and hide the

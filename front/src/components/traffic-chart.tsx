@@ -131,14 +131,6 @@ export function TrafficChart({
         ) : (
           <ChartContainer id={`traffic-${uid}`} config={config} className="aspect-auto h-72 w-full">
             <AreaChart data={points} margin={{ left: 4, right: 8 }}>
-              <defs>
-                {(["rx", "tx"] as const).map((k) => (
-                  <linearGradient key={k} id={`fill-${k}-${uid}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={`var(--color-${k})`} stopOpacity={0.45} />
-                    <stop offset="95%" stopColor={`var(--color-${k})`} stopOpacity={0.02} />
-                  </linearGradient>
-                ))}
-              </defs>
               <CartesianGrid vertical={false} />
               <XAxis
                 dataKey="t"
@@ -169,8 +161,8 @@ export function TrafficChart({
                   />
                 }
               />
-              <Area dataKey="rx" type="monotone" fill={`url(#fill-rx-${uid})`} stroke="var(--color-rx)" strokeWidth={2} isAnimationActive={false} />
-              <Area dataKey="tx" type="monotone" fill={`url(#fill-tx-${uid})`} stroke="var(--color-tx)" strokeWidth={2} isAnimationActive={false} />
+              <Area dataKey="rx" type="linear" fill="none" stroke="var(--color-rx)" strokeWidth={1.5} isAnimationActive={false} />
+              <Area dataKey="tx" type="linear" fill="none" stroke="var(--color-tx)" strokeWidth={1.5} isAnimationActive={false} />
               <ChartLegend content={<ChartLegendContent />} />
             </AreaChart>
           </ChartContainer>

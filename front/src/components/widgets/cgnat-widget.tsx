@@ -98,8 +98,8 @@ export function CgnatWidget({ routerId, title = "CGNAT" }: { routerId: string; t
                   />
                 }
               />
-              <Area yAxisId="s" dataKey="sessions" type="monotone" stroke="var(--color-sessions)" fill="var(--color-sessions)" fillOpacity={0.15} strokeWidth={2} isAnimationActive={false} />
-              <Area yAxisId="u" dataKey="subscribers" type="monotone" stroke="var(--color-subscribers)" fill="var(--color-subscribers)" fillOpacity={0.1} strokeWidth={2} isAnimationActive={false} />
+              <Area yAxisId="s" dataKey="sessions" type="linear" stroke="var(--color-sessions)" fill="none" strokeWidth={1.5} isAnimationActive={false} />
+              <Area yAxisId="u" dataKey="subscribers" type="linear" stroke="var(--color-subscribers)" fill="none" strokeWidth={1.5} isAnimationActive={false} />
               <ChartLegend content={<ChartLegendContent />} />
             </AreaChart>
           </ChartContainer>

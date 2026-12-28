@@ -2,18 +2,23 @@ import { expect, test } from "@playwright/test"
 
 // Prisma's official mark (#166): the kit's symbol, signature and favicon, positive on light, negative on dark.
 
-test("the sidebar shows the official symbol, positive on the light theme", async ({ page }) => {
+// Since #170 the sidebar carries the signature, and the symbol alone once folded to icons.
+test("the sidebar shows the official signature, positive on the light theme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" })
   await page.goto("/")
-  const logo = page.locator('[data-prisma-logo="symbol"] img:visible')
+  const sidebar = page.locator("[data-sidebar=sidebar]")
+  const logo = sidebar.locator('[data-prisma-logo="horizontal"] img:visible')
   await expect(logo).toHaveCount(1)
-  await expect(logo).toHaveAttribute("src", /prisma-symbol\./)
+  await expect(logo).toHaveAttribute("src", /prisma-horizontal-positive\./)
 })
 
-test("the sidebar's symbol is the negative one on the dark theme", async ({ page }) => {
+test("the sidebar's signature is the negative one on the dark theme, and the symbol once folded", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" })
   await page.goto("/")
-  await expect(page.locator('[data-prisma-logo="symbol"] img:visible')).toHaveAttribute("src", /prisma-symbol-negative\./)
+  const sidebar = page.locator("[data-sidebar=sidebar]")
+  await expect(sidebar.locator('[data-prisma-logo="horizontal"] img:visible')).toHaveAttribute("src", /prisma-horizontal-negative\./)
+  await page.getByRole("button", { name: "Toggle Sidebar" }).first().click()
+  await expect(sidebar.locator('[data-prisma-logo="symbol"] img:visible')).toHaveAttribute("src", /prisma-symbol-negative\./)
 })
 
 test("the sign-in page shows the official signature, and the favicon is the kit's", async ({ browser }) => {

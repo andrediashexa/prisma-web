@@ -1761,4 +1761,5 @@ export const pt: Record<string, string> = {
   "Matched": "Casados",
   "enforced on the dataplane": "aplicada no plano de dados",
   "not counted": "não contado",
+  "Management for the Prisma routers of your network.": "Gerência dos roteadores Prisma da sua rede.",
 }

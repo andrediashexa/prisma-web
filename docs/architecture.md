@@ -687,8 +687,9 @@ only when `SSO_GOOGLE_ISSUER` and `SSO_MICROSOFT_AUTHORITY` point at it.
 ## Brand
 
 prisma-web shows Prisma's official mark (#166), taken from the brand kit in prismarouting
-(`docs/brand`): the symbol (`03-symbol`) in the sidebar, the horizontal signature (`02-horizontal`)
-on the sign-in page, and a favicon by the system's mode. They live in `front/src/assets/brand/`, drawn by `components/prisma-logo.tsx`: the positive version on the
+(`docs/brand`): the horizontal signature (`02-horizontal`) in the sidebar and on the sign-in page,
+the symbol (`03-symbol`) when the sidebar is folded to icons and beside the sign-in form, and a
+favicon by the system's mode. They live in `front/src/assets/brand/`, drawn by `components/prisma-logo.tsx`: the positive version on the
 light theme, the negative one (white instead of black, the green `#33CC33` kept) on the dark.
 The favicon follows the system's light or dark mode, not the page's theme (#167): the root
 layout's metadata lists `public/brand/icon-light-*.png` and `icon-dark-*.png` with
@@ -702,13 +703,34 @@ negative symbol is cut from the negative signature, because the kit's own
 the images are taken again from it.
 
 The colours are the kit's too (#167), in `front/src/app/globals.css`: `--primary` is the green
-`#33CC33` in both themes, with the kit's black `#080B0A` as its foreground (9.2:1), and so are the
-focus ring, the active navigation and the first chart series. Green text on a light background
-uses `--primary-ink` (`text-primary-ink`), the same hue deeper (`#1A7A1A`, 5.5:1 on white),
-because `#33CC33` on white is 2.1:1; on the dark theme the ink is the green itself. The dark
-theme's background is `#080B0A`, and the neutrals lean slightly toward the green. The other chart
-series are blue, violet, amber and red, so they stay apart from the green; amber still means
-"getting full" and red "full or failed". The packet viewer keeps its own colours per protocol.
+`#33CC33` in both themes, and so are the focus ring and the underline of the active tab. Green text
+on a light background uses `--primary-ink` (`text-primary-ink`), the same hue deeper (`#1A7A1A`,
+5.5:1 on white), because `#33CC33` on white is 2.1:1; on the dark theme the ink is `#5FD35F`. The
+other chart series are blue, violet, amber and red, so they stay apart from the green; amber still
+means "getting full" and red "full or failed". The packet viewer keeps its own colours per protocol.
+
+The look is a network operations tool's (#170), approved from a mock-up:
+
+- **Type.** Oxanium, Hexa Networks' typeface, for the text; IBM Plex Mono for addresses, figures and
+  configuration, with tabular figures in every table. Both come from npm (`@fontsource-variable/oxanium`,
+  `@fontsource/ibm-plex-mono`) and are served by prisma-web itself: the page asks no font service.
+- **Colour.** Green marks a state (up, established, enforced) or the place you are, nothing else.
+  The main action (`Button` default, `--action`) is the kit's black with white on it, and on the
+  dark theme the reverse. The dark theme puts the kit's black `#080B0A` under the sidebar and a
+  step lighter under the page.
+- **Shape.** 4 px corners (`--radius: 0.25rem`), hairline borders and no shadows. A card inside a
+  card is a section of it, a hairline above it, not a second box (`globals.css`, `@layer components`).
+- **Navigation, one per level.** The sidebar lists the routers, one line each with its state, then
+  the fleet's and the administration's pages. A router's sections are the underlined tabs under its
+  name (`routers/[id]/layout.tsx`); a section with pages (Routing, Policies, BNG) lists them beside
+  them from md up and in a row above them on a phone (`components/sub-nav.tsx`).
+- **Words.** A card's or a page's long explanation, one with no figures, sits behind a help mark
+  (`components/ui/help-mark.tsx`) beside the title, read out to a screen reader; a short line, or
+  one that carries figures, stays under the title.
+- **Figures.** The dashboard's summary is one strip of cells with hairlines between them
+  (`StatStrip`), a small label, the figure in the monospace face; charts are lines with no fill.
+- **Sign-in.** The form on a plain ground and the kit's black beside it with the symbol; nothing
+  about the network is shown before signing in.
 
 ## Errors
 

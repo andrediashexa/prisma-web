@@ -20,13 +20,12 @@ async function apply(page: Page) {
   await expect(dialog).toBeHidden()
 }
 
-test("the sidebar's Policies opens Policy, Prefix-list and BGP community", async ({ page }) => {
+test("the Policies tab opens Policy, Prefix-list and BGP community (#170)", async ({ page }) => {
   const base = `/routers/${routerId()}`
   await page.goto(base)
-  const sidebar = page.locator("[data-sidebar=sidebar]")
-  await sidebar.getByRole("link", { name: "Policies", exact: true }).click()
+  await page.getByRole("navigation", { name: "Router sections" }).getByRole("link", { name: "Policies", exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`${base}/policies$`))
-  const menu = sidebar.getByRole("list", { name: "Policies" })
+  const menu = page.getByRole("navigation", { name: "Policies" })
   await expect(menu.getByRole("link")).toHaveText(["Policy", "Prefix-list", "BGP community"])
   // Policy keeps what the page had.
   await expect(page.getByText("TRANSIT-IN").first()).toBeVisible()
@@ -34,10 +33,10 @@ test("the sidebar's Policies opens Policy, Prefix-list and BGP community", async
 
   await menu.getByRole("link", { name: "Prefix-list" }).click()
   await expect(page).toHaveURL(new RegExp(`${base}/policies/prefix-lists$`))
-  await expect(menu.getByRole("link", { name: "Prefix-list" })).toHaveAttribute("data-active", "true")
+  await expect(menu.getByRole("link", { name: "Prefix-list" })).toHaveAttribute("aria-current", "page")
   await menu.getByRole("link", { name: "BGP community" }).click()
   await expect(page).toHaveURL(new RegExp(`${base}/policies/communities$`))
-  await expect(page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "BGP community" })).toHaveAttribute("aria-current", "page")
+  await expect(menu.getByRole("link", { name: "BGP community" })).toHaveAttribute("aria-current", "page")
 })
 
 test("the prefix-lists show their networks and users; one is created, changed and removed through the review", async ({ page }) => {
