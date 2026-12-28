@@ -44,6 +44,8 @@ pub async fn screen(State(st): State<AppState>, _: CurrentUser, Path((id, name))
         "mpls" => to_json(&ops.get_mpls(req(GetMplsRequest {})).await?.into_inner()),
         // Prisma 0.162.1 (prismarouting #740, #164): the RSVP-TE LSPs, as head, transit or tail.
         "rsvp-tunnels" => to_json(&ops.list_rsvp_tunnels(req(ListRsvpTunnelsRequest {})).await?.into_inner()),
+        // Prisma 0.162.4 and 0.162.5 (prismarouting #730, #165): the FlowSpec rules and what the dataplane does with each.
+        "flowspec" => to_json(&ops.list_flowspec_rules(req(ListFlowspecRulesRequest {})).await?.into_inner()),
         // Prisma 0.150.10 (#66): states by name.
         "bfd-sessions" => {
             let b = ops.list_bfd_sessions(req(ListBfdSessionsRequest::default())).await?.into_inner();

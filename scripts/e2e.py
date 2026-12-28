@@ -403,6 +403,40 @@ def mpls_screen_checks(admin, R):
         check(st == 200, "the MPLS blocks are removed", b)
     st, m = admin.get(f"{R}/screens/mpls")
     check(st == 200 and m.get("ldp_unreadable") is True, "with mpls ldp removed, ldpd is silent again", m)
+    flowspec_checks(admin, R)
+
+
+def flowspec_checks(admin, R):
+    """ListFlowspecRules and the flowspec statements (Prisma 0.162.4 and 0.162.5, prismarouting #730; #165)."""
+    st, f = admin.get(f"{R}/screens/flowspec")
+    check(st == 200 and f.get("unreadable") is not True and not f.get("rules"), "ListFlowspecRules: no accepted peer, no rule", f)
+    chk, st, b = commit_lines(admin, R, [([], ["flowspec peer 192.0.2.2", "flowspec maximum-rules 500"])], "e2e: a FlowSpec peer", acknowledge_diverge=True)
+    check(st == 200, "flowspec peer and flowspec maximum-rules are committed", b)
+    try:
+        st, f = admin.get(f"{R}/screens/flowspec")
+        rules = (f or {}).get("rules", [])
+        check(st == 200 and rules and all(r["state"] == "received" and r["peer"] == "192.0.2.2" for r in rules)
+              and any(r["dataplane"].startswith("unsupported:") for r in rules) and any(r["dataplane"] == "enforceable" for r in rules),
+              "ListFlowspecRules: with no flowspec interface the peer's rules are only received, each with what the dataplane can say", f)
+        chk, st, b = commit_lines(admin, R, [([], ["flowspec interface wan0"])], "e2e: FlowSpec enforced on wan0", acknowledge_diverge=True)
+        check(st == 200, "flowspec interface is committed", b)
+        st, f = admin.get(f"{R}/screens/flowspec")
+        states = {r["dataplane"] == "enforceable": r["state"] for r in (f or {}).get("rules", [])}
+        check(st == 200 and states.get(True) == "enforced" and states.get(False) == "refused",
+              "ListFlowspecRules: with a flowspec interface the drop rules are enforced and what the ACL cannot say is refused", f)
+        st, c = admin.post(f"{R}/config/candidates")
+        C = f"{R}/config/candidates/{c['candidate_id']}"
+        try:
+            st, b = admin.post(f"{C}/edit", {"path": [], "lines": ["flowspec maximum-rules 0"]})
+            check(st != 200, "flowspec maximum-rules 0 is refused", b)
+        finally:
+            admin.delete(C)
+    finally:
+        chk, st, b = commit_lines(admin, R, [([], ["no flowspec interface wan0", "no flowspec peer 192.0.2.2", "no flowspec maximum-rules 500"])],
+                                  "e2e: FlowSpec removed", acknowledge_diverge=True)
+        check(st == 200, "the flowspec statements are removed", b)
+    st, f = admin.get(f"{R}/screens/flowspec")
+    check(st == 200 and not f.get("rules"), "with the peer removed, no FlowSpec rule", f)
 
 
 TYPED_SECRET = "e2e-Secret-46"
@@ -2546,7 +2580,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.162.2"), "the main mock reports 0.162.2 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.162.5"), "the main mock reports 0.162.5 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
