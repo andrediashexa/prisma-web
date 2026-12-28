@@ -86,7 +86,7 @@ export default function ConsolePage() {
           {entries.map((e, i) => (
             <div key={i} className="mb-3">
               <div>
-                <span className="text-violet-300">{name}</span>
+                <span className="text-primary">{name}</span>
                 <span className="text-zinc-500">&gt; </span>
                 {e.command}
               </div>

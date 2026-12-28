@@ -48,7 +48,7 @@ export function AuditActionBadge({ action, success }: { action: string; success:
   if (!success) return <Badge variant="destructive">{label} · {t("failed")}</Badge>
   if (action === "box.rolled-back") return <Badge variant="destructive">{label}</Badge>
   const tone = action.startsWith("config.") || action.startsWith("box.")
-    ? "bg-chart-1/15 text-chart-1"
+    ? "bg-chart-1/15 text-primary-ink"
     : action.startsWith("router.")
       ? "bg-chart-2/15 text-chart-2"
       : action.startsWith("user.")

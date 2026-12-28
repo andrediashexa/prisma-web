@@ -22,7 +22,7 @@ export function StatCard({
     <Card className="gap-3">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardDescription>{label}</CardDescription>
-        <span className="bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg">
+        <span className="bg-primary/10 text-primary-ink flex size-8 items-center justify-center rounded-lg">
           <Icon className="size-4" />
         </span>
       </CardHeader>

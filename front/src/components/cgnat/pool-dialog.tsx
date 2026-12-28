@@ -304,7 +304,7 @@ export function PoolDialog({
             ) : (
               <p className="text-muted-foreground text-xs">{t("None. Timeouts, bypasses, port forwards and VRFs are set in Settings.")}</p>
             )}
-            <Link href={`/routers/${routerId}/settings?at=${encodeURIComponent(poolKey(pool.name, pool.level))}`} className="text-primary inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline">
+            <Link href={`/routers/${routerId}/settings?at=${encodeURIComponent(poolKey(pool.name, pool.level))}`} className="text-primary-ink inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline">
               Every statement of the pool in Settings <ExternalLinkIcon className="size-3" />
             </Link>
           </section>

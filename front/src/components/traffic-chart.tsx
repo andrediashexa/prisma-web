@@ -80,7 +80,7 @@ export function TrafficChart({
         <CardDescription>
           {last ? (
             <span className="tabular-nums">
-              <span className="text-chart-1">↓ {formatBps(last.rx)}</span>
+              <span className="text-primary-ink">↓ {formatBps(last.rx)}</span>
               <span className="mx-2">·</span>
               <span className="text-chart-2">↑ {formatBps(last.tx)}</span>
             </span>
