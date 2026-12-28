@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.89.0 - FlowSpec limits per peer — 2026-12-28
+
+### Changed
+- Follows Prisma 0.162.11 and 0.162.12 (#171): the FlowSpec page says a peer may be held to its own `maximum-rules` (a rule past it is refused by name) and that the box log records each rule enforced, refused or removed; the box log's kind filter offers FlowSpec, and the kinds the box has watched since (IPsec, DHCP, path quality, steering, PPPoE client)
+
+### Internal
+- Contract pinned at Prisma v0.162.12 (0.162.11 and 0.162.12 change no contract file); the mocks report 0.162.12, take `flowspec peer <address> maximum-rules <n>` and record FlowSpec events
+
 ## 0.88.0 - A network operations look — 2026-12-28
 
 ### Changed

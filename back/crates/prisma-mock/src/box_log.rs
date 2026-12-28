@@ -20,7 +20,7 @@ pub fn standing() -> bool {
     crate::operational::release_at_least((0, 152, 2))
 }
 
-pub const KINDS: [&str; 21] = [
+pub const KINDS: [&str; 27] = [
     "commit", "rollback", "confirm", "confirm-expired", "asked", "start", "boot", "upgraded", "link", "transceiver", "bgp", "bfd", "pool", "collector",
     "login", "settings", "gave-up",
     // 0.152.7 (#84): a VRF move whose wait for zebra ran out.
@@ -28,6 +28,9 @@ pub const KINDS: [&str; 21] = [
     // 0.155.5 and 0.155.11 (#98): the PPPoE control plane's exit, a RADIUS server failed or back,
     // and the session trail's head.
     "exit", "radius", "trail",
+    // What the box watches since (prismarouting #630, #631, #642, #643, #659), and a FlowSpec rule
+    // enforced, refused or removed (0.162.12, #730; prisma-web #171).
+    "ipsec", "dhcp", "quality", "steering", "pppoe-client", "flowspec",
 ];
 
 pub const SEVERITIES: [&str; 4] = ["error", "warning", "notice", "info"];
@@ -103,6 +106,20 @@ pub fn seed(boot: DateTime<Utc>) -> Vec<BoxEvent> {
             component: "bng".into(),
             ..happened(at + chrono::Duration::minutes(10), "info", "host", "trail", "pppoe-sessions.log", "", "session trail pppoe-sessions.log: head 1042 5f2b0c1e9a7d4e83".into())
         });
+    }
+    if seen() && crate::flowspec::per_peer() {
+        // 0.162.12 (#171): `show log kind flowspec`, each rule enforced, refused or removed.
+        let at = boot + chrono::Duration::minutes(130);
+        log.push(happened(at, "notice", "routing", "flowspec", "192.0.2.2", "enforced", "flowspec rule from 192.0.2.2 enforced: dst 203.0.113.10/32, proto =17, dport =53 drop".into()));
+        log.push(happened(
+            at + chrono::Duration::seconds(5),
+            "warning",
+            "routing",
+            "flowspec",
+            "192.0.2.2",
+            "no unicast route covers its destination",
+            "flowspec rule from 192.0.2.2 refused: dst 198.51.100.0/24, proto =17 drop: no unicast route covers its destination".into(),
+        ));
     }
     if standing() {
         // The dirty fibre on lan0 (#76) was already there at the boot's first reading.

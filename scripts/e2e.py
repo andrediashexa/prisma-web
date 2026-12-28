@@ -408,7 +408,7 @@ def mpls_screen_checks(admin, R):
 
 def flowspec_checks(admin, R):
     """ListFlowspecRules and the flowspec statements (Prisma 0.162.4 and 0.162.5, prismarouting #730; #165), its
-    validation and counters (0.162.9 and 0.162.10, #169)."""
+    validation and counters (0.162.9 and 0.162.10, #169), a peer's own limit and the record (0.162.12, #171)."""
     st, f = admin.get(f"{R}/screens/flowspec")
     check(st == 200 and f.get("unreadable") is not True and not f.get("rules"), "ListFlowspecRules: no accepted peer, no rule", f)
     chk, st, b = commit_lines(admin, R, [([], ["flowspec peer 192.0.2.2", "flowspec maximum-rules 500"])], "e2e: a FlowSpec peer", acknowledge_diverge=True)
@@ -444,6 +444,17 @@ def flowspec_checks(admin, R):
         unrouted = next((r for r in rules if "198.51.100.0/24" in r["rule"]), {})
         check(unrouted.get("state") == "enforced" and len({r["rule"] for r in rules}) == len(rules),
               "with validation off the peer is taken at its word, and its rules are listed once", rules)
+        # A peer's own limit (0.162.12, #171): the first enforced ones stay, the rest are refused by name.
+        chk, st, b = commit_lines(admin, R, [([], ["flowspec peer 192.0.2.2 maximum-rules 1"])], "e2e: FlowSpec peer limit", acknowledge_diverge=True)
+        check(st == 200, "flowspec peer maximum-rules is committed", b)
+        st, f = admin.get(f"{R}/screens/flowspec")
+        rules = (f or {}).get("rules", [])
+        check(st == 200 and sum(r["state"] == "enforced" for r in rules) == 1
+              and any(r["dataplane"] == "more than 1 rules from 192.0.2.2" and not r["counted"] for r in rules),
+              "0.162.12: a peer's maximum-rules enforces its first rules and refuses the rest by name", rules)
+        st, ev = admin.get(f"{R}/events?kind=flowspec&last=0")
+        check(st == 200 and ev.get("events") and all(e["kind"] == "flowspec" for e in ev["events"]),
+              "0.162.12: the box log records FlowSpec rules (kind flowspec)", ev)
         st, c = admin.post(f"{R}/config/candidates")
         C = f"{R}/config/candidates/{c['candidate_id']}"
         try:
@@ -2600,7 +2611,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.162.10"), "the main mock reports 0.162.10 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.162.12"), "the main mock reports 0.162.12 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:

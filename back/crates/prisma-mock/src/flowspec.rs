@@ -41,6 +41,11 @@ fn counting() -> bool {
     cfg!(test) || crate::operational::release_at_least((0, 162, 10))
 }
 
+/// 0.162.12 (#730): `flowspec peer <address> maximum-rules <n>`, one peer's share of the box's limit.
+pub fn per_peer() -> bool {
+    cfg!(test) || crate::operational::release_at_least((0, 162, 12))
+}
+
 /// What the dataplane cannot say of a rule with a packet length and a rate, by release.
 fn length_and_rate() -> &'static str {
     match (classifier(), policer()) {
@@ -63,6 +68,13 @@ pub fn check_statement(line: &str) -> Option<Result<(), String>> {
         ["flowspec", "interface", _] => None,
         ["flowspec", "peer", a] if a.parse::<std::net::IpAddr>().is_ok() => None,
         ["flowspec", "peer", a, "validation", "off"] if validating() && a.parse::<std::net::IpAddr>().is_ok() => None,
+        ["flowspec", "peer", a, "maximum-rules", n] if per_peer() && a.parse::<std::net::IpAddr>().is_ok() => {
+            if n.parse::<u32>().is_ok_and(|n| (1..=10000).contains(&n)) {
+                None
+            } else {
+                Some(Err("maximum-rules <1-10000>".into()))
+            }
+        }
         ["flowspec", "peer", _, "validation", ..] if validating() => Some(Err("peer <address> validation off; 'no' puts it back".into())),
         ["flowspec", "peer", ..] => Some(Err("flowspec peer takes an address".into())),
         ["flowspec", "maximum-rules", n] if n.parse::<u32>().is_ok_and(|n| (1..=10000).contains(&n)) => None,
@@ -76,15 +88,21 @@ fn heads<'a>(c: &'a Config, head: &str) -> Vec<&'a str> {
     c.blocks_starting(head).into_iter().filter_map(|b| b.path[0].strip_prefix(head)).map(str::trim).collect()
 }
 
-/// The accepted peers, and whether each has `validation off`.
+/// The accepted peers, and whether each has `validation off`; a peer's `maximum-rules` is not one.
 fn peers(c: &Config) -> Vec<(&str, bool)> {
     heads(c, "flowspec peer ")
         .into_iter()
+        .filter(|h| !h.contains(" maximum-rules "))
         .map(|h| match h.split_once(' ') {
             Some((a, rest)) => (a, rest.trim() == "validation off"),
             None => (h, false),
         })
         .collect()
+}
+
+/// A peer's own limit (0.162.12), `flowspec peer <address> maximum-rules <n>`.
+fn peer_limit(c: &Config, peer: &str) -> Option<usize> {
+    heads(c, "flowspec peer ").into_iter().find_map(|h| h.strip_prefix(peer)?.trim().strip_prefix("maximum-rules ")?.trim().parse().ok())
 }
 
 /// The VRFs with `rt redirect import <rt>` under `router bgp <AS> vrf <name>`.
@@ -144,6 +162,18 @@ pub fn list(c: &Config) -> ListFlowspecRulesResponse {
         // the peer has `validation off`.
         let invalid = if validating() && !unvalidated { "no unicast route covers its destination".to_string() } else { String::new() };
         rules.push(rule("ipv4", "dst 198.51.100.0/24, proto =17", "drop", "", invalid, Some((0, 0, 0))));
+        // A peer's limit (0.162.12): the first enforced ones in bgpd's order stay, the rest are refused by name.
+        if let Some(n) = peer_limit(c, peer).filter(|_| per_peer()) {
+            let mut taken = 0;
+            for r in rules.iter_mut().filter(|r| r.peer == peer && r.state == "enforced") {
+                taken += 1;
+                if taken > n {
+                    r.state = "refused".into();
+                    r.dataplane = format!("more than {n} rules from {peer}");
+                    (r.counted, r.packets, r.bytes, r.dropped) = (false, 0, 0, 0);
+                }
+            }
+        }
     }
     ListFlowspecRulesResponse { rules, unreadable: false }
 }
@@ -189,6 +219,18 @@ mod tests {
         assert!(r[4].state == "enforced" && r[4].counted && r[4].packets == 0);
         c.edit(&[], &p(&["no flowspec peer 192.0.2.2 validation off"])).ok().unwrap();
         assert_eq!(list(&c).rules[4].state, "refused");
+        // A peer's own limit (0.162.12): two enforced, the third refused by name.
+        assert!(c.edit(&[], &p(&["flowspec peer 192.0.2.2 maximum-rules 0"])).is_err());
+        c.edit(&[], &p(&["flowspec peer 192.0.2.2 maximum-rules 2"])).ok().unwrap();
+        let r = list(&c).rules;
+        assert_eq!(r.len(), 5);
+        let st: Vec<&str> = r.iter().map(|x| x.state.as_str()).collect();
+        assert_eq!(st, ["enforced", "enforced", "refused", "refused", "refused"]);
+        assert_eq!(r[2].dataplane, "more than 2 rules from 192.0.2.2");
+        c.edit(&[], &p(&["flowspec peer 192.0.2.2 maximum-rules 3"])).ok().unwrap();
+        assert_eq!(list(&c).rules[2].state, "enforced");
+        c.edit(&[], &p(&["no flowspec peer 192.0.2.2 maximum-rules"])).ok().unwrap();
+        assert!(list(&c).rules.iter().filter(|x| x.state == "enforced").count() == 4);
         c.edit(&[], &p(&["no flowspec peer 192.0.2.2"])).ok().unwrap();
         assert!(list(&c).rules.is_empty());
     }
