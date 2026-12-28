@@ -1750,7 +1750,6 @@ export const es: Record<string, string> = {
   "received": "recibida",
   "This router does not report BGP FlowSpec yet: it needs Prisma 0.162.4 or later.": "Este router aún no informa BGP FlowSpec: necesita Prisma 0.162.4 o posterior.",
   "BGP FlowSpec": "BGP FlowSpec",
-  "The rules the BGP peers announce, and what the dataplane does with each: it drops, rate-limits or marks with a DSCP what the accepted peers announce (flowspec peer) on the input of the listed interfaces (flowspec interface), on the Settings page. A redirect is not enforced.": "Las reglas que anuncian los pares BGP y lo que el plano de datos hace con cada una: descarta, limita la tasa o marca con un DSCP lo que anuncian los pares aceptados (flowspec peer) en la entrada de las interfaces listadas (flowspec interface), en la página Configuración. Un redirect no se aplica.",
   "bgpd does not answer: the FlowSpec rules could not be read.": "bgpd no responde: no se pudieron leer las reglas FlowSpec.",
   "No FlowSpec rule.": "Ninguna regla FlowSpec.",
   "Nothing is enforced: the rules are only received. The dataplane drops them once a flowspec interface is set and the peer is accepted (Prisma 0.162.5).": "No se aplica nada: las reglas solo se recibieron. El plano de datos las descarta cuando hay una flowspec interface y el par es aceptado (Prisma 0.162.5).",
@@ -1758,4 +1757,8 @@ export const es: Record<string, string> = {
   "cannot say: {what}": "no puede expresar: {what}",
   "can enforce": "puede aplicar",
   "FlowSpec": "FlowSpec",
+  "The rules the BGP peers announce, what the dataplane does with each and what it matched: it drops, rate-limits, marks with a DSCP or redirects to a VRF (rt redirect import) what the accepted peers announce (flowspec peer) on the input of the listed interfaces (flowspec interface), on the Settings page. A rule is enforced only when its peer routes the destination, unless the peer has validation off.": "Las reglas que anuncian los pares BGP, lo que el plano de datos hace con cada una y lo que coincidió: descarta, limita la tasa, marca con DSCP o redirige a una VRF (rt redirect import) lo que anuncian los pares aceptados (flowspec peer) en la entrada de las interfaces listadas (flowspec interface), en la página Configuración. Una regla solo se aplica cuando el par enruta el destino, salvo que el par tenga validation off.",
+  "Matched": "Coincidencias",
+  "enforced on the dataplane": "aplicada en el plano de datos",
+  "not counted": "no contado",
 }

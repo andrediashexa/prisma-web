@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.87.0 - What each FlowSpec rule matched — 2026-12-28
+
+### Changed
+- Routing > FlowSpec (#169) shows, for each enforced rule, the packets and bytes it matched and the packets it dropped, as Prisma 0.162.10 counts them; a redirect to a VRF is enforced and shown as not counted, and the description says a rule is enforced only when its peer routes the destination (RFC 8955 section 6, Prisma 0.162.9) unless the peer has `validation off`
+
+### Internal
+- Contract pinned at Prisma v0.162.10 (the proto gains `counted`, `packets`, `bytes` and `dropped` on `FlowspecRule`); the mocks report 0.162.10, accept `flowspec peer <address> validation off`, refuse an unrouted rule until it, enforce the redirect in the VRF with `rt redirect import`, and count the enforced rules
+
 ## 0.86.0 - FlowSpec rate limits and markings — 2026-12-28
 
 ### Changed
