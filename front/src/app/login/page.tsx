@@ -23,9 +23,9 @@ export default function LoginPage() {
 
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <PrismaLogo className="size-12 shadow-lg" />
+          <PrismaLogo variant="horizontal" className="h-14" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Prisma</h1>
+            <h1 className="sr-only">Prisma</h1>
             <LoginHeading />
           </div>
         </div>

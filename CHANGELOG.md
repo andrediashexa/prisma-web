@@ -16,6 +16,15 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.84.0 - Prisma's own logo — 2026-12-28
+
+### Changed
+- prisma-web shows Prisma's official mark (#166) instead of a logo of its own: the brand kit's symbol in the sidebar, its horizontal signature on the sign-in page, and its favicon. The positive version on the light theme, the negative one on the dark; the kit's images are only trimmed, never recoloured or redrawn
+
+### Internal
+- The images are in `front/src/assets/brand/`; the negative symbol is cut from the negative signature, since the kit's own negative symbol file is truncated in prismarouting
+- A UI test for the symbol in both themes, the signature and the favicon
+
 ## 0.83.0 - The FlowSpec page — 2026-12-28
 
 ### Added

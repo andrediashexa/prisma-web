@@ -684,6 +684,18 @@ providers' configuration is in `sso_providers` (the client secret never leaves t
 prisma-web's address in `sso_settings`. The tests use `scripts/sso-mock.py`, a simulated provider,
 only when `SSO_GOOGLE_ISSUER` and `SSO_MICROSOFT_AUTHORITY` point at it.
 
+## Brand
+
+prisma-web shows Prisma's official mark (#166), taken from the brand kit in prismarouting
+(`docs/brand`): the symbol (`03-symbol`) in the sidebar, the horizontal signature (`02-horizontal`)
+on the sign-in page, and the kit's `favicon.ico`. They live in `front/src/assets/brand/` and
+`front/src/app/favicon.ico`, drawn by `components/prisma-logo.tsx`: the positive version on the
+light theme, the negative one (white instead of black, the green `#33CC33` kept) on the dark.
+The kit's PNGs are only trimmed of empty margins and scaled, never recoloured or redrawn. The
+negative symbol is cut from the negative signature, because the kit's own
+`03-symbol/prisma-symbol-negative-transparent.png` is truncated at 64 KiB. When the kit changes,
+the images are taken again from it.
+
 ## Errors
 
 The back converts the gRPC status into HTTP and passes the `Diagnostics` from

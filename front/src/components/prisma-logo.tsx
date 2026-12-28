@@ -1,19 +1,23 @@
-import { cn } from "@/lib/utils"
+import Image from "next/image"
 
-/** Prisma logo: a triangle that splits light into a spectrum. */
-export function PrismaLogo({ className }: { className?: string }) {
+import { cn } from "@/lib/utils"
+import horizontalNegative from "@/assets/brand/prisma-horizontal-negative.png"
+import horizontalPositive from "@/assets/brand/prisma-horizontal-positive.png"
+import symbolNegative from "@/assets/brand/prisma-symbol-negative.png"
+import symbolPositive from "@/assets/brand/prisma-symbol.png"
+
+/**
+ * Prisma's official mark (#166), from the brand kit in prismarouting (`docs/brand`): positive on the
+ * light theme, negative (white instead of black, the green kept) on the dark one. Never recoloured
+ * or redrawn; the kit's PNGs are only trimmed of empty margins.
+ */
+export function PrismaLogo({ className, variant = "symbol" }: { className?: string; variant?: "symbol" | "horizontal" }) {
+  const [pos, neg] = variant === "horizontal" ? [horizontalPositive, horizontalNegative] : [symbolPositive, symbolNegative]
+  const size = variant === "horizontal" ? "h-12 w-auto" : "size-8 object-contain"
   return (
-    <svg viewBox="0 0 32 32" aria-hidden className={cn("size-8", className)}>
-      <defs>
-        <linearGradient id="prisma-face" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--chart-1)" />
-          <stop offset="0.55" stopColor="var(--chart-2)" />
-          <stop offset="1" stopColor="var(--chart-3)" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="8" fill="url(#prisma-face)" />
-      <path d="M16 6.5 25.5 24h-19L16 6.5Z" fill="none" stroke="white" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M16 6.5 13 24" stroke="white" strokeOpacity="0.55" strokeWidth="1.5" />
-    </svg>
+    <span className="contents" data-prisma-logo={variant}>
+      <Image src={pos} alt="Prisma" priority className={cn(size, "dark:hidden", className)} />
+      <Image src={neg} alt="Prisma" priority className={cn(size, "hidden dark:block", className)} />
+    </span>
   )
 }
