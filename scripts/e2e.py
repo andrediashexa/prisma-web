@@ -407,7 +407,8 @@ def mpls_screen_checks(admin, R):
 
 
 def flowspec_checks(admin, R):
-    """ListFlowspecRules and the flowspec statements (Prisma 0.162.4 and 0.162.5, prismarouting #730; #165)."""
+    """ListFlowspecRules and the flowspec statements (Prisma 0.162.4 and 0.162.5, prismarouting #730; #165), its
+    validation and counters (0.162.9 and 0.162.10, #169)."""
     st, f = admin.get(f"{R}/screens/flowspec")
     check(st == 200 and f.get("unreadable") is not True and not f.get("rules"), "ListFlowspecRules: no accepted peer, no rule", f)
     chk, st, b = commit_lines(admin, R, [([], ["flowspec peer 192.0.2.2", "flowspec maximum-rules 500"])], "e2e: a FlowSpec peer", acknowledge_diverge=True)
@@ -416,18 +417,33 @@ def flowspec_checks(admin, R):
         st, f = admin.get(f"{R}/screens/flowspec")
         rules = (f or {}).get("rules", [])
         check(st == 200 and rules and all(r["state"] == "received" and r["peer"] == "192.0.2.2" for r in rules)
-              and any(r["dataplane"].startswith("unsupported:") for r in rules) and any(r["dataplane"] == "enforceable" for r in rules),
-              "ListFlowspecRules: with no flowspec interface the peer's rules are only received, each with what the dataplane can say", f)
+              and all(r["dataplane"] == "enforceable" for r in rules),
+              "ListFlowspecRules: with no flowspec interface the peer's rules are only received, each enforceable (0.162.10)", f)
         rate = next((r for r in rules if r["action"].startswith("rate ")), {})
         redirect = next((r for r in rules if r["action"].startswith("redirect")), {})
-        check(rate.get("dataplane") == "enforceable" and redirect.get("dataplane") == "unsupported: redirect",
-              "0.162.7: a rate limit with a packet length is enforceable (classifier and policer); a redirect stays refused by name", rules)
+        check(rate.get("dataplane") == "enforceable" and redirect.get("dataplane") == "enforceable" and not any(r.get("counted") for r in rules),
+              "0.162.10: a rate limit with a packet length and a redirect to a VRF are enforceable; a rule only received is not counted", rules)
         chk, st, b = commit_lines(admin, R, [([], ["flowspec interface wan0"])], "e2e: FlowSpec enforced on wan0", acknowledge_diverge=True)
         check(st == 200, "flowspec interface is committed", b)
         st, f = admin.get(f"{R}/screens/flowspec")
-        states = {r["dataplane"] == "enforceable": r["state"] for r in (f or {}).get("rules", [])}
-        check(st == 200 and states.get(True) == "enforced" and states.get(False) == "refused",
-              "ListFlowspecRules: with a flowspec interface the drop rules are enforced and what the ACL cannot say is refused", f)
+        rules = (f or {}).get("rules", [])
+        enforced = [r for r in rules if r["state"] == "enforced"]
+        check(st == 200 and enforced and all(r["dataplane"] == "enforced on the dataplane" and r["counted"] and r["packets"] >= r["dropped"] for r in enforced)
+              and any(r["dropped"] > 0 for r in enforced),
+              "ListFlowspecRules: with a flowspec interface the enforced rules say what they matched and dropped (0.162.10)", f)
+        redirect = next((r for r in rules if r["action"].startswith("redirect")), {})
+        check(redirect.get("state") == "refused" and "rt redirect import" in redirect.get("dataplane", "") and not redirect.get("counted"),
+              "a redirect with no VRF that has rt redirect import is refused by name, and not counted", redirect)
+        unrouted = next((r for r in rules if "198.51.100.0/24" in r["rule"]), {})
+        check(unrouted.get("state") == "refused" and "route" in unrouted.get("dataplane", ""),
+              "0.162.9: a rule for a destination its peer does not route is refused (RFC 8955 section 6)", unrouted)
+        chk, st, b = commit_lines(admin, R, [([], ["flowspec peer 192.0.2.2 validation off"])], "e2e: FlowSpec validation off", acknowledge_diverge=True)
+        check(st == 200, "flowspec peer validation off is committed", b)
+        st, f = admin.get(f"{R}/screens/flowspec")
+        rules = (f or {}).get("rules", [])
+        unrouted = next((r for r in rules if "198.51.100.0/24" in r["rule"]), {})
+        check(unrouted.get("state") == "enforced" and len({r["rule"] for r in rules}) == len(rules),
+              "with validation off the peer is taken at its word, and its rules are listed once", rules)
         st, c = admin.post(f"{R}/config/candidates")
         C = f"{R}/config/candidates/{c['candidate_id']}"
         try:
@@ -2584,7 +2600,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.162.8"), "the main mock reports 0.162.8 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.162.10"), "the main mock reports 0.162.10 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:

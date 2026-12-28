@@ -14,7 +14,7 @@ The key words MUST, SHOULD and MAY follow [RFC 2119](https://www.rfc-editor.org/
 | **Why** | The integration was built against the proto and a mock. What the mock assumes needs to be confirmed by the Prisma. |
 | **Who** | Whoever maintains the Prisma's management server. |
 | **Where** | `back/proto/prisma/v1/prisma.proto` (fetched by `scripts/fetch-contract.sh`, pinned in `prisma-contract.lock`, #91) and the Prisma's gRPC server. |
-| **When** | Before registering the first real device, reviewed on 2026-10-01 with the API guide (issue #9); kept up to each Prisma release since (section 4, now up to 0.162.8). |
+| **When** | Before registering the first real device, reviewed on 2026-10-01 with the API guide (issue #9); kept up to each Prisma release since (section 4, now up to 0.162.10). |
 | **How** | Answer section 1. The fields in section 2 go in as additions to `prisma.v1`. |
 | **How much** | 5 questions, all answered, and 6 suggestions, accepted as prismarouting #533. None requires `prisma.v2`. |
 
@@ -187,13 +187,13 @@ prisma-web compares it with the release recorded below and follows every entry.
 
 | Fetched to | From prismarouting | sha256 (`prisma-contract.lock`) |
 |---|---|---|
-| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.162.8 | `f16b2edf2b36fc40162cf31e8c137be60003289f28a5e569025bfde757f567b4` |
-| `docs/prisma-api.md` | `docs/api.md` at v0.162.8 | `7e25695ce66af7d00ba3b1e3c193a1c8516608e7bfa85f33f38c3d991bc8f9b8` |
-| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.162.8 | `1ee927a53428c271cb25ad0ad72b0a5f673cedd39be3867d90e15fa6311465db` |
+| `back/proto/prisma/v1/prisma.proto` | `api/prisma/v1/prisma.proto` at v0.162.10 | `57e2c40ae928bdd19b9ffcd0d1295e23d323bbe657b2056654474e25ec272e13` |
+| `docs/prisma-api.md` | `docs/api.md` at v0.162.10 | `7e25695ce66af7d00ba3b1e3c193a1c8516608e7bfa85f33f38c3d991bc8f9b8` |
+| `docs/prisma-api-coverage.md` | `docs/api-coverage.md` at v0.162.10 | `1ee927a53428c271cb25ad0ad72b0a5f673cedd39be3867d90e15fa6311465db` |
 
-0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15); 0.156.8 to 0.156.11 (#101) all three (the proto at 0.156.10 and 0.156.11); 0.156.12 to 0.156.16 (#102) all three (the proto at 0.156.12, 0.156.13, 0.156.14 and 0.156.16); 0.156.17 to 0.157.3 (#107) none; 0.157.4 to 0.157.7 (#109) all three (the proto at 0.157.4 and 0.157.5); 0.157.8 to 0.158.3 (#111) none; 0.158.4 to 0.158.6 (#113) the coverage map only; 0.158.7 to 0.158.9 none; 0.158.10 (#115) and 0.158.11 (#116) all three; 0.159.0 (#117) the proto and the coverage map; 0.160.0 (#121), 0.160.1 (#129), 0.160.2 (#132), 0.160.3 (#134), 0.160.4 (#137), 0.160.5 (#138) and 0.160.6 (#139) none; 0.161.0 (#140) the proto and the coverage map; 0.161.1 (#142), 0.161.2 (#143) and 0.161.3 (#144) none; 0.161.4 (#146) the coverage map only; 0.161.5 (#147), 0.161.6 (#148), 0.161.7 (#149), 0.161.8 (#150), 0.161.9 (#151), 0.161.10 (#152) and 0.161.11 (#153) none; 0.161.12 (#154) the coverage map only; 0.161.13 (#155), 0.161.14 (#156), 0.161.15 (#157), 0.161.16 (#158), 0.161.17 (#159) and 0.161.18 (#160) none; 0.161.19 (#163) the proto and the coverage map; 0.161.20 (#163) the coverage map only; 0.161.21 (#163) none; 0.162.0 (#164) none; 0.162.1 (#164) and 0.162.2 (#164) the proto and the coverage map; 0.162.3 (#165) none; 0.162.4 (#165) the proto and the coverage map; 0.162.5 (#165) the coverage map only; 0.162.6, 0.162.7 and 0.162.8 (#168) none.
+0.149.23 changed none of the three; 0.149.24 (#47) and 0.149.25 (#48) change all three; 0.149.26 (#51) and 0.150.0 (#59) and 0.150.2 (#61) the proto and the coverage map; 0.150.3 (#63) and 0.150.6 (#64) all three; 0.150.4, 0.150.5 and 0.150.7 none; 0.150.8 (#65) the coverage map only; 0.150.10 (#66) and 0.150.12 (#67) and 0.151.0 (#68) and 0.151.2 (#69) and 0.151.5 (#70) all three; 0.150.9, 0.150.11, 0.151.1, 0.151.3, 0.151.4 and 0.151.6 to 0.151.11 none; 0.151.12 (#73) the proto and the coverage map; 0.151.13 (#74) the coverage map only; 0.151.14 (#75) and 0.151.15 (#76) all three; 0.151.16 and 0.151.17 none; 0.152.0 (#78) all three; 0.152.1 the coverage map and api.md; 0.152.2 (#79) the proto and the coverage map; 0.152.3 none; 0.152.4 (#82) the proto and the coverage map; 0.152.5 (#94) the coverage map only; 0.152.6 and 0.152.7 none; 0.152.8 and 0.152.9 (#87) all three; 0.152.10 none; 0.152.11 (#95) all three; 0.153.0 none; 0.153.1 (#96) all three; 0.153.2 none; 0.153.3 (#97) the proto and api.md; 0.153.4 to 0.156.7 (#98) all three (the proto at 0.155.7, 0.155.12 and 0.155.15); 0.156.8 to 0.156.11 (#101) all three (the proto at 0.156.10 and 0.156.11); 0.156.12 to 0.156.16 (#102) all three (the proto at 0.156.12, 0.156.13, 0.156.14 and 0.156.16); 0.156.17 to 0.157.3 (#107) none; 0.157.4 to 0.157.7 (#109) all three (the proto at 0.157.4 and 0.157.5); 0.157.8 to 0.158.3 (#111) none; 0.158.4 to 0.158.6 (#113) the coverage map only; 0.158.7 to 0.158.9 none; 0.158.10 (#115) and 0.158.11 (#116) all three; 0.159.0 (#117) the proto and the coverage map; 0.160.0 (#121), 0.160.1 (#129), 0.160.2 (#132), 0.160.3 (#134), 0.160.4 (#137), 0.160.5 (#138) and 0.160.6 (#139) none; 0.161.0 (#140) the proto and the coverage map; 0.161.1 (#142), 0.161.2 (#143) and 0.161.3 (#144) none; 0.161.4 (#146) the coverage map only; 0.161.5 (#147), 0.161.6 (#148), 0.161.7 (#149), 0.161.8 (#150), 0.161.9 (#151), 0.161.10 (#152) and 0.161.11 (#153) none; 0.161.12 (#154) the coverage map only; 0.161.13 (#155), 0.161.14 (#156), 0.161.15 (#157), 0.161.16 (#158), 0.161.17 (#159) and 0.161.18 (#160) none; 0.161.19 (#163) the proto and the coverage map; 0.161.20 (#163) the coverage map only; 0.161.21 (#163) none; 0.162.0 (#164) none; 0.162.1 (#164) and 0.162.2 (#164) the proto and the coverage map; 0.162.3 (#165) none; 0.162.4 (#165) the proto and the coverage map; 0.162.5 (#165) the coverage map only; 0.162.6, 0.162.7 and 0.162.8 (#168) none; 0.162.9 (#169) none; 0.162.10 (#169) the proto only.
 
-Read up to 0.162.8 in `clients.md` and the release notes; handled up to 0.162.8:
+Read up to 0.162.10 in `clients.md` and the release notes; handled up to 0.162.10:
 - 0.149.3 made an unknown `speed_bps` 0; prisma-web still treats 4294967295000 as unknown for
   0.149.2 boxes (#25).
 - 0.149.4: after an upgrade the API can refuse connections for a while on older boxes; the monitor
@@ -1078,6 +1078,20 @@ Read up to 0.162.8 in `clients.md` and the release notes; handled up to 0.162.8:
   the dataplane drops, rate-limits or marks, and that a redirect is not enforced; the mock
   enforces the rate rule with a packet length from 0.162.7 (only the rate refused on 0.162.6)
   and keeps a redirect rule refused. The mocks report 0.162.8.
+- 0.162.9 and 0.162.10 (#169): FlowSpec is validated, redirected and counted. 0.162.9 (#730,
+  #748) enforces a rule only when RFC 8955 section 6 and RFC 9117 allow its peer to make it (the
+  peer routes the destination, or the rule was made inside this network, and no more specific
+  route comes from another AS), unless `flowspec peer <address> validation off`, which also
+  accepts the peer; it fixes two accepted peers announcing the same rule, and makes IPv6 L3VPN
+  work both ways over an IPv6 core (#749). 0.162.10 enforces `redirect VRF <rt>` in the one VRF
+  with `rt redirect import <rt>` under `router bgp <AS> vrf <name>` (IPv4, never counted), and
+  `FlowspecRule` gains `counted`, `packets`, `bytes` and `dropped` (at most 10 seconds old) for
+  each enforced rule. Routing > FlowSpec shows what each rule matched and dropped, says "not
+  counted" for a redirect, and names validation and the redirect in its description. The mock
+  draws a fifth rule per peer, for a destination the peer does not route, refused until
+  `validation off`; the redirect is refused by name until a VRF imports its route target; an
+  enforced rule says `enforced on the dataplane` and carries fixed counters. The mocks report
+  0.162.10.
 - On 0.151.5 (seen 2026-10-05 on 192.0.2.166, #92) GetSchema states the static route's
   `<next-hop>` as kind `address` with `source: next_hops`, though its help says "an address, an
   interface, blackhole, Null0 or reject" and the box's own configuration holds

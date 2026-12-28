@@ -717,6 +717,40 @@ impl Config {
             self.interfaces.retain(|i| i.name != name);
             return Ok(());
         }
+        // `flowspec peer <address> validation off` (0.162.9, #169) is the peer's statement with a
+        // word more: it accepts the peer, its `no` puts validation back and keeps the peer, and
+        // `no flowspec peer <address>` takes both.
+        if crate::flowspec::configurable() {
+            let w: Vec<&str> = line.split_whitespace().collect();
+            match w.as_slice() {
+                ["flowspec", "peer", a, "validation", "off"] if crate::flowspec::check_statement(line).is_none() => {
+                    let plain = format!("flowspec peer {a}");
+                    self.blocks.retain(|b| b.path[0] != plain && b.path[0] != line);
+                    self.blocks.push(Block { path: vec![line.to_string()], lines: vec![] });
+                    return Ok(());
+                }
+                ["no", "flowspec", "peer", a, "validation", "off"] => {
+                    let off = format!("flowspec peer {a} validation off");
+                    if !self.blocks.iter().any(|b| b.path[0] == off) {
+                        return Err(refuse(format!("no validation: {a} is validated already"), &[], line));
+                    }
+                    self.blocks.retain(|b| b.path[0] != off);
+                    self.blocks.push(Block { path: vec![format!("flowspec peer {a}")], lines: vec![] });
+                    return Ok(());
+                }
+                ["no", "flowspec", "peer", a] => {
+                    let off = format!("flowspec peer {a} validation off");
+                    if self.blocks.iter().any(|b| b.path[0] == off) {
+                        self.blocks.retain(|b| b.path[0] != off);
+                        return Ok(());
+                    }
+                }
+                ["flowspec", "peer", a] if self.blocks.iter().any(|b| b.path[0] == format!("flowspec peer {a} validation off")) => {
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
         // `no router ospf`: the block and everything under it.
         if let Some(rest) = line.strip_prefix("no ").map(str::trim) {
             if self.blocks.iter().any(|b| b.path[0] == rest) {

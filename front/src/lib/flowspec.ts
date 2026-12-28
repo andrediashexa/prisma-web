@@ -1,7 +1,7 @@
 /**
  * BGP FlowSpec as the router reports it (#165): `show flowspec` through ListFlowspecRules (Prisma
  * 0.162.4, prismarouting #730 stage 1), and from 0.162.5 (stage 2) whether the dataplane drops
- * what accepted peers announce.
+ * what accepted peers announce. From 0.162.10 each enforced rule carries what it matched (#169).
  */
 
 export interface FlowspecRule {
@@ -11,6 +11,11 @@ export interface FlowspecRule {
   action: string
   state: string
   dataplane: string
+  /** Whether packets, bytes and dropped are a count (0.162.10): false for a redirect and for a rule not enforced. */
+  counted?: boolean
+  packets?: number
+  bytes?: number
+  dropped?: number
 }
 
 export interface FlowspecReport {
@@ -45,4 +50,11 @@ export function countStates(rules: Pick<FlowspecRule, "state">[]): Record<string
 /** Whether nothing is enforced: every rule only received (stage 1, or no flowspec interface). */
 export function onlyReceived(rules: Pick<FlowspecRule, "state">[]): boolean {
   return rules.length > 0 && rules.every((r) => flowspecState(r.state) === "received")
+}
+
+/** What an enforced rule matched, or why there is no figure: "counted", "redirect" (never counted), or "none". */
+export function countKind(r: Pick<FlowspecRule, "state" | "action" | "counted">): "counted" | "redirect" | "none" {
+  if (r.counted) return "counted"
+  if (flowspecState(r.state) === "enforced" && r.action.trim().startsWith("redirect")) return "redirect"
+  return "none"
 }
