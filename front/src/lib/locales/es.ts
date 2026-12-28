@@ -1757,9 +1757,10 @@ export const es: Record<string, string> = {
   "cannot say: {what}": "no puede expresar: {what}",
   "can enforce": "puede aplicar",
   "FlowSpec": "FlowSpec",
-  "The rules the BGP peers announce, what the dataplane does with each and what it matched: it drops, rate-limits, marks with a DSCP or redirects to a VRF (rt redirect import) what the accepted peers announce (flowspec peer) on the input of the listed interfaces (flowspec interface), on the Settings page. A rule is enforced only when its peer routes the destination, unless the peer has validation off.": "Las reglas que anuncian los pares BGP, lo que el plano de datos hace con cada una y lo que coincidió: descarta, limita la tasa, marca con DSCP o redirige a una VRF (rt redirect import) lo que anuncian los pares aceptados (flowspec peer) en la entrada de las interfaces listadas (flowspec interface), en la página Configuración. Una regla solo se aplica cuando el par enruta el destino, salvo que el par tenga validation off.",
   "Matched": "Coincidencias",
   "enforced on the dataplane": "aplicada en el plano de datos",
   "not counted": "no contado",
   "Management for the Prisma routers of your network.": "Gestión de los routers Prisma de su red.",
+  "The rules the BGP peers announce, what the dataplane does with each and what it matched: it drops, rate-limits, marks with a DSCP or redirects to a VRF (rt redirect import) what the accepted peers announce (flowspec peer) on the input of the listed interfaces (flowspec interface), on the Settings page. A rule is enforced only when its peer routes the destination, unless the peer has validation off, and a peer may be held to its own maximum-rules. The box log records each rule enforced, refused or removed (kind FlowSpec).": "Las reglas que anuncian los pares BGP, lo que el plano de datos hace con cada una y lo que coincidió: descarta, limita la tasa, marca con DSCP o redirige a una VRF (rt redirect import) lo que anuncian los pares aceptados (flowspec peer) en la entrada de las interfaces listadas (flowspec interface), en la página Configuración. Una regla solo se aplica cuando el par enruta el destino, salvo que el par tenga validation off, y un par puede tener su propio maximum-rules. El log del router registra cada regla aplicada, rechazada o eliminada (tipo FlowSpec).",
+  "PPPoE client": "Cliente PPPoE",
 }

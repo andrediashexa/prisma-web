@@ -61,7 +61,7 @@ export function FlowspecScreen({ routerId }: { routerId: string }) {
           ))}
         </CardTitle>
         <CardDescription>
-          {t("The rules the BGP peers announce, what the dataplane does with each and what it matched: it drops, rate-limits, marks with a DSCP or redirects to a VRF (rt redirect import) what the accepted peers announce (flowspec peer) on the input of the listed interfaces (flowspec interface), on the Settings page. A rule is enforced only when its peer routes the destination, unless the peer has validation off.")}
+          {t("The rules the BGP peers announce, what the dataplane does with each and what it matched: it drops, rate-limits, marks with a DSCP or redirects to a VRF (rt redirect import) what the accepted peers announce (flowspec peer) on the input of the listed interfaces (flowspec interface), on the Settings page. A rule is enforced only when its peer routes the destination, unless the peer has validation off, and a peer may be held to its own maximum-rules. The box log records each rule enforced, refused or removed (kind FlowSpec).")}
         </CardDescription>
         <CardAction>
           <Button variant="ghost" size="icon" aria-label={t("Refresh")} onClick={() => mutate()}>

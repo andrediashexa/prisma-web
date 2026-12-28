@@ -57,6 +57,14 @@ const KINDS: [string, string][] = [
   // 0.155.5 and 0.155.11 (#98): a RADIUS server failed or back, and the PPPoE session trail's head.
   ["radius", tx("RADIUS")],
   ["trail", tx("Session trail")],
+  // What the box watches since: IPsec, a DHCP lease, a path's quality, steering, a WAN's PPPoE
+  // session; and a FlowSpec rule enforced, refused or removed (Prisma 0.162.12, #171).
+  ["ipsec", "IPsec"],
+  ["dhcp", "DHCP"],
+  ["quality", tx("Path quality")],
+  ["steering", tx("Steering")],
+  ["pppoe-client", tx("PPPoE client")],
+  ["flowspec", "FlowSpec"],
 ]
 
 /** A remote syslog destination of the box's record and how sending to it goes (Prisma 0.152.2, #79). */

@@ -738,10 +738,28 @@ impl Config {
                     self.blocks.push(Block { path: vec![format!("flowspec peer {a}")], lines: vec![] });
                     return Ok(());
                 }
+                // A peer's own limit (0.162.12, #171): one per peer, a new one replaces it.
+                ["flowspec", "peer", a, "maximum-rules", _] if crate::flowspec::check_statement(line).is_none() => {
+                    let head = format!("flowspec peer {a} maximum-rules ");
+                    self.blocks.retain(|b| !b.path[0].starts_with(&head));
+                    self.blocks.push(Block { path: vec![line.to_string()], lines: vec![] });
+                    return Ok(());
+                }
+                ["no", "flowspec", "peer", a, "maximum-rules", ..] if crate::flowspec::per_peer() => {
+                    let head = format!("flowspec peer {a} maximum-rules ");
+                    if !self.blocks.iter().any(|b| b.path[0].starts_with(&head)) {
+                        return Err(refuse(format!("no maximum-rules: {a} has none"), &[], line));
+                    }
+                    self.blocks.retain(|b| !b.path[0].starts_with(&head));
+                    return Ok(());
+                }
                 ["no", "flowspec", "peer", a] => {
+                    // The peer takes its validation and its limit with it.
                     let off = format!("flowspec peer {a} validation off");
-                    if self.blocks.iter().any(|b| b.path[0] == off) {
-                        self.blocks.retain(|b| b.path[0] != off);
+                    let head = format!("flowspec peer {a} maximum-rules ");
+                    let plain = format!("flowspec peer {a}");
+                    if self.blocks.iter().any(|b| b.path[0] == off || b.path[0] == plain) {
+                        self.blocks.retain(|b| b.path[0] != off && b.path[0] != plain && !b.path[0].starts_with(&head));
                         return Ok(());
                     }
                 }
