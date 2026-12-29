@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.95.0 - A finished-looking sign-in page — 2026-12-29
+
+### Changed
+- The sign-in page looks finished (#179): the form is centred in its half, its fields carry icons and the password can be shown and hidden. The panel beside it, on the kit's black, has a drawing of linked routers with traffic running along a few links (still for reduced motion), the brand green as light, the line and three things prisma-web manages. It stays decorative and shows nothing about the network before signing in; on a phone only the form shows
+
 ## 0.94.0 - Layer-2 segments over VXLAN — 2026-12-29
 
 ### Changed

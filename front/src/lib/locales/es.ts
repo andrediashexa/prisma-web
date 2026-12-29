@@ -1801,4 +1801,9 @@ export const es: Record<string, string> = {
   "Behind": "Detrás de",
   "port": "puerto",
   "far end": "extremo remoto",
+  "Routing, BGP, MPLS and FlowSpec, live": "Enrutamiento, BGP, MPLS y FlowSpec, en vivo",
+  "CGNAT, BNG and the traffic of each content": "CGNAT, BNG y el tráfico de cada contenido",
+  "Tunnels and an SD-WAN map of the whole fleet": "Túneles y un mapa SD-WAN de toda la flota",
+  "Show password": "Mostrar contraseña",
+  "Hide password": "Ocultar contraseña",
 }
