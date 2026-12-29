@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.90.1 - A steady traffic-by-content test — 2026-12-29
+
+### Fixed
+- The UI test of traffic by content no longer fails one run in twenty (#173): the mock gives every content a weight of at least 5, so a new content no longer falls under the donut's 1% by chance, and the test expects the content's own slice or "Smaller contents" from the router's own figures
+
 ## 0.90.0 - CGNAT ports per protocol — 2026-12-29
 
 ### Changed

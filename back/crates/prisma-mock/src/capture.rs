@@ -414,9 +414,11 @@ pub fn set_sets(r: SetPrefixSetsRequest) -> Result<SetPrefixSetsResponse, Status
 }
 
 /// Bytes a second a set takes: its name's hash picks a weight, so a set reads the same each time.
+/// At least 5 (prisma-web #173): with a weight of 1 or 2 a new content of a 14-content catalog
+/// fell under the donut's 1% and into "smaller contents", one UI run in twenty.
 fn weight(name: &str) -> u64 {
     let h = name.bytes().fold(5381u64, |h, b| h.wrapping_mul(33) ^ u64::from(b));
-    1 + h % 40
+    5 + h % 36
 }
 
 pub fn counters() -> ListPrefixSetCountersResponse {
@@ -455,5 +457,6 @@ mod tests {
         assert!(packets(&udp).iter().all(|p| p.proto == 17 && p.sub_port == 3074));
         assert!(prefix_ok("192.0.2.0/24") && !prefix_ok("192.0.2.1/24") && prefix_ok("2001:db8::/32") && !prefix_ok("2001:db8::1/32"));
         assert_eq!(weight("google"), weight("google"));
+        assert!((0..500).map(|i| weight(&format!("c-{i:032x}"))).all(|w| (5..=40).contains(&w)));
     }
 }
