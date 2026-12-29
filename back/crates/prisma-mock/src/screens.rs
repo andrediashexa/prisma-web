@@ -49,16 +49,27 @@ pub fn hardware() -> Hardware {
         mac: mac.into(),
         default_route: default,
     };
-    let nics = vec![
+    let mut nics = vec![
         nic("eth0", "0000:00:12.0", "virtio-pci", false, "up", 1000, "02:00:00:00:00:10", true),
         nic("wan0", "0000:00:13.0", "vfio-pci", true, "up", 10000, "02:00:00:00:00:11", false),
         nic("lan0", "0000:00:14.0", "vfio-pci", true, "up", 10000, "02:00:00:00:00:12", false),
     ];
+    let mut holds = vec!["wan0".to_string(), "lan0".to_string()];
+    // 0.163.0 (#754, prisma-web #177): an onboard card DPDK has no driver for forwards through
+    // Linux's (tg3), so it is both Linux's and the dataplane's, and the box warns.
+    let without_dpdk = crate::operational::release_at_least((0, 163, 0));
+    if without_dpdk {
+        nics.push(nic("eno1", "0000:02:00.0", "tg3", false, "down", 0, "02:00:00:00:00:13", false));
+        holds.push("eno1".into());
+    }
     let mut text = String::from("NIC   PCI           Driver      Link  Speed  MAC\n");
     for n in &nics {
         text += &format!("{:<5} {:<13} {:<11} {:<5} {:>5}  {}{}\n", n.name, n.pci, n.driver, n.link, n.speed_mbps, n.mac, if n.default_route { "  (default route)" } else { "" });
     }
-    Hardware { dataplane_answered: true, dataplane_holds: vec!["wan0".into(), "lan0".into()], nics, default_route_interface: "eth0".into(), text }
+    if without_dpdk {
+        text += "WARNING: eno1: NOT LOADED BY DPDK, which has no driver for it. It has no DPDK switching capacity: the dataplane reads it through Linux's driver and the processor copies every packet. Carry subscribers on a card DPDK drives.\n";
+    }
+    Hardware { dataplane_answered: true, dataplane_holds: holds, nics, default_route_interface: "eth0".into(), text }
 }
 
 pub fn routing_logging() -> RoutingLogging {

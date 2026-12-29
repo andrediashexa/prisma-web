@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import useSWR from "swr"
-import { DownloadIcon, Loader2Icon, PlayIcon, SquareIcon } from "lucide-react"
+import { DownloadIcon, Loader2Icon, PlayIcon, SquareIcon, TriangleAlertIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ApiError, errorMessage, fetcher } from "@/lib/api"
 import { formatNumber } from "@/lib/format"
+import { hardwareWarnings, withoutDpdk } from "@/lib/hardware"
 import { readEvents } from "@/lib/sse"
 import { tx } from "@/lib/i18n"
 import { routerApi } from "@/lib/types"
@@ -208,6 +209,13 @@ export function HardwareCard({ routerId }: { routerId: string }) {
       {(s) => (
         <>
           {!s.dataplane_answered && <p className="text-muted-foreground text-xs">{t("The dataplane could not be asked which cards it holds.")}</p>}
+          {/* The box's own warnings (Prisma 0.163.0, #177): a card forwarding without DPDK, or in no dataplane at all. */}
+          {hardwareWarnings(s.text).map((w) => (
+            <p key={w} className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200" data-hardware-warning>
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <span>{w}</span>
+            </p>
+          ))}
           <Table>
             <TableHeader>
               <TableRow>
@@ -224,6 +232,11 @@ export function HardwareCard({ routerId }: { routerId: string }) {
                 <TableRow key={n.pci || n.name}>
                   <TableCell className="font-mono text-sm">
                     {n.name} {(s.dataplane_holds ?? []).includes(n.name) && <Badge variant="secondary">{t("dataplane")}</Badge>}{" "}
+                    {withoutDpdk(n, s.dataplane_holds) && (
+                      <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-300" title={t("The dataplane reads it through Linux's driver: the processor copies every packet.")} data-without-dpdk>
+                        {t("without DPDK")}
+                      </Badge>
+                    )}{" "}
                     {n.default_route && <Badge variant="outline">{t("default route")}</Badge>}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{n.pci}</TableCell>

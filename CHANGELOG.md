@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.93.0 - Cards forwarding without DPDK — 2026-12-29
+
+### Changed
+- Follows Prisma 0.163.0 and 0.163.1 (#177): a card DPDK has no driver for, or cannot start, now forwards through Linux's driver, more slowly, and the box warns. The Hardware card (Interfaces page) shows the box's warnings and marks such a card "without DPDK". 0.163.1 also makes FlowSpec match only what was asked and stops an idle box from running every worker at 100%: a box taking FlowSpec rules should be upgraded
+
+### Internal
+- Contract pinned at Prisma v0.163.1 (0.163.0 and 0.163.1 change no contract file); the mocks report 0.163.1 and, from 0.163.0, hold an onboard card on `tg3` with its warning
+
 ## 0.92.0 - Charts beyond 24 hours — 2026-12-29
 
 ### Changed

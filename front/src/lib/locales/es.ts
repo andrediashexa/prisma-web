@@ -1774,4 +1774,6 @@ export const es: Record<string, string> = {
   "a point every {step}": "un punto cada {step}",
   "peak {rate}": "pico {rate}",
   "No stored history for this period: prisma-web keeps it since version 0.92.0.": "Sin historial guardado para este período: prisma-web lo guarda desde la versión 0.92.0.",
+  "without DPDK": "sin DPDK",
+  "The dataplane reads it through Linux's driver: the processor copies every packet.": "El plano de datos lee esta tarjeta por el driver de Linux: el procesador copia cada paquete.",
 }
