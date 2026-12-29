@@ -37,23 +37,48 @@ pub fn translation(st: &State, req: &LookupTranslationRequest) -> Result<Transla
     })
 }
 
+/// 0.162.13 (#752, prisma-web #172): a block's ports are TCP's and UDP's each, so `show cgnat top`
+/// says them apart and `ports_used` is the fuller protocol's, not their sum.
+pub fn per_protocol() -> bool {
+    cfg!(test) || crate::operational::release_at_least((0, 162, 13))
+}
+
 pub fn top(count: u32) -> ListTopResponse {
     let n = if count == 0 { 10 } else { count.min(50) };
-    let subscribers: Vec<TopSubscriber> = (0..n)
-        .map(|i| TopSubscriber {
-            subscriber: format!("100.64.0.{}", i + 1),
-            pool: "RFC6598".into(),
-            ports_used: 1900 - i * 37,
-            ports_total: 2048,
-            percent_full: (1900 - i * 37) * 100 / 2048,
-            blocks: 4,
-            refusals: if i == 0 { 12 } else { 0 },
-            ..Default::default()
+    let split = per_protocol();
+    let mut subscribers: Vec<TopSubscriber> = (0..n)
+        .map(|i| {
+            let tcp = 1900 - i * 37;
+            // UDP fills a block more slowly than TCP, except for the third subscriber (a game console, say).
+            let udp = if i == 2 { tcp + 60 } else { tcp / 3 };
+            let used = if split { tcp.max(udp) } else { tcp };
+            TopSubscriber {
+                subscriber: format!("100.64.0.{}", i + 1),
+                pool: "RFC6598".into(),
+                ports_used: used,
+                ports_total: 2048,
+                percent_full: used * 100 / 2048,
+                blocks: 4,
+                refusals: if i == 0 { 12 } else { 0 },
+                ports_tcp: if split { tcp } else { 0 },
+                ports_udp: if split { udp } else { 0 },
+                ..Default::default()
+            }
         })
         .collect();
-    let mut text = String::from("Subscriber      Pool     Used/Total  Full  Blocks  Refusals\n");
+    // The box ranks by the ports in use, the most first.
+    subscribers.sort_by(|a, b| b.ports_used.cmp(&a.ports_used));
+    let mut text = if split {
+        String::from("Subscriber      Pool     Used/Total  Full   TCP   UDP  Blocks  Refusals\n")
+    } else {
+        String::from("Subscriber      Pool     Used/Total  Full  Blocks  Refusals\n")
+    };
     for s in &subscribers {
-        text += &format!("{:<15} {:<8} {:>4}/{:<5}  {:>3}%  {:>6}  {:>8}\n", s.subscriber, s.pool, s.ports_used, s.ports_total, s.percent_full, s.blocks, s.refusals);
+        if split {
+            text += &format!("{:<15} {:<8} {:>4}/{:<5}  {:>3}%  {:>4}  {:>4}  {:>6}  {:>8}\n", s.subscriber, s.pool, s.ports_used, s.ports_total, s.percent_full, s.ports_tcp, s.ports_udp, s.blocks, s.refusals);
+        } else {
+            text += &format!("{:<15} {:<8} {:>4}/{:<5}  {:>3}%  {:>6}  {:>8}\n", s.subscriber, s.pool, s.ports_used, s.ports_total, s.percent_full, s.blocks, s.refusals);
+        }
     }
     ListTopResponse { holding_blocks: 4_812, subscribers, text, ..Default::default() }
 }
@@ -233,5 +258,25 @@ pub fn ha() -> HaStatus {
         agree: false,
         text: "HA: dataplane up, fingerprint a41c9e\n  vrrp lan0 vrid 10 master (200)\n  peer: no copy configured\n".into(),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn top_says_tcp_and_udp_apart_and_counts_the_fuller() {
+        let r = top(10);
+        assert_eq!(r.subscribers.len(), 10);
+        for s in &r.subscribers {
+            assert_eq!(s.ports_used, s.ports_tcp.max(s.ports_udp), "{s:?}");
+        }
+        // The third subscriber is fuller in UDP and climbs to second.
+        assert_eq!(r.subscribers[1].subscriber, "100.64.0.3");
+        assert!(r.subscribers[1].ports_udp > r.subscribers[1].ports_tcp);
+        let used: Vec<u32> = r.subscribers.iter().map(|s| s.ports_used).collect();
+        assert!(used.windows(2).all(|w| w[0] >= w[1]), "{used:?}");
+        assert!(r.text.contains("TCP") && r.text.contains("UDP"));
     }
 }

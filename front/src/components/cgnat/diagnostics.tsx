@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useFleetStatus } from "@/hooks/use-routers"
 import { api, ApiError, errorMessage, fetcher } from "@/lib/api"
 import { isTightest, tightestLabel } from "@/lib/cgnat-blocks"
+import { splitsProtocols } from "@/lib/cgnat-top"
 import { formatBytes, formatNumber } from "@/lib/format"
 import { HA_PEER_PATH_FROM, peerPathError, releaseAtLeast, vrFamily, vrKey } from "@/lib/release"
 import { routerApi } from "@/lib/types"
@@ -60,7 +61,9 @@ function Kv({ items }: { items: [string, React.ReactNode][] }) {
 function ScreenView({ name, s }: { name: string; s: Screen }) {
   const { t: tr } = useT()
   switch (name) {
-    case "top":
+    case "top": {
+      // TCP and UDP apart from Prisma 0.162.13 (#172); a box before reports neither.
+      const split = splitsProtocols(s.subscribers ?? [])
       return (
         <>
           <p className="text-muted-foreground text-sm">{formatNumber(s.holding_blocks ?? 0)} subscribers hold blocks; the fullest:</p>
@@ -71,6 +74,8 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
                 <TableHead>{tr("Pool")}</TableHead>
                 <TableHead className="text-right">{tr("Ports used")}</TableHead>
                 <TableHead className="text-right">{tr("Full")}</TableHead>
+                {split && <TableHead className="text-right">TCP</TableHead>}
+                {split && <TableHead className="text-right">UDP</TableHead>}
                 <TableHead className="text-right">{tr("Blocks")}</TableHead>
                 <TableHead className="text-right">{tr("Refusals")}</TableHead>
               </TableRow>
@@ -84,6 +89,8 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
                     {formatNumber(t.ports_used)} / {formatNumber(t.ports_total)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{t.percent_full}%</TableCell>
+                  {split && <TableCell className="text-right tabular-nums">{formatNumber(t.ports_tcp ?? 0)}</TableCell>}
+                  {split && <TableCell className="text-right tabular-nums">{formatNumber(t.ports_udp ?? 0)}</TableCell>}
                   <TableCell className="text-right tabular-nums">{t.blocks}</TableCell>
                   <TableCell className="text-right tabular-nums">{t.refusals}</TableCell>
                 </TableRow>
@@ -92,6 +99,7 @@ function ScreenView({ name, s }: { name: string; s: Screen }) {
           </Table>
         </>
       )
+    }
     case "blocks":
       return (
         <>

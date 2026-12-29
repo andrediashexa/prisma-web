@@ -1415,6 +1415,7 @@ export const es: Record<string, string> = {
   "1 refused for want of a port": "1 con rechazos por falta de puerto",
   "{n} refused for want of a port": "{n} con rechazos por falta de puerto",
   "{n} subscribers hold port blocks; the ones using the most:": "{n} abonados tienen bloques de puertos; los que más usan:",
+  "{n} subscribers hold port blocks; the ones using the most, counting the fuller of TCP and UDP:": "{n} abonados tienen bloques de puertos; los que más usan, contando el más lleno entre TCP y UDP:",
   "The CGNAT's heaviest port users": "Quién más puertos usa en el CGNAT",
   "How many": "Cuántos",
   "No subscriber holds a port block right now.": "Ningún abonado tiene bloques de puertos ahora.",

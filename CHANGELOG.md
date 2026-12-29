@@ -16,6 +16,14 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.90.0 - CGNAT ports per protocol — 2026-12-29
+
+### Changed
+- Follows Prisma 0.162.13 (#172): a subscriber's block of 512 ports is now 512 of TCP and 512 of UDP, and a box reports how many of each are in use. The CGNAT page's "Subscribers using the most ports" card and the `show cgnat top` screen show TCP and UDP apart for each subscriber, and say the count is the fuller protocol's. After the upgrade, "ports in use" can drop with no change in traffic, because it is no longer the sum of the two. Boxes before 0.162.13 look as before.
+
+### Internal
+- Contract pinned at Prisma v0.162.13 (the proto changes: `TopSubscriber.ports_tcp` and `ports_udp`); the mocks report 0.162.13 and rank by the fuller protocol
+
 ## 0.89.0 - FlowSpec limits per peer — 2026-12-28
 
 ### Changed

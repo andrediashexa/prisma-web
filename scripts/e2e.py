@@ -1628,6 +1628,13 @@ def cgnat_screen_checks(admin, R, router_id):
     used = [s["ports_used"] for s in (b or {}).get("subscribers", [])]
     check(st == 200 and len(used) == 25 and used == sorted(used, reverse=True) and b.get("holding_blocks", 0) >= len(used),
           "the top port users: 25 asked, the most ports first, among every subscriber holding blocks", used[:5])
+    # Ports per protocol (Prisma 0.162.13, #172): TCP and UDP each have every port of a block, and
+    # ports_used is the fuller protocol's, not their sum.
+    subs = (b or {}).get("subscribers", [])
+    check(subs and all(s["ports_used"] == max(s["ports_tcp"], s["ports_udp"]) and s["ports_tcp"] <= s["ports_total"]
+                       and s["ports_udp"] <= s["ports_total"] for s in subs)
+          and any(s["ports_udp"] > s["ports_tcp"] for s in subs) and "TCP" in b.get("text", ""),
+          "0.162.13: each top port user says TCP and UDP apart, ports in use being the fuller one", subs[:3])
     # show cgnat ha peer <file> (Prisma 0.152.11, #95).
     st, b = admin.get(f"{R}/cgnat/ha")
     check(st == 200 and b["peer_read"] is False and b.get("peer_path", "") == "", "the HA screen reads the default peer copy without a path", b)
@@ -2611,7 +2618,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.162.12"), "the main mock reports 0.162.12 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.162.13"), "the main mock reports 0.162.13 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
