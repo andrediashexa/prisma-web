@@ -174,9 +174,17 @@ the router); when that role is read-only, nobody can change that router through 
 | Real Prisma, **read-only** | `E2E_USER=admin E2E_PASSWORD=… scripts/e2e.py --lab https://<ip>:50051 --lab-profile host/prisma-api` |
 | Documentation and versions | `scripts/check-docs.py` |
 
+## Licence
+
+prisma-web is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version (#174). It is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; see [`LICENSE`](LICENSE) for the full text. The Prisma contract it
+builds against is under the same licence, since Prisma 0.161.14.
+
 ## Supporting the project
 
-prisma-web is free software and needs no licence. If it is useful to you and you want to give something
+prisma-web needs no licence key. If it is useful to you and you want to give something
 back, you can buy the maintainer a coffee at <https://buymeacoffee.com/andrediashexa>. Nothing in the
 product asks for it.
 

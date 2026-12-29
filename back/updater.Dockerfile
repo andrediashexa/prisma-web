@@ -13,6 +13,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
  && cp target/release/prisma-web-updater /updater
 
 FROM docker:28-cli
+LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
 # cosign's release binary, checked against the sha256 its release lists (and checked again here
 # when it was pinned). The CI job signs with the same version.
 ARG COSIGN_VERSION=v2.6.6

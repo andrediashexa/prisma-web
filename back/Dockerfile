@@ -14,6 +14,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
  && cp target/release/${BIN} /app
 
 FROM gcr.io/distroless/cc-debian12:nonroot
+LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
 COPY --from=build /app /app
 USER nonroot
 ENTRYPOINT ["/app"]
