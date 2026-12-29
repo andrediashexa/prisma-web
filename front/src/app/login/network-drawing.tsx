@@ -63,9 +63,10 @@ export function NetworkDrawing({ className }: { className?: string }) {
           <stop offset="0%" stopColor="#33CC33" stopOpacity="0.5" />
           <stop offset="100%" stopColor="#33CC33" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id="login-link" x1="0" y1="0" x2="0" y2="1">
+        {/* In the drawing's own units: in objectBoundingBox an upright link has no width and is not painted (#181). */}
+        <linearGradient id="login-link" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="400">
           <stop offset="0%" stopColor="white" stopOpacity="0.2" />
-          <stop offset="100%" stopColor="white" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="white" stopOpacity="0.1" />
         </linearGradient>
       </defs>
 
@@ -74,8 +75,10 @@ export function NetworkDrawing({ className }: { className?: string }) {
       <circle cx={C.x} cy={C.y} r="56" fill="url(#login-glow)" />
 
       {LINKS.map((l, i) => (
-        <line key={i} x1={l.a.x} y1={l.a.y} x2={l.b.x} y2={l.b.y} stroke="url(#login-link)" strokeWidth="1" />
+        <line key={i} x1={l.a.x} y1={l.a.y} x2={l.b.x} y2={l.b.y} stroke="url(#login-link)" strokeWidth="1" data-link />
       ))}
+      {/* The hexagon itself, a step brighter than the lattice inside it. */}
+      <polygon points={hexagon(C, R_OUTER)} stroke="white" strokeOpacity="0.32" strokeWidth="1.25" strokeLinejoin="round" data-outline />
       {LINKS.filter((l) => l.flow !== undefined).map((l, i) => (
         <line
           key={i}

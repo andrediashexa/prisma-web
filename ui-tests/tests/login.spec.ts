@@ -34,3 +34,39 @@ test("the brand panel is decorative and names no router", async ({ browser, base
   expect(Math.abs(form!.x + form!.width / 2 - (side!.x + side!.width / 2))).toBeLessThan(8)
   await ctx.close()
 })
+
+test("every link of the drawing is painted, the upright ones too (#181)", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } })
+  const page = await ctx.newPage()
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/login")
+  const svg = page.locator("[data-network-drawing]")
+  await expect(svg).toBeVisible()
+  // The drawing rendered on a canvas, alone: the pixel at the middle of each upright link must not be empty.
+  const unpainted = await svg.evaluate(async (el) => {
+    const links = [...el.querySelectorAll("line:not(.login-flow)")].filter((l) => l.getAttribute("x1") === l.getAttribute("x2"))
+    const xml = new XMLSerializer().serializeToString(el)
+    const img = new Image()
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml)
+    await img.decode()
+    const c = document.createElement("canvas")
+    c.width = 660
+    c.height = 420
+    const g = c.getContext("2d")!
+    g.drawImage(img, 0, 0, 660, 420)
+    const out: string[] = []
+    for (const l of links) {
+      const x = Math.round(+l.getAttribute("x1")!)
+      // Away from the hub's glow and the nodes: 70% and 80% of the way along.
+      const [y1, y2] = [+l.getAttribute("y1")!, +l.getAttribute("y2")!]
+      const y = Math.round(y1 + (y2 - y1) * 0.7)
+      const alpha = Math.max(...[0.7, 0.8].map((t) => g.getImageData(x, Math.round(y1 + (y2 - y1) * t), 1, 1).data[3]))
+      if (alpha === 0) out.push(`${x},${y}`)
+    }
+    return { upright: links.length, out }
+  })
+  expect(unpainted.upright).toBeGreaterThan(0)
+  expect(unpainted.out).toEqual([])
+  await expect(svg.locator("[data-outline]")).toHaveCount(1)
+  await ctx.close()
+})
