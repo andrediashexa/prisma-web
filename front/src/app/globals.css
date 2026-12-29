@@ -190,3 +190,15 @@
   from { width: 0%; }
   to { width: 100%; }
 }
+
+/* Traffic along the sign-in page's drawing (#179); still for reduced motion. */
+@keyframes login-flow {
+  from { stroke-dashoffset: 200; }
+  to { stroke-dashoffset: 0; }
+}
+.login-flow {
+  animation: login-flow 3.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-flow { animation: none; }
+}

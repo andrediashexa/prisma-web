@@ -34,7 +34,7 @@ test("the sign-in page has the picker and follows it", async ({ browser }) => {
   await page.getByRole("button", { name: "Language" }).click()
   await page.getByRole("menuitemradio", { name: "Español" }).click()
   await expect(page.getByText("Inicie sesión para gestionar el router")).toBeVisible()
-  await expect(page.getByLabel("Contraseña")).toBeVisible()
+  await expect(page.getByLabel("Contraseña", { exact: true })).toBeVisible()
   await context.close()
 })
 
