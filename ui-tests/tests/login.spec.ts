@@ -70,3 +70,18 @@ test("every link of the drawing is painted, the upright ones too (#181)", async 
   await expect(svg.locator("[data-outline]")).toHaveCount(1)
   await ctx.close()
 })
+
+for (const [width, height] of [[1288, 642], [1440, 900], [2286, 1225]]) {
+  test(`at ${width}×${height} the drawing shows whole, above the text (#182)`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] }, viewport: { width, height } })
+    const page = await ctx.newPage()
+    await page.goto("/login")
+    const drawing = await page.locator("[data-network-drawing]").boundingBox()
+    const text = await page.locator("[data-login-text]").boundingBox()
+    expect(drawing && drawing.height).toBeGreaterThan(200)
+    expect(drawing!.y).toBeGreaterThanOrEqual(0)
+    expect(drawing!.y + drawing!.height).toBeLessThanOrEqual(text!.y)
+    expect(text!.y + text!.height).toBeLessThanOrEqual(height)
+    await ctx.close()
+  })
+}

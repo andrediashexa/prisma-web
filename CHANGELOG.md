@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.95.3 - The sign-in drawing on a laptop — 2026-12-29
+
+### Fixed
+- On a 13-inch laptop the sign-in drawing did not show (#182): it was hidden below 720 pixels of height. The panel is now a column: the drawing takes whatever height the text leaves, scaled to fit, and on a short screen (under 820 pixels) the text is set smaller and the symbol, which the drawing's hub echoes, is left out. A UI test checks the drawing whole and above the text at 1288×642, 1440×900 and 2286×1225
+
 ## 0.95.2 - The hexagon's upright sides — 2026-12-29
 
 ### Fixed
