@@ -79,6 +79,12 @@ ranges and from RIPEstat (the prefixes each content's autonomous systems announc
 installation without the Internet set `CONTENT_REFRESH=off`: the catalog then holds only the
 prefixes an administrator adds.
 
+The traffic and CGNAT charts go back up to a year, or any range typed by hand (#176): beyond the last
+24 hours they read the history prisma-web stores in PostgreSQL, a row a minute per interface for
+`HISTORY_MINUTE_DAYS` (7) and a row an hour for `HISTORY_HOUR_DAYS` (400): about 1.5 MB per
+interface for the week of minutes and 1.3 MB per interface for a year of hours. The stored history starts on the day prisma-web is upgraded to 0.92.0, with the day
+the box still holds.
+
 Plain `http://` (gRPC without TLS) is accepted only with `PRISMA_ALLOW_PLAINTEXT=true`, which
 `.env.example` sets for the simulated Prismas. A real Prisma only speaks mTLS: on an install with
 real routers only, leave it unset (`false`). With it off, an `http://` router already registered

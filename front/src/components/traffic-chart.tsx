@@ -15,24 +15,25 @@ import {
 } from "@/components/ui/chart"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TimeRangePicker } from "@/components/time-range-picker"
 import { fetcher } from "@/lib/api"
 import { formatBps, formatBpsShort } from "@/lib/format"
+import { rangeQuery, refreshFor, spanMs, tickOptions, type TimeRange } from "@/lib/time-range"
 import { routerApi, type RouterInterface, type TrafficSeries } from "@/lib/types"
 import { useT } from "@/components/i18n-provider"
-
-const RANGES = [
-  { value: "15", label: "15 min" },
-  { value: "60", label: "1 h" },
-  { value: "360", label: "6 h" },
-  { value: "1440", label: "24 h" },
-]
 
 const chartConfig = (t: (s: string) => string) =>
   ({
     rx: { label: t("Download"), color: "var(--chart-1)" },
     tx: { label: t("Upload"), color: "var(--chart-2)" },
   }) satisfies ChartConfig
+
+/** A step in words: "20 s", "8 min", "4 h". */
+function stepLabel(s: number): string {
+  if (s < 60) return `${s} s`
+  if (s < 3600) return `${Math.round(s / 60)} min`
+  return `${Math.round(s / 3600)} h`
+}
 
 export function TrafficChart({
   routerId,
@@ -45,7 +46,7 @@ export function TrafficChart({
   defaultInterface?: string
   defaultMinutes?: number
 }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const config = chartConfig(t)
   const { data: ifs } = useSWR<{ interfaces: RouterInterface[] }>(routerApi(routerId, "/interfaces"), fetcher, {
     refreshInterval: 30_000,
@@ -56,24 +57,28 @@ export function TrafficChart({
   )
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "")
   const [iface, setIface] = useState<string | undefined>(defaultInterface)
-  const [minutes, setMinutes] = useState(String(defaultMinutes))
+  // The last hour by default, up to a year, or a range typed by hand (#176).
+  const [range, setRange] = useState<TimeRange>({ kind: "last", minutes: defaultMinutes })
   const selected = candidates.some((i) => i.name === iface) ? iface : candidates[0]?.name
 
   const { data } = useSWR<TrafficSeries>(
     selected
-      ? routerApi(routerId, `/metrics/traffic?interface=${encodeURIComponent(selected)}&minutes=${minutes}`)
+      ? routerApi(routerId, `/metrics/traffic?interface=${encodeURIComponent(selected)}&${rangeQuery(range)}`)
       : null,
     fetcher,
-    { refreshInterval: 5_000, keepPreviousData: true },
+    { refreshInterval: refreshFor(range), keepPreviousData: true },
   )
 
-  const points = data?.samples.map((s) => ({ t: new Date(s.timestamp).getTime(), rx: s.rx_bps, tx: s.tx_bps })) ?? []
-  const last = points.at(-1)
-  const tick = (t: number) =>
-    new Date(t).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+  const points =
+    data?.samples.map((s) => ({ t: new Date(s.timestamp).getTime(), rx: s.rx_bps, tx: s.tx_bps, rxPeak: s.rx_peak ?? s.rx_bps, txPeak: s.tx_peak ?? s.tx_bps })) ?? []
+  const last = range.kind === "last" ? points.at(-1) : undefined
+  const ticks = tickOptions(spanMs(range))
+  const tick = (t: number) => new Date(t).toLocaleString(locale, ticks)
+  // A point is an average over its step: the tooltip says the highest sample in it too.
+  const averaged = (data?.step_seconds ?? 0) > 5
 
   return (
-    <Card className="h-full">
+    <Card className="h-full" data-traffic-chart>
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
         <CardTitle>{title ?? t("Traffic")}</CardTitle>
@@ -87,6 +92,7 @@ export function TrafficChart({
           ) : (
             t("Throughput per interface")
           )}
+          {averaged && points.length > 0 && <span className="ml-2" data-step>· {t("a point every {step}", { step: stepLabel(data!.step_seconds) })}</span>}
           {data && !data.live && points.length > 0 && <span className="text-destructive ml-2">· {t("telemetry disconnected")}</span>}
         </CardDescription>
         </div>
@@ -103,15 +109,7 @@ export function TrafficChart({
               ))}
             </SelectContent>
           </Select>
-          <Tabs value={minutes} onValueChange={setMinutes}>
-            <TabsList>
-              {RANGES.map((r) => (
-                <TabsTrigger key={r.value} value={r.value} className="px-2 text-xs">
-                  {r.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <TimeRangePicker value={range} onChange={setRange} />
         </div>
       </CardHeader>
       <CardContent>
@@ -119,7 +117,9 @@ export function TrafficChart({
           <Skeleton className="aspect-[3/1] w-full" />
         ) : points.length < 2 ? (
           <div className="text-muted-foreground flex h-72 flex-col items-center justify-center gap-1 text-center text-sm">
-            {data.live ? (
+            {data.source !== undefined && data.source !== "memory" ? (
+              <span>{t("No stored history for this period: prisma-web keeps it since version 0.92.0.")}</span>
+            ) : data.live ? (
               <>
                 <span>{t("Collecting samples…")}</span>
                 <span className="text-xs">{t("prisma-web builds the history from Prisma's telemetry.")}</span>
@@ -150,14 +150,20 @@ export function TrafficChart({
                   <ChartTooltipContent
                     indicator="dot"
                     labelFormatter={(_, payload) =>
-                      payload?.[0] ? new Date(payload[0].payload.t).toLocaleString("en-US") : ""
+                      payload?.[0] ? new Date(payload[0].payload.t).toLocaleString(locale) : ""
                     }
-                    formatter={(value, name) => (
-                      <div className="flex w-full justify-between gap-4">
-                        <span className="text-muted-foreground">{config[name as keyof typeof config]?.label}</span>
-                        <span className="font-mono font-medium tabular-nums">{formatBps(Number(value))}</span>
-                      </div>
-                    )}
+                    formatter={(value, name, item) => {
+                      const peak = name === "rx" ? item.payload.rxPeak : item.payload.txPeak
+                      return (
+                        <div className="flex w-full justify-between gap-4">
+                          <span className="text-muted-foreground">{config[name as keyof typeof config]?.label}</span>
+                          <span className="font-mono font-medium tabular-nums">
+                            {formatBps(Number(value))}
+                            {averaged && peak > Number(value) && <span className="text-muted-foreground ml-1.5 font-normal">{t("peak {rate}", { rate: formatBps(peak) })}</span>}
+                          </span>
+                        </div>
+                      )
+                    }}
                   />
                 }
               />

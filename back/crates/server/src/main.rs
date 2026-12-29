@@ -7,6 +7,7 @@ mod contents;
 mod config_model;
 mod error;
 mod grpc;
+mod history;
 mod limiter;
 mod ping;
 mod registry;
@@ -77,6 +78,8 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(contents::refresher(db.clone(), cfg.content_refresh));
     let traffic = Arc::new(content_traffic::ContentTraffic::default());
     tokio::spawn(content_traffic::run(db.clone(), routers.clone(), traffic.clone()));
+    // The charts' long history (#176).
+    tokio::spawn(history::run(db.clone(), routers.clone(), cfg.history));
 
     let state = AppState {
         db,

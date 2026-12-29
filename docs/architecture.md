@@ -4,7 +4,8 @@
 keeps a gRPC channel, a telemetry stream and the cached status. To the front it serves a REST API.
 Changes follow the VTY model (candidate, diff, check, commit confirmed), and each candidate belongs
 to the web user who opened it. The chart history is built in the back, in memory, from the
-telemetry counters, and filled from the box's own history on every connection. A separate
+telemetry counters, and filled from the box's own history on every connection; beyond 24 hours
+the charts read the history stored in PostgreSQL, a row a minute and a row an hour (#176). A separate
 `updater`, the only service with the Docker socket, updates prisma-web itself to a signed release
 when a global administrator asks (#103).
 
@@ -18,7 +19,7 @@ The key words MUST, MUST NOT, SHOULD and MAY follow [RFC 2119](https://www.rfc-e
 | **Where** | `back/crates/server` (bridge), `back/crates/prisma-proto` (generated code), `back/crates/prisma-mock` and `back/crates/updater` (the self-update, #103). |
 | **When** | Since version 0.3.0 (issue #3). |
 | **How** | Sections below. |
-| **How much** | Per router: one HTTP/2 channel, one telemetry stream every 5 s and 24 h of history in memory. |
+| **How much** | Per router: one HTTP/2 channel, one telemetry stream every 5 s, 24 h of history in memory, and a row a minute (7 days) and an hour (400 days) per interface in PostgreSQL. |
 
 ## Contract
 
@@ -125,6 +126,22 @@ sequenceDiagram
   with the same reset rule. A restart of the back costs the 5 s resolution of the past, not the
   past itself (#26). Charts are downsampled by time, so minute and 5 s samples share one series.
   Covered by `telemetry::tests::history_backfills_rates_skips_resets_and_never_duplicates`.
+- **The long history in PostgreSQL (#176):** a chart beyond the last 24 hours, or a range typed
+  by hand, reads `traffic_minute`/`cgnat_minute` (one row per interface a minute, the average and
+  the highest sample; kept `HISTORY_MINUTE_DAYS`, 7) or `traffic_hour`/`cgnat_hour` (an hour each,
+  from its minutes; `HISTORY_HOUR_DAYS`, 400). Five-second samples are still not stored: a minute
+  holds what a week's chart needs, 1,440 rows a day per interface. `history::run` wakes a few
+  seconds into each minute, writes the minutes that closed in memory, three more before them for
+  late samples, and the whole day the first time (the box's refill). It also writes again from
+  where `GetHistory` refilled after an outage (`Telemetry::minutes`). Each write recomputes the
+  touched hours from their minutes, so the current hour is always readable, and an hour's pass
+  prunes both. The routes take `minutes` (1 to a year) or `from`/`to` (RFC 3339): a window that
+  starts within the last 24 hours reads the memory as before. An older start reads the minutes
+  while they are kept, else the hours, in whole-minute or whole-hour steps for at most 180 points
+  (`history::plan`, `date_bin`). `source` says which one answered. A backwards range, or one
+  older than the hours are kept, is refused (422). Covered by `history::tests`,
+  `telemetry::tests::minutes_group_whole_minutes_only` and
+  `routes::ops::tests::a_window_is_the_last_minutes_or_a_range_within_the_history`.
 - **A dataplane restart takes the stream again (#139):** a box before Prisma 0.160.6 kept serving
   a stream opened before its dataplane restarted from the dead dataplane's statistics, so the
   traffic read 0 until the stream ended (prismarouting #709). The monitor compares each reading's
