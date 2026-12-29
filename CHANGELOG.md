@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.95.1 - A sign-in drawing on a hexagon — 2026-12-29
+
+### Changed
+- The sign-in page's drawing has a geometry worth looking at (#180): routers on a hexagon, as the Prisma symbol, a hexagonal hub at the centre, an inner ring and an outer hexagon on one isometric lattice. Traffic runs out from the centre in turn and around the edge at one pace on every link, the corners pulse and a faint ring turns slowly; all of it stands still for reduced motion
+
 ## 0.95.0 - A finished-looking sign-in page — 2026-12-29
 
 ### Changed
