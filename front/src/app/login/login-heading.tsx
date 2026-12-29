@@ -19,7 +19,7 @@ export function LoginHeading() {
 /** The line beside the form, on the kit's black (#170). */
 export function LoginTagline() {
   const { t } = useT()
-  return <p className="max-w-md text-3xl leading-tight font-medium tracking-tight">{t("Management for the Prisma routers of your network.")}</p>
+  return <p className="max-w-md text-3xl leading-tight font-medium tracking-tight [@media(max-height:820px)]:text-2xl">{t("Management for the Prisma routers of your network.")}</p>
 }
 
 /** What prisma-web manages, under the line (#179): the product, never the network behind it. */
@@ -31,10 +31,10 @@ export function LoginFeatures() {
     { icon: NetworkIcon, text: t("Tunnels and an SD-WAN map of the whole fleet") },
   ]
   return (
-    <ul className="flex max-w-md flex-col gap-3 text-sm text-white/70" data-login-features>
+    <ul className="flex max-w-md flex-col gap-3 text-sm text-white/70 [@media(max-height:820px)]:gap-2" data-login-features>
       {items.map(({ icon: Icon, text }) => (
         <li key={text} className="flex items-center gap-3">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/5 text-[#5FD35F]">
+          <span className="flex size-8 shrink-0 [@media(max-height:820px)]:size-7 items-center justify-center rounded-md border border-white/10 bg-white/5 text-[#5FD35F]">
             <Icon className="size-4" />
           </span>
           {text}

@@ -39,16 +39,20 @@ export default function LoginPage() {
       <aside
         aria-hidden
         data-login-panel
-        className="relative hidden flex-1 flex-col justify-end overflow-hidden border-l border-[#232B27] bg-[#080B0A] p-12 text-white md:flex"
+        className="relative hidden h-svh flex-1 flex-col gap-8 overflow-hidden border-l border-[#232B27] bg-[#080B0A] p-12 text-white md:sticky md:top-0 md:flex [@media(max-height:820px)]:gap-5 [@media(max-height:820px)]:p-8"
       >
         {/* A faint grid, fading towards the edges. */}
         <div className="absolute inset-0 [background-image:radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_60%_40%,black_30%,transparent_75%)]" />
         {/* The brand green as light. */}
         <div className="absolute -top-40 -right-40 size-[36rem] rounded-full bg-[#33CC33]/15 blur-3xl" />
         <div className="absolute -bottom-48 -left-32 size-[28rem] rounded-full bg-[#33CC33]/10 blur-3xl" />
-        <NetworkDrawing className="absolute inset-x-0 top-[6%] mx-auto h-[58%] w-[92%] max-w-3xl [@media(max-height:720px)]:hidden" />
-        <div className="relative flex flex-col gap-8">
-          <Image src={symbolNegative} alt="" className="h-14 w-auto self-start" priority />
+        {/* The drawing takes the height the text leaves, at any height, scaled to fit (#182). */}
+        <div className="relative flex min-h-0 flex-1 items-center justify-center" data-login-drawing>
+          <NetworkDrawing className="h-full max-h-[34rem] w-full max-w-3xl" />
+        </div>
+        <div className="relative flex shrink-0 flex-col gap-8 [@media(max-height:820px)]:gap-4" data-login-text>
+          {/* The drawing's hub already echoes it: left out where the height is short. */}
+          <Image src={symbolNegative} alt="" className="h-14 w-auto self-start [@media(max-height:820px)]:hidden" priority />
           <LoginTagline />
           <LoginFeatures />
         </div>
