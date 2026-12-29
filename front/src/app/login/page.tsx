@@ -46,7 +46,7 @@ export default function LoginPage() {
         {/* The brand green as light. */}
         <div className="absolute -top-40 -right-40 size-[36rem] rounded-full bg-[#33CC33]/15 blur-3xl" />
         <div className="absolute -bottom-48 -left-32 size-[28rem] rounded-full bg-[#33CC33]/10 blur-3xl" />
-        <NetworkDrawing className="absolute inset-x-0 top-[8%] mx-auto h-[52%] w-[88%] max-w-3xl [@media(max-height:720px)]:hidden" />
+        <NetworkDrawing className="absolute inset-x-0 top-[6%] mx-auto h-[58%] w-[92%] max-w-3xl [@media(max-height:720px)]:hidden" />
         <div className="relative flex flex-col gap-8">
           <Image src={symbolNegative} alt="" className="h-14 w-auto self-start" priority />
           <LoginTagline />

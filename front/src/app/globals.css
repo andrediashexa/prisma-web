@@ -191,14 +191,34 @@
   to { width: 100%; }
 }
 
-/* Traffic along the sign-in page's drawing (#179); still for reduced motion. */
+/* The sign-in page's drawing (#179, #180): traffic along a link (pathLength 100, so one pace on
+   every length), a ring turning slowly and a pulse on the corners; all still for reduced motion. */
 @keyframes login-flow {
-  from { stroke-dashoffset: 200; }
-  to { stroke-dashoffset: 0; }
+  from { stroke-dashoffset: 14; }
+  to { stroke-dashoffset: -100; }
 }
 .login-flow {
-  animation: login-flow 3.2s linear infinite;
+  stroke-dashoffset: 14;
+  animation: login-flow 2.7s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes login-turn {
+  to { transform: rotate(360deg); }
+}
+.login-turn {
+  transform-box: view-box;
+  transform-origin: 330px 210px;
+  animation: login-turn 90s linear infinite;
+}
+@keyframes login-ping {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  70%, 100% { transform: scale(2.2); opacity: 0; }
+}
+.login-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: login-ping 2.7s ease-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .login-flow { animation: none; }
+  .login-flow, .login-turn, .login-ping { animation: none; }
 }
