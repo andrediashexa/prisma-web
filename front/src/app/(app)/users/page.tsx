@@ -6,7 +6,6 @@ import { toast } from "sonner"
 import { AtSignIcon, KeyRoundIcon, Loader2Icon, UnlinkIcon, MoreHorizontalIcon, PlusIcon, ServerCogIcon, Trash2Icon, UserCheckIcon, UserXIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
-import { SsoSettings } from "@/components/sso-settings"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -236,8 +235,6 @@ export default function UsersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <SsoSettings />
     </>
   )
 }

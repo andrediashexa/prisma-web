@@ -3,11 +3,11 @@
 import { useState } from "react"
 import useSWR from "swr"
 import { toast } from "sonner"
-import { CopyIcon, KeyRoundIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react"
+import { CopyIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -18,7 +18,10 @@ import { ROLE_LABEL, type Role, type SsoProviderView, type SsoView } from "@/lib
 
 const ROLES: Role[] = ["viewer", "operator", "admin"]
 
-/** Single sign-on with Microsoft and Google (#161): prisma-web's address and each provider. */
+/**
+ * Single sign-on with Microsoft and Google (#161): prisma-web's address and each provider. On its
+ * own page, Administration > Single sign-on (#175), under a header that explains it.
+ */
 export function SsoSettings() {
   const { t } = useT()
   const { data, mutate } = useSWR<SsoView>("/sso", fetcher)
@@ -42,15 +45,7 @@ export function SsoSettings() {
   }
 
   return (
-    <Card className="mt-6" data-sso-settings>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <KeyRoundIcon className="size-4" /> {t("Single sign-on")}
-        </CardTitle>
-        <CardDescription>
-          {t("Users sign in with their Microsoft or Google account (OpenID Connect). An account signs in as the user it was linked to, or the user with its email; see docs/sso.md for registering the application.")}
-        </CardDescription>
-      </CardHeader>
+    <Card data-sso-settings>
       <CardContent className="flex flex-col gap-6">
         {!!data?.simulated.length && (
           <p className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">

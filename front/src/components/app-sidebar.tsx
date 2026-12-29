@@ -72,6 +72,8 @@ const NAV: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/audit", label: tx("Change log"), icon: HistoryIcon, role: "operator" },
       { href: "/users", label: tx("Users"), icon: UsersIcon, role: "admin" },
+      // Single sign-on on its own page (#175).
+      { href: "/settings/sso", label: tx("Single sign-on"), icon: KeyRoundIcon, role: "admin" },
       // prisma-web's own version and update (#103): every user sees it.
       { href: "/settings/update", label: tx("Update"), icon: ArrowUpCircleIcon },
     ],

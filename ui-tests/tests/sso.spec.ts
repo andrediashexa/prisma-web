@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from "@playwright/test"
 
 // Single sign-on with Google and Microsoft (#161), against the simulated provider (sso-mock):
-// configured from Users, offered on the sign-in page, and a refusal said there.
+// configured on its own page under Administration (#175), offered on the sign-in page, and a refusal said there.
 
 type Sso = { public_url: string; providers: { provider: string; client_id: string; tenant: string }[]; simulated: string[] }
 
@@ -12,7 +12,7 @@ async function restore(api: APIRequestContext, before: Sso) {
   await api.put("/api/sso", { data: { public_url: before.public_url } })
 }
 
-test("Google is turned on from Users, and a user signs in with it from the sign-in page", async ({ page, browser, baseURL }) => {
+test("Google is turned on from Administration > Single sign-on, and a user signs in with it from the sign-in page", async ({ page, browser, baseURL }) => {
   const before: Sso = await (await page.request.get("/api/sso")).json()
   expect(before.simulated, "the stack points Google at the simulated provider (SSO_GOOGLE_ISSUER)").toContain("google")
   // From nothing: no address, Google off, so the screen does every step.
@@ -23,7 +23,12 @@ test("Google is turned on from Users, and a user signs in with it from the sign-
   expect(made.ok()).toBeTruthy()
   const userId = (await made.json()).id
   try {
+    // Its own page, reached from the sidebar (#175); Users no longer carries it.
     await page.goto("/users")
+    await expect(page.locator("[data-sso-settings]")).toHaveCount(0)
+    await page.getByRole("link", { name: "Single sign-on" }).click()
+    await expect(page).toHaveURL(/\/settings\/sso$/)
+    await expect(page.getByRole("heading", { name: "Single sign-on" })).toBeVisible()
     const card = page.locator("[data-sso-settings]")
     await expect(card).toContainText("simulated provider")
     await card.getByLabel("Address of prisma-web").fill(baseURL ?? "")
@@ -63,7 +68,8 @@ test("Google is turned on from Users, and a user signs in with it from the sign-
     await ctx.close()
     await ctx2.close()
 
-    await page.reload()
+    // The user it signed in as is linked to Google, on Users.
+    await page.goto("/users")
     const row = page.getByRole("row").filter({ hasText: `ui-sso-${sfx}` })
     await expect(row).toContainText(email)
     await expect(row.locator('[data-sso-linked="google"]')).toBeVisible()
