@@ -10,6 +10,7 @@ export const ROUTING_PAGES = [
   { href: "/bfd", label: tx("BFD") },
   { href: "/vrrp", label: tx("VRRP") },
   { href: "/mpls", label: tx("MPLS") },
+  { href: "/segments", label: tx("Segments") },
   { href: "/flowspec", label: tx("FlowSpec") },
   { href: "/logging", label: tx("Logging") },
 ] as const

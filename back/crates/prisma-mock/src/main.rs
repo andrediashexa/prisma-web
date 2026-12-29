@@ -23,6 +23,7 @@ mod policy;
 mod quality;
 mod schema;
 mod screens;
+mod segments;
 mod session;
 mod route_service;
 mod state;

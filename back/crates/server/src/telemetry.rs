@@ -323,8 +323,12 @@ fn merge_cgnat(c: &[CgnatSample]) -> CgnatSample {
 }
 
 /// Whether the memory holds the window (#176): it starts within the last 24 hours.
-pub fn in_memory(from: DateTime<Utc>) -> bool {
-    from >= Utc::now() - chrono::Duration::from_std(RETENTION).unwrap()
+/// Whether a window starting at `from` is the box's last day, read from memory at its 5 s samples.
+/// `from` was taken a moment before `now`: "the last 24 hours" is `now - 24 h` by then, so a few
+/// minutes of slack keep it in memory (#178; without it the 24 h view read the minutes in the
+/// database, empty for a router registered less than a minute ago).
+pub fn in_memory(from: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    from >= now - chrono::Duration::from_std(RETENTION).unwrap() - chrono::Duration::minutes(5)
 }
 
 fn span(from: DateTime<Utc>, to: DateTime<Utc>) -> u32 {
@@ -798,5 +802,14 @@ mod tests {
         assert!(cgnat.is_empty());
         assert_eq!(refilled, Some(base - chrono::Duration::hours(2)));
         assert_eq!(t.minutes(id, base, base + chrono::Duration::minutes(1)).2, None, "the refill is read once");
+    }
+
+    #[test]
+    fn the_last_day_asked_a_moment_ago_is_read_from_memory() {
+        let now = Utc::now();
+        let asked = now - chrono::Duration::milliseconds(3);
+        assert!(in_memory(asked - chrono::Duration::hours(24), now), "24 h, taken a moment before");
+        assert!(in_memory(now - chrono::Duration::hours(1), now));
+        assert!(!in_memory(now - chrono::Duration::hours(25), now), "beyond the day: the database");
     }
 }

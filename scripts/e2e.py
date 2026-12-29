@@ -133,6 +133,9 @@ def long_history_checks(admin, R):
           "a week of CGNAT reads the stored minutes", {k: b.get(k) for k in ("source", "step_seconds")} if b else b)
     st, b = admin.get(f"{R}/metrics/traffic?interface=wan0&minutes=60")
     check(st == 200 and b["source"] == "memory", "the last hour still reads the memory", b.get("source") if b else b)
+    for path in ("traffic?interface=wan0&minutes=1440", "cgnat?minutes=1440"):
+        st, b = admin.get(f"{R}/metrics/{path}")
+        check(st == 200 and b["source"] == "memory", f"the last 24 hours read the memory too, at its 5 s samples ({path.split('?')[0]}, #178)", b.get("source") if b else b)
     st, b = admin.get(f"{R}/metrics/traffic?interface=wan0&from={iso(now - timedelta(hours=1))}&to={iso(now - timedelta(hours=2))}")
     check(st == 422 and "before its end" in str(b), "a backwards range is refused", b)
     st, b = admin.get(f"{R}/metrics/cgnat?from={iso(now - timedelta(days=500))}")
@@ -432,7 +435,42 @@ def mpls_screen_checks(admin, R):
         check(st == 200, "the MPLS blocks are removed", b)
     st, m = admin.get(f"{R}/screens/mpls")
     check(st == 200 and m.get("ldp_unreadable") is True, "with mpls ldp removed, ldpd is silent again", m)
+    segment_checks(admin, R)
     flowspec_checks(admin, R)
+
+
+def segment_checks(admin, R):
+    """ListSegments and ListSegmentMacs (Prisma 0.163.3, prismarouting #758; #178): layer-2 segments
+    over VXLAN, and the MAC addresses heard in one."""
+    st, s = admin.get(f"{R}/screens/segments")
+    check(st == 200 and s.get("segments") == [] and s.get("unreadable") is False, "ListSegments: no segment configured, and the dataplane answered", s)
+    st, b = admin.get(f"{R}/segments/e2e-l2/macs")
+    check(st == 404, "ListSegmentMacs: a name no segment has is 404, not an empty list", b)
+    chk, st, b = commit_lines(admin, R, [(["segment e2e-l2"], ["vni 4100", "source 192.0.2.1", "remote 198.51.100.2", "remote 203.0.113.3", "interface lan0", "interface e2e-nope0"])],
+                              "e2e: a layer-2 segment", acknowledge_diverge=True)
+    check(st == 200, "segment e2e-l2 is committed as a block", b)
+    try:
+        st, s = admin.get(f"{R}/screens/segments")
+        g = next((x for x in (s or {}).get("segments", []) if x["name"] == "e2e-l2"), {})
+        ports = {p["interface"]: p["in_dataplane"] for p in g.get("ports", [])}
+        check(st == 200 and g.get("vni") == 4100 and g.get("source") == "192.0.2.1" and g.get("mac_limit") == 4096 and g.get("in_dataplane") is True,
+              "ListSegments: the segment's VNI, source, MAC limit (4096 unsaid), in the dataplane", g)
+        check(ports == {"lan0": True, "e2e-nope0": False}, "a port that does not exist is configured and not in the dataplane", ports)
+        check(len(g.get("remotes", [])) == 2 and all(r["in_dataplane"] and r["rx_packets"] > 0 for r in g["remotes"]),
+              "both far ends are in the dataplane, with their packets", g.get("remotes"))
+        st, m = admin.get(f"{R}/segments/e2e-l2/macs")
+        behind = sorted(("port" if x["interface"] else "remote") for x in (m or {}).get("macs", []))
+        check(st == 200 and m.get("found") is True and behind == ["port", "remote", "remote"], "ListSegmentMacs: a MAC behind the port and one behind each far end", m)
+        st, c = admin.post(f"{R}/config/candidates")
+        C = f"{R}/config/candidates/{c['candidate_id']}"
+        st, b = admin.post(f"{C}/edit", {"path": ["segment e2e-l2"], "lines": ["vni 0"]})
+        check(st == 422, "a VNI out of 1-16777214 is refused where it is typed", b)
+        admin.delete(C)
+    finally:
+        chk, st, b = commit_lines(admin, R, [([], ["no segment e2e-l2"])], "e2e: the segment removed", acknowledge_diverge=True)
+        check(st == 200, "the segment is removed", b)
+    st, s = admin.get(f"{R}/screens/segments")
+    check(st == 200 and not s.get("segments"), "with the segment removed, ListSegments lists none", s)
 
 
 def flowspec_checks(admin, R):
@@ -2653,7 +2691,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.163.1"), "the main mock reports 0.163.1 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.163.4"), "the main mock reports 0.163.4 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
