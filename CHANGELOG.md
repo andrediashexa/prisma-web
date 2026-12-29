@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.95.4 - The sign-in hexagon lying on a side — 2026-12-29
+
+### Changed
+- The sign-in drawing is turned by 30° to a flat-top hexagon, its corners pointing left and right as in the Hexa Networks logo (#183): the lattice, the hub and the turning ring. The UI test that every link is painted now covers the level links too
+
 ## 0.95.3 - The sign-in drawing on a laptop — 2026-12-29
 
 ### Fixed

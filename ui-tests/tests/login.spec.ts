@@ -35,16 +35,20 @@ test("the brand panel is decorative and names no router", async ({ browser, base
   await ctx.close()
 })
 
-test("every link of the drawing is painted, the upright ones too (#181)", async ({ browser, baseURL }) => {
+test("every link of the drawing is painted, the upright and level ones too (#181, #183)", async ({ browser, baseURL }) => {
   const ctx = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto("/login")
   const svg = page.locator("[data-network-drawing]")
   await expect(svg).toBeVisible()
-  // The drawing rendered on a canvas, alone: the pixel at the middle of each upright link must not be empty.
-  const unpainted = await svg.evaluate(async (el) => {
-    const links = [...el.querySelectorAll("line:not(.login-flow)")].filter((l) => l.getAttribute("x1") === l.getAttribute("x2"))
+  // The drawing rendered on a canvas, alone: a link along an axis has an empty box, the case a
+  // gradient in objectBoundingBox units leaves unpainted. Its pixels away from the nodes must not be empty.
+  const result = await svg.evaluate(async (el) => {
+    const n = (l: Element, a: string) => +l.getAttribute(a)!
+    const links = [...el.querySelectorAll("line:not(.login-flow)")].filter(
+      (l) => Math.abs(n(l, "x1") - n(l, "x2")) < 0.01 || Math.abs(n(l, "y1") - n(l, "y2")) < 0.01,
+    )
     const xml = new XMLSerializer().serializeToString(el)
     const img = new Image()
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml)
@@ -56,17 +60,20 @@ test("every link of the drawing is painted, the upright ones too (#181)", async 
     g.drawImage(img, 0, 0, 660, 420)
     const out: string[] = []
     for (const l of links) {
-      const x = Math.round(+l.getAttribute("x1")!)
       // Away from the hub's glow and the nodes: 70% and 80% of the way along.
-      const [y1, y2] = [+l.getAttribute("y1")!, +l.getAttribute("y2")!]
-      const y = Math.round(y1 + (y2 - y1) * 0.7)
-      const alpha = Math.max(...[0.7, 0.8].map((t) => g.getImageData(x, Math.round(y1 + (y2 - y1) * t), 1, 1).data[3]))
-      if (alpha === 0) out.push(`${x},${y}`)
+      const alpha = Math.max(
+        ...[0.7, 0.8].map((t) => {
+          const x = Math.round(n(l, "x1") + (n(l, "x2") - n(l, "x1")) * t)
+          const y = Math.round(n(l, "y1") + (n(l, "y2") - n(l, "y1")) * t)
+          return g.getImageData(x, y, 1, 1).data[3]
+        }),
+      )
+      if (alpha === 0) out.push(`${n(l, "x1")},${n(l, "y1")}→${n(l, "x2")},${n(l, "y2")}`)
     }
-    return { upright: links.length, out }
+    return { along: links.length, out }
   })
-  expect(unpainted.upright).toBeGreaterThan(0)
-  expect(unpainted.out).toEqual([])
+  expect(result.along).toBeGreaterThan(0)
+  expect(result.out).toEqual([])
   await expect(svg.locator("[data-outline]")).toHaveCount(1)
   await ctx.close()
 })

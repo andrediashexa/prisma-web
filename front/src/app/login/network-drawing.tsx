@@ -1,5 +1,5 @@
 /**
- * The sign-in page's drawing (#179, #180): routers on a hexagon, as the Prisma symbol. A hub at
+ * The sign-in page's drawing (#179, #180, #183): routers on a flat-top hexagon, as the Hexa logo. A hub at
  * the centre, an inner ring of six, an outer hexagon of twelve (its corners and the middles of its
  * sides), linked symmetrically; traffic runs out from the centre in turn and around the rings.
  * Decorative and invented; every movement stands still for prefers-reduced-motion.
@@ -17,9 +17,11 @@ const at = (deg: number, r: number): P => {
   return { x: +(C.x + r * Math.cos(a)).toFixed(2), y: +(C.y + r * Math.sin(a)).toFixed(2) }
 }
 
-/** The inner ring and the outer hexagon's corners, at -90° + 60°·k (a pointy-top hexagon). */
-const INNER = Array.from({ length: 6 }, (_, k) => at(-90 + 60 * k, R_INNER))
-const CORNERS = Array.from({ length: 6 }, (_, k) => at(-90 + 60 * k, R_OUTER))
+/** Where the corners start: 0°, a flat-top hexagon lying on a side, as the Hexa Networks logo (#183). */
+const START = 0
+/** The inner ring and the outer hexagon's corners, at START + 60°·k. */
+const INNER = Array.from({ length: 6 }, (_, k) => at(START + 60 * k, R_INNER))
+const CORNERS = Array.from({ length: 6 }, (_, k) => at(START + 60 * k, R_OUTER))
 /** The middle of each outer side, between corner k and corner k+1. */
 const MIDDLES = CORNERS.map((p, k) => {
   const q = CORNERS[(k + 1) % 6]
@@ -48,7 +50,7 @@ const LINKS: Link[] = [
 ]
 
 /** A hexagon's outline around a point, for the hub and the faint rings. */
-function hexagon(c: P, r: number, deg0 = -90): string {
+function hexagon(c: P, r: number, deg0 = START): string {
   return Array.from({ length: 6 }, (_, k) => {
     const a = ((deg0 + 60 * k) * Math.PI) / 180
     return `${(c.x + r * Math.cos(a)).toFixed(2)},${(c.y + r * Math.sin(a)).toFixed(2)}`
@@ -71,7 +73,7 @@ export function NetworkDrawing({ className }: { className?: string }) {
       </defs>
 
       {/* Faint rings beyond the drawing, one turning slowly. */}
-      <polygon points={hexagon(C, 205, -60)} stroke="white" strokeOpacity="0.06" strokeDasharray="2 6" className="login-turn" />
+      <polygon points={hexagon(C, 205, START + 30)} stroke="white" strokeOpacity="0.06" strokeDasharray="2 6" className="login-turn" />
       <circle cx={C.x} cy={C.y} r="56" fill="url(#login-glow)" />
 
       {LINKS.map((l, i) => (
