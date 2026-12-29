@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.95.2 - The hexagon's upright sides — 2026-12-29
+
+### Fixed
+- The sign-in drawing of 0.95.1 did not show its hexagon (#181): every upright link was missing, because the links were stroked with a gradient measured on each line's own box, and an upright line's box has no width, so the browser paints nothing. The links are now stroked in the drawing's own units, and the hexagon's outline is drawn a step brighter than the lattice inside it. A UI test renders the drawing and checks that every upright link is painted
+
 ## 0.95.1 - A sign-in drawing on a hexagon — 2026-12-29
 
 ### Changed
