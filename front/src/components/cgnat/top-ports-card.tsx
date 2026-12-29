@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, errorMessage, fetcher } from "@/lib/api"
-import { fillOf, ranked, refused, type TopReport } from "@/lib/cgnat-top"
+import { fillOf, protocolsOf, ranked, refused, splitsProtocols, type TopReport } from "@/lib/cgnat-top"
 import { formatNumber } from "@/lib/format"
 import { routerApi } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -20,7 +20,8 @@ const BAR: Record<string, string> = { ok: "bg-primary", high: "bg-chart-4", full
 /**
  * The subscribers using the most CGNAT ports (#128): `show cgnat top`, ranked by the ports in use
  * as the router ranks them, each with how full its blocks are and the connections it was refused
- * for want of a port. On the CGNAT page and as a dashboard widget. Not shown on a box before
+ * for want of a port. From Prisma 0.162.13 (#172) TCP and UDP each have every port of a block: a
+ * row says them apart and its count is the fuller one's. On the CGNAT page and as a dashboard widget. Not shown on a box before
  * 0.150.3, which has no typed `show cgnat` (the back answers 501).
  */
 export function TopPortsCard({ routerId, title, compact = false }: { routerId: string; title?: string; compact?: boolean }) {
@@ -30,6 +31,7 @@ export function TopPortsCard({ routerId, title, compact = false }: { routerId: s
   if (error instanceof ApiError && error.status === 501) return null
   const rows = ranked(data)
   const n = refused(rows)
+  const split = splitsProtocols(rows)
   return (
     <Card className="h-full" data-top-ports>
       <CardHeader>
@@ -38,7 +40,11 @@ export function TopPortsCard({ routerId, title, compact = false }: { routerId: s
           {n > 0 && <Badge variant="destructive">{n === 1 ? t("1 refused for want of a port") : t("{n} refused for want of a port", { n })}</Badge>}
         </CardTitle>
         <CardDescription>
-          {data ? t("{n} subscribers hold port blocks; the ones using the most:", { n: formatNumber(data.holding_blocks) }) : t("The CGNAT's heaviest port users")}
+          {data
+            ? split
+              ? t("{n} subscribers hold port blocks; the ones using the most, counting the fuller of TCP and UDP:", { n: formatNumber(data.holding_blocks) })
+              : t("{n} subscribers hold port blocks; the ones using the most:", { n: formatNumber(data.holding_blocks) })
+            : t("The CGNAT's heaviest port users")}
         </CardDescription>
         <CardAction>
           <div role="radiogroup" aria-label={t("How many")} className="bg-muted inline-flex rounded-lg p-0.5">
@@ -69,6 +75,7 @@ export function TopPortsCard({ routerId, title, compact = false }: { routerId: s
           <ol className={cn("space-y-2", compact && "max-h-96 overflow-y-auto pr-1")}>
             {rows.map((s) => {
               const f = fillOf(s)
+              const p = protocolsOf(s)
               return (
                 <li key={`${s.pool}-${s.subscriber}`} className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 text-sm" data-top-subscriber={s.subscriber} data-fill={f.tone}>
                   <span className="text-muted-foreground text-right tabular-nums">{s.place}</span>
@@ -93,6 +100,11 @@ export function TopPortsCard({ routerId, title, compact = false }: { routerId: s
                     <div className="text-muted-foreground text-xs">
                       {t("of {total} · {pct}%", { total: formatNumber(s.ports_total), pct: Math.floor(f.pct) })}
                     </div>
+                    {p && (
+                      <div className="text-muted-foreground text-xs" data-protocols>
+                        TCP {formatNumber(p.tcp)} · UDP {formatNumber(p.udp)}
+                      </div>
+                    )}
                   </div>
                 </li>
               )

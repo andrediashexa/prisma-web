@@ -7,6 +7,9 @@ export interface TopSubscriber {
   percent_full: number
   blocks: number
   refusals: number
+  /** Ports in use by TCP and by UDP, each out of ports_total (Prisma 0.162.13, #172); 0 before. */
+  ports_tcp?: number
+  ports_udp?: number
 }
 
 export interface TopReport {
@@ -32,3 +35,16 @@ export function ranked(r: TopReport | undefined): (TopSubscriber & { place: numb
 
 /** Subscribers among the ranked ones refused a connection for want of a port. */
 export const refused = (rows: TopSubscriber[]) => rows.filter((s) => s.refusals > 0).length
+
+/**
+ * TCP and UDP apart (Prisma 0.162.13, #172): each has every port of a block, and ports_used is the
+ * fuller one's. Null on a box before 0.162.13, which reports neither.
+ */
+export function protocolsOf(s: Pick<TopSubscriber, "ports_tcp" | "ports_udp">): { tcp: number; udp: number } | null {
+  const tcp = s.ports_tcp ?? 0
+  const udp = s.ports_udp ?? 0
+  return tcp + udp > 0 ? { tcp, udp } : null
+}
+
+/** Whether the box says TCP and UDP apart for any of these subscribers. */
+export const splitsProtocols = (rows: Pick<TopSubscriber, "ports_tcp" | "ports_udp">[]) => rows.some((s) => protocolsOf(s) !== null)
