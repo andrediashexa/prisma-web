@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.91.0 - Single sign-on on its own page — 2026-12-29
+
+### Changed
+- Single sign-on has its own page, Administration > Single sign-on (#175), in the sidebar for a global administrator: prisma-web's address and each provider, as the card at the foot of Users had them. Users no longer shows it
+
 ## 0.90.2 - Licensed under the GPL — 2026-12-29
 
 ### Changed

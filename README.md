@@ -69,7 +69,7 @@ automatically. The second one is registered under **Routers** with the address
 `https://prisma-mock-2:50051`, the TLS profile `dev/mock` and the server name `prisma-api`.
 
 Users can also sign in with their Microsoft (Entra ID) or Google account (#161): an
-administrator registers the application at the provider and turns it on in Users > Single
+administrator registers the application at the provider and turns it on in Administration > Single
 sign-on, as `docs/sso.md` explains. With the `mock` profile, `.env.example` points both providers
 at a simulated one (`sso-mock`) for the tests; an installation MUST NOT set `SSO_GOOGLE_ISSUER` or
 `SSO_MICROSOFT_AUTHORITY`.

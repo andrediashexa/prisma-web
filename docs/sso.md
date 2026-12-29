@@ -4,7 +4,7 @@
 besides a username and password (#161). It uses OpenID Connect: the authorization code flow with
 PKCE, and the ID token's signature is checked against the provider's published keys. An
 administrator registers prisma-web as an application at the provider, then turns the provider on
-in **Users > Single sign-on**. An account signs in as the user it was linked to, or else as the
+in **Administration > Single sign-on**. An account signs in as the user it was linked to, or else as the
 user whose email matches; prisma-web can also create users from allowed domains. The keywords
 MUST, SHOULD and MAY are used as in RFC 2119.
 
@@ -13,7 +13,7 @@ MUST, SHOULD and MAY are used as in RFC 2119.
 | **What** | Signing in with Microsoft Entra ID or Google; how to register the application at each; how accounts are matched to users; how it is tested. |
 | **Why** | An organization that manages its people in Microsoft 365 or Google Workspace should not keep a second set of passwords, and an account turned off there should stop opening prisma-web. |
 | **Who** | A global administrator configures it; any user may sign in with it. |
-| **Where** | Users > Single sign-on; `back/crates/server/src/sso.rs` and `routes/sso.rs`; the sign-in page; `scripts/sso-mock.py` for the tests. |
+| **Where** | Administration > Single sign-on; `back/crates/server/src/sso.rs` and `routes/sso.rs`; the sign-in page; `scripts/sso-mock.py` for the tests. |
 | **When** | From 0.79.0, whenever an administrator turns a provider on. |
 | **How** | OpenID Connect discovery, then the authorization code flow with `state`, `nonce` and PKCE S256; the ID token is checked (RS256 signature, issuer, audience, expiry, nonce). |
 | **How much** | One application registration per provider. Nothing to install: the back end reaches the provider over HTTPS. |
@@ -21,7 +21,7 @@ MUST, SHOULD and MAY are used as in RFC 2119.
 ## Before you start
 
 - prisma-web MUST be reached at a stable address, the one users type, for example
-  `https://prisma.example.com`. Set it as **Address of prisma-web** in Users > Single sign-on:
+  `https://prisma.example.com`. Set it as **Address of prisma-web** in Administration > Single sign-on:
   each provider's **redirect URI** is made from it,
   `<address>/api/auth/sso/<microsoft|google>/callback`.
 - Over HTTPS, set `COOKIE_SECURE=true` (see `proxy/Caddyfile`). Google accepts `http://` only for
@@ -105,7 +105,7 @@ SSO_GOOGLE_ISSUER=http://sso-mock:8092/google
 SSO_MICROSOFT_AUTHORITY=http://sso-mock:8092/microsoft
 ```
 
-An installation MUST NOT set them: unset, the back end reads the real providers. Users > Single
+An installation MUST NOT set them: unset, the back end reads the real providers. Administration > Single
 sign-on warns when they are set. `scripts/e2e.py` (the sign-in, every refusal, linking, creating,
-unlinking) and `ui-tests/tests/sso.spec.ts` (configured from Users, signed in from the sign-in
+unlinking) and `ui-tests/tests/sso.spec.ts` (configured from Administration > Single sign-on, signed in from the sign-in
 page) need them.
