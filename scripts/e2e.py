@@ -1769,6 +1769,12 @@ def screen_checks(admin, R, router_id):
         check(st == 200 and b.get(key) and b.get("text"), f"the {name} screen answers its fields and the router's screen", b)
     st, b = admin.get(f"{R}/screens/ospf-interfaces")
     check(any(i["mtu_stall"] for i in b["interfaces"]), "an OSPF interface whose MTU differs from the dataplane's is marked", b["interfaces"])
+    # A card forwarding without DPDK (Prisma 0.163.0, #177): the dataplane's and Linux's at once, on
+    # a driver DPDK cannot use, and the box's warning in the screen.
+    st, b = admin.get(f"{R}/screens/hardware")
+    slow = [n for n in b.get("nics", []) if n["name"] in b.get("dataplane_holds", []) and not n["dpdk_driver"]]
+    check([n["name"] for n in slow] == ["eno1"] and "WARNING: eno1: NOT LOADED BY DPDK" in b.get("text", ""),
+          "0.163.0: an onboard card is held through Linux's driver, and show hardware warns", {"slow": slow, "holds": b.get("dataplane_holds")})
     for kind, name in [("mib", "PRISMA-MIB.txt"), ("zabbix", "prisma-zabbix-7.0.yaml")]:
         req = urllib.request.Request(admin.base + "/api" + f"{R}/snmp-file?kind={kind}")
         with admin.opener.open(req, timeout=20) as r:
@@ -2647,7 +2653,7 @@ def box_log_checks(admin, R):
 def edit_words_checks(admin, R, router_id):
     """`replace pattern` and `rename` (Prisma 0.151.13, #74), on the mock that reports 0.151.13."""
     s = next(x for x in admin.get("/routers/status")[1] if x["id"] == router_id)
-    check((s.get("version") or {}).get("release", "").startswith("0.162.13"), "the main mock reports 0.162.13 (replace and rename since 0.151.13)", s.get("version"))
+    check((s.get("version") or {}).get("release", "").startswith("0.163.1"), "the main mock reports 0.163.1 (replace and rename since 0.151.13)", s.get("version"))
     st, c = admin.post(f"{R}/config/candidates")
     C = f"{R}/config/candidates/{c['candidate_id']}"
     try:
