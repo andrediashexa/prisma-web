@@ -25,7 +25,14 @@ test("an administrator turns counting by content on for a router, and the donut 
     await page.reload()
     await expect(card.locator("[data-content-donut]")).toBeVisible()
     await expect(card.locator("[data-content-identified]")).toContainText(/B$/)
-    await expect(card.locator(`[data-content-slice="${c.id}"]`)).toContainText(`UI traffic ${sfx}`)
+    // Its own slice from 1% of the traffic up, else among the smaller contents (#173): which one
+    // depends on the catalog, so the router's own figures say which to expect.
+    const share = await (await page.request.get(`${R}?window=24h`)).json()
+    const total = share.rows.reduce((n: number, r: { bytes_in: number }) => n + r.bytes_in, 0)
+    const mine = share.rows.find((r: { content_id: string | null }) => r.content_id === c.id)?.bytes_in ?? 0
+    expect(mine, "the new content was counted").toBeGreaterThan(0)
+    if (mine / total >= 0.01) await expect(card.locator(`[data-content-slice="${c.id}"]`)).toContainText(`UI traffic ${sfx}`)
+    else await expect(card.locator('[data-content-slice="rest"]')).toContainText("Smaller contents")
     await expect(card.locator('[data-content-slice="other"]')).toContainText("Other")
     await card.getByRole("radio", { name: "Upload" }).click()
     await expect(card.locator("[data-content-legend]")).toBeVisible()
