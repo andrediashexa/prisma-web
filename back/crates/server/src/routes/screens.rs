@@ -46,6 +46,8 @@ pub async fn screen(State(st): State<AppState>, _: CurrentUser, Path((id, name))
         "rsvp-tunnels" => to_json(&ops.list_rsvp_tunnels(req(ListRsvpTunnelsRequest {})).await?.into_inner()),
         // Prisma 0.162.4 and 0.162.5 (prismarouting #730, #165): the FlowSpec rules and what the dataplane does with each.
         "flowspec" => to_json(&ops.list_flowspec_rules(req(ListFlowspecRulesRequest {})).await?.into_inner()),
+        // Prisma 0.163.3 (prismarouting #758, #178): the layer-2 segments over VXLAN, silent told from none.
+        "segments" => to_json(&ops.list_segments(req(ListSegmentsRequest {})).await?.into_inner()),
         // Prisma 0.150.10 (#66): states by name.
         "bfd-sessions" => {
             let b = ops.list_bfd_sessions(req(ListBfdSessionsRequest::default())).await?.into_inner();
@@ -55,6 +57,17 @@ pub async fn screen(State(st): State<AppState>, _: CurrentUser, Path((id, name))
         }
         s => return Err(AppError::NotFound(format!("no screen {s}"))),
     }))
+}
+
+/// `show segment <name> mac` (Prisma 0.163.3, prismarouting #758, #178): the MAC addresses heard in
+/// one segment; a name no segment has is 404, not an empty list.
+pub async fn segment_macs(State(st): State<AppState>, _: CurrentUser, Path((id, name)): Path<(Uuid, String)>) -> AppResult<Json<Value>> {
+    let r = st.routers.get(id).await?;
+    let m = r.ops().list_segment_macs(req(ListSegmentMacsRequest { name: name.clone() })).await?.into_inner();
+    if !m.found {
+        return Err(AppError::NotFound(format!("no segment {name}")));
+    }
+    Ok(Json(to_json(&m)))
 }
 
 /// A BFD session as the page reads it: its state by name (`UP`, `DOWN`, ...).

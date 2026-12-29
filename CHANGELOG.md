@@ -16,6 +16,17 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.94.0 - Layer-2 segments over VXLAN — 2026-12-29
+
+### Changed
+- Follows Prisma 0.163.2 to 0.163.4 (#178). Routing > Segments shows the layer-2 segments over VXLAN of Prisma 0.163.3 (`segment <name>`): each segment's VNI, source, MAC limit, ports and far ends with their packets, what is configured and not in the dataplane, and on demand the MAC addresses heard and what each is behind. A router before 0.163.3 gets a note. 0.163.2 enforces IPv6 FlowSpec rules on more than prefix and port, and 0.163.4 makes a FlowSpec rate limit exact with more than one worker: a box limiting a rate by FlowSpec should be upgraded
+
+### Fixed
+- The 24-hour view of the traffic and CGNAT charts read the stored minutes instead of the router's 5-second samples, so a router registered less than a minute before showed an empty chart (#178, a regression of 0.92.0): the window's start was compared with a later "now"
+
+### Internal
+- Contract pinned at Prisma v0.163.4 (0.163.3 adds ListSegments and ListSegmentMacs); the mocks report 0.163.4 and, from 0.163.3, draw the segments from their `segment` blocks; new routes `GET /api/routers/{id}/screens/segments` and `/segments/{name}/macs`
+
 ## 0.93.0 - Cards forwarding without DPDK — 2026-12-29
 
 ### Changed

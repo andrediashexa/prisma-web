@@ -102,6 +102,9 @@ fn single_key(line: &str) -> Option<String> {
                     | "max-sessions"
                     | "max-session-rate"
                     | "tcp-mss"
+                    | "vni"
+                    | "source"
+                    | "mac-limit"
                     | "filter"
                     | "vrf"
                     | "outside-vrf"
@@ -923,6 +926,13 @@ impl Config {
             check_static(path, line)?;
         }
         check_pool_line(path, line)?;
+        // A layer-2 segment over VXLAN (0.163.3, prismarouting #758; #178).
+        if path.len() == 1 && path[0].starts_with("segment ") {
+            if !crate::segments::enabled() {
+                return Err(refuse(format!("unknown command: {}", path[0]), path, line));
+            }
+            crate::segments::check_line(line).map_err(|m| refuse(m, path, line))?;
+        }
         // The rings of the dataplane card (0.161.12, #712): a figure the card does not take is
         // refused where it is typed, with what it takes.
         if path.len() == 2 && path[0] == "system" && path[1] == "hardware" {

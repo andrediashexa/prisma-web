@@ -664,6 +664,23 @@ VPP heap     4096 MiB {:>6} MiB {:>6} MiB
         let st = self.shared.state.lock().unwrap();
         Ok(Response::new(crate::mpls::list_rsvp(&st.running)))
     }
+    // `show segment` (0.163.3, prismarouting #758, #178).
+    async fn list_segments(&self, _: Request<ListSegmentsRequest>) -> R<ListSegmentsResponse> {
+        if !crate::segments::enabled() {
+            return Err(Status::unimplemented("ListSegments is not implemented"));
+        }
+        let st = self.shared.state.lock().unwrap();
+        Ok(Response::new(crate::segments::list(&st.running)))
+    }
+    // `show segment <name> mac` (0.163.3, prismarouting #758, #178).
+    async fn list_segment_macs(&self, req: Request<ListSegmentMacsRequest>) -> R<ListSegmentMacsResponse> {
+        if !crate::segments::enabled() {
+            return Err(Status::unimplemented("ListSegmentMacs is not implemented"));
+        }
+        let name = req.into_inner().name;
+        let st = self.shared.state.lock().unwrap();
+        Ok(Response::new(crate::segments::macs(&st.running, &name)))
+    }
     // `show flowspec` (0.162.4 and 0.162.5, prismarouting #730, #165).
     async fn list_flowspec_rules(&self, _: Request<ListFlowspecRulesRequest>) -> R<ListFlowspecRulesResponse> {
         if !crate::flowspec::enabled() {

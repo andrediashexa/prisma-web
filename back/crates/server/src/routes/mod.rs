@@ -108,6 +108,7 @@ pub fn router(state: AppState) -> Router {
         .route("/routers/{id}/pppoe/history", get(pppoe::history))
         .route("/routers/{id}/pppoe/verify", get(pppoe::verify))
         .route("/routers/{id}/screens/{name}", get(screens::screen))
+        .route("/routers/{id}/segments/{name}/macs", get(screens::segment_macs))
         .route("/routers/{id}/snmp-file", get(screens::snmp_file))
         // Prisma 0.151.14 (#75): `show log`.
         .route("/routers/{id}/events", get(screens::events))

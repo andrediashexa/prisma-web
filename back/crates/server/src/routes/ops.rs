@@ -461,9 +461,10 @@ pub async fn traffic(
     Query(q): Query<TrafficQuery>,
 ) -> AppResult<Json<TrafficSeries>> {
     st.routers.get(id).await?;
-    let (from, to) = window_of(&q.window, st.cfg.history, chrono::Utc::now())?;
+    let now = chrono::Utc::now();
+    let (from, to) = window_of(&q.window, st.cfg.history, now)?;
     let tel = &st.routers.telemetry;
-    let series = if crate::telemetry::in_memory(from) {
+    let series = if crate::telemetry::in_memory(from, now) {
         tel.traffic(id, &q.interface, from, to)
     } else {
         let (step_seconds, samples, source) = crate::history::traffic(&st.db, id, &q.interface, from, to, st.cfg.history).await?;
@@ -479,9 +480,10 @@ pub async fn cgnat(
     Query(q): Query<WindowQuery>,
 ) -> AppResult<Json<Series<CgnatSample>>> {
     st.routers.get(id).await?;
-    let (from, to) = window_of(&q, st.cfg.history, chrono::Utc::now())?;
+    let now = chrono::Utc::now();
+    let (from, to) = window_of(&q, st.cfg.history, now)?;
     let tel = &st.routers.telemetry;
-    if crate::telemetry::in_memory(from) {
+    if crate::telemetry::in_memory(from, now) {
         return Ok(Json(tel.cgnat(id, from, to)));
     }
     let (step_seconds, samples, source) = crate::history::cgnat(&st.db, id, from, to, st.cfg.history).await?;
