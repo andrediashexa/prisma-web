@@ -12,6 +12,7 @@ COPY . .
 RUN npm run build
 
 FROM node:22-alpine AS run
+LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

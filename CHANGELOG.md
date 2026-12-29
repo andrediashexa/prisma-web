@@ -16,6 +16,11 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.90.2 - Licensed under the GPL — 2026-12-29
+
+### Changed
+- prisma-web is licensed under the GNU GPL, version 3 or later (#174), as the Prisma contract its images build against has been since Prisma 0.161.14: the repository carries `LICENSE`, the manifests name `GPL-3.0-or-later` (they said `UNLICENSED`), the images carry the `org.opencontainers.image.licenses` label, and the README has a Licence section
+
 ## 0.90.1 - A steady traffic-by-content test — 2026-12-29
 
 ### Fixed
