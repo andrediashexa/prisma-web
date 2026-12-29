@@ -11,7 +11,7 @@ use crate::audit::{self, Entry};
 use crate::auth::{ClientMeta, CurrentUser, Role};
 use crate::error::{AppError, AppResult};
 use crate::grpc::{self, req};
-use crate::telemetry::{CgnatSample, RateSample, Series};
+use crate::telemetry::{CgnatSample, RatePoint, Series};
 use crate::AppState;
 
 /// Generates a GET handler that just forwards a parameterless Prisma call.
@@ -415,25 +415,43 @@ pub async fn show(
 #[derive(Deserialize)]
 pub struct TrafficQuery {
     interface: String,
-    #[serde(default = "default_minutes")]
-    minutes: u32,
+    #[serde(flatten)]
+    window: WindowQuery,
 }
 
-#[derive(Deserialize)]
+/// A chart's window (#176): the last `minutes` (60 by default), or `from` to `to` (RFC 3339; `to`
+/// defaults to now). Up to as far back as the hours are kept.
+#[derive(Deserialize, Default)]
 pub struct WindowQuery {
-    #[serde(default = "default_minutes")]
-    minutes: u32,
+    #[serde(default, deserialize_with = "crate::routes::opt_u32")]
+    minutes: Option<u32>,
+    #[serde(default)]
+    from: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default)]
+    to: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-fn default_minutes() -> u32 {
-    60
+/// The window's start and end, checked.
+fn window_of(q: &WindowQuery, keep: crate::history::Retention, now: chrono::DateTime<chrono::Utc>) -> AppResult<(chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>)> {
+    let to = q.to.unwrap_or(now).min(now);
+    let from = match (q.from, q.minutes) {
+        (Some(f), _) => f,
+        (None, m) => to - chrono::Duration::minutes(i64::from(m.unwrap_or(60).max(1))),
+    };
+    if from >= to {
+        return Err(AppError::BadRequest("the start of the window must be before its end".into()));
+    }
+    if from < now - chrono::Duration::days(keep.hour_days) - chrono::Duration::hours(1) {
+        return Err(AppError::BadRequest(format!("the history goes back {} days", keep.hour_days)));
+    }
+    Ok((from, to))
 }
 
 #[derive(serde::Serialize)]
 pub struct TrafficSeries {
     interface: String,
     #[serde(flatten)]
-    series: Series<RateSample>,
+    series: Series<RatePoint>,
 }
 
 pub async fn traffic(
@@ -443,7 +461,14 @@ pub async fn traffic(
     Query(q): Query<TrafficQuery>,
 ) -> AppResult<Json<TrafficSeries>> {
     st.routers.get(id).await?;
-    let series = st.routers.telemetry.traffic(id, &q.interface, q.minutes);
+    let (from, to) = window_of(&q.window, st.cfg.history, chrono::Utc::now())?;
+    let tel = &st.routers.telemetry;
+    let series = if crate::telemetry::in_memory(from) {
+        tel.traffic(id, &q.interface, from, to)
+    } else {
+        let (step_seconds, samples, source) = crate::history::traffic(&st.db, id, &q.interface, from, to, st.cfg.history).await?;
+        Series { step_seconds, samples, live: tel.live(id), source }
+    };
     Ok(Json(TrafficSeries { interface: q.interface, series }))
 }
 
@@ -454,12 +479,40 @@ pub async fn cgnat(
     Query(q): Query<WindowQuery>,
 ) -> AppResult<Json<Series<CgnatSample>>> {
     st.routers.get(id).await?;
-    Ok(Json(st.routers.telemetry.cgnat(id, q.minutes)))
+    let (from, to) = window_of(&q, st.cfg.history, chrono::Utc::now())?;
+    let tel = &st.routers.telemetry;
+    if crate::telemetry::in_memory(from) {
+        return Ok(Json(tel.cgnat(id, from, to)));
+    }
+    let (step_seconds, samples, source) = crate::history::cgnat(&st.db, id, from, to, st.cfg.history).await?;
+    Ok(Json(Series { step_seconds, samples, live: tel.live(id), source }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_is_the_last_minutes_or_a_range_within_the_history() {
+        let keep = crate::history::Retention { minute_days: 7, hour_days: 400 };
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-29T12:00:00Z").unwrap().with_timezone(&chrono::Utc);
+        let w = |minutes: Option<u32>, from: Option<&str>, to: Option<&str>| {
+            let p = |s: &str| chrono::DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&chrono::Utc);
+            window_of(&WindowQuery { minutes, from: from.map(p), to: to.map(p) }, keep, now)
+        };
+        assert_eq!(w(None, None, None).unwrap(), (now - chrono::Duration::hours(1), now), "an hour by default");
+        assert_eq!(w(Some(60 * 24 * 30), None, None).unwrap().0, now - chrono::Duration::days(30));
+        let (f, t) = w(None, Some("2026-12-01T00:00:00Z"), Some("2026-12-02T00:00:00Z")).unwrap();
+        assert_eq!((t - f).num_hours(), 24);
+        assert_eq!(w(None, Some("2026-12-29T11:00:00Z"), Some("2027-01-05T00:00:00Z")).unwrap().1, now, "never past now");
+        assert!(w(None, Some("2026-12-02T00:00:00Z"), Some("2026-12-01T00:00:00Z")).is_err(), "backwards");
+        assert!(w(None, Some("2025-01-01T00:00:00Z"), None).is_err(), "older than the hours are kept");
+        let parse = |qs: &str| axum::extract::Query::<TrafficQuery>::try_from_uri(&format!("/x?{qs}").parse().unwrap()).unwrap().0;
+        let q = parse("interface=wan0&minutes=1440");
+        assert_eq!((q.interface.as_str(), q.window.minutes), ("wan0", Some(1440)), "a number behind flatten");
+        let q = parse("interface=wan0&from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z");
+        assert!(q.window.from.is_some() && q.window.to.is_some() && q.window.minutes.is_none());
+    }
 
     #[test]
     fn a_schedule_is_cancelled_by_what_it_does() {

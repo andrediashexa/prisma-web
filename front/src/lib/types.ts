@@ -401,12 +401,17 @@ export interface Series<T> {
   samples: T[]
   /** false when the router's telemetry stream is down. */
   live: boolean
+  /** Where the points came from (#176): the 24-hour memory, or the stored minutes or hours. */
+  source?: "memory" | "minute" | "hour"
 }
 
 export interface RateSample {
   timestamp: string
   rx_bps: number
   tx_bps: number
+  /** The highest sample in the point's step (#176). */
+  rx_peak?: number
+  tx_peak?: number
 }
 
 export interface CgnatSample {

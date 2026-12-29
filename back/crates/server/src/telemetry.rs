@@ -27,7 +27,7 @@ use crate::registry::RouterHandle;
 
 const SAMPLE_MS: u32 = 5_000;
 const RETENTION: Duration = Duration::from_secs(24 * 3600);
-const MAX_POINTS: usize = 180;
+pub const MAX_POINTS: usize = 180;
 /// Events that arrive right after an action taken through the web UI are its
 /// echo and do not become a second log entry.
 const ECHO_WINDOW: Duration = Duration::from_secs(8);
@@ -37,6 +37,39 @@ pub struct RateSample {
     pub timestamp: DateTime<Utc>,
     pub rx_bps: u64,
     pub tx_bps: u64,
+}
+
+/// A point of a traffic chart: the average rate over its bucket, and the highest sample in it
+/// (#176). The timestamp is the bucket's last sample (memory) or its end (stored history).
+#[derive(Clone, Copy, Serialize, Debug, PartialEq)]
+pub struct RatePoint {
+    pub timestamp: DateTime<Utc>,
+    pub rx_bps: u64,
+    pub tx_bps: u64,
+    pub rx_peak: u64,
+    pub tx_peak: u64,
+}
+
+/// One interface's minute, as the long history stores it (#176).
+#[derive(Clone, Debug, PartialEq)]
+pub struct IfaceMinute {
+    pub iface: String,
+    pub at: DateTime<Utc>,
+    pub rx_bps: u64,
+    pub tx_bps: u64,
+    pub rx_peak: u64,
+    pub tx_peak: u64,
+}
+
+/// The CGNAT's minute, as the long history stores it (#176).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CgnatMinute {
+    pub at: DateTime<Utc>,
+    pub subscribers: u64,
+    pub ports_in_use: u64,
+    pub sessions: u64,
+    pub sessions_peak: u64,
+    pub refusals: u64,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -54,6 +87,9 @@ pub struct Series<T> {
     pub samples: Vec<T>,
     /// `false` when the router's telemetry stream is down.
     pub live: bool,
+    /// Where the points came from (#176): `memory` (the last 24 hours, 5-second samples), or the
+    /// stored history, `minute` (a minute each) or `hour` (an hour each).
+    pub source: &'static str,
 }
 
 /// One of the box's CGNAT log export events (`log-*`, Prisma 0.149.15). They
@@ -99,6 +135,9 @@ struct RouterData {
     /// events are the echo (Event.revision, Prisma 0.149.2, #30).
     own_revisions: VecDeque<String>,
     log_events: VecDeque<LogEvent>,
+    /// The oldest instant the box's history refilled since the long history last read it (#176):
+    /// it writes those minutes again.
+    refilled_since: Option<DateTime<Utc>>,
 }
 
 /// How many of its own revisions are remembered per router.
@@ -162,33 +201,72 @@ impl Telemetry {
         }
     }
 
-    pub fn traffic(&self, id: Uuid, iface: &str, minutes: u32) -> Series<RateSample> {
+    pub fn traffic(&self, id: Uuid, iface: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Series<RatePoint> {
         let routers = self.shared.routers.lock().unwrap();
         let data = routers.get(&id);
         let samples: Vec<RateSample> = data
             .and_then(|d| d.ifaces.get(iface))
-            .map(|q| window(q, minutes).copied().collect())
+            .map(|q| between(q, from, to).copied().collect())
             .unwrap_or_default();
-        let (step, samples) = downsample(samples, minutes, |c| RateSample {
+        let (step, samples) = downsample(samples, span(from, to), |c| RatePoint {
             timestamp: c.last().unwrap().timestamp,
             rx_bps: avg(c.iter().map(|s| s.rx_bps)),
             tx_bps: avg(c.iter().map(|s| s.tx_bps)),
+            rx_peak: c.iter().map(|s| s.rx_bps).max().unwrap_or(0),
+            tx_peak: c.iter().map(|s| s.tx_bps).max().unwrap_or(0),
         });
-        Series { step_seconds: step, samples, live: data.is_some_and(|d| d.live) }
+        Series { step_seconds: step, samples, live: data.is_some_and(|d| d.live), source: "memory" }
     }
 
-    pub fn cgnat(&self, id: Uuid, minutes: u32) -> Series<CgnatSample> {
+    pub fn cgnat(&self, id: Uuid, from: DateTime<Utc>, to: DateTime<Utc>) -> Series<CgnatSample> {
         let routers = self.shared.routers.lock().unwrap();
         let data = routers.get(&id);
-        let samples: Vec<CgnatSample> = data.map(|d| window(&d.cgnat, minutes).copied().collect()).unwrap_or_default();
-        let (step, samples) = downsample(samples, minutes, |c| CgnatSample {
-            timestamp: c.last().unwrap().timestamp,
-            subscribers: avg(c.iter().map(|s| s.subscribers)),
-            ports_in_use: avg(c.iter().map(|s| s.ports_in_use)),
-            sessions: avg(c.iter().map(|s| s.sessions)),
-            refusals: c.last().unwrap().refusals,
-        });
-        Series { step_seconds: step, samples, live: data.is_some_and(|d| d.live) }
+        let samples: Vec<CgnatSample> = data.map(|d| between(&d.cgnat, from, to).copied().collect()).unwrap_or_default();
+        let (step, samples) = downsample(samples, span(from, to), merge_cgnat);
+        Series { step_seconds: step, samples, live: data.is_some_and(|d| d.live), source: "memory" }
+    }
+
+    /// Whether the router's telemetry stream is up.
+    pub fn live(&self, id: Uuid) -> bool {
+        self.shared.routers.lock().unwrap().get(&id).is_some_and(|d| d.live)
+    }
+
+    /// The routers telemetry is held for.
+    pub fn ids(&self) -> Vec<Uuid> {
+        self.shared.routers.lock().unwrap().keys().copied().collect()
+    }
+
+    /// The whole minutes from `since` up to the minute `until` starts, for the long history
+    /// (#176): each interface's average and peak rate, and the CGNAT's. Also returns, and forgets,
+    /// how far back the box's history refilled since the last call.
+    pub fn minutes(&self, id: Uuid, since: DateTime<Utc>, until: DateTime<Utc>) -> (Vec<IfaceMinute>, Vec<CgnatMinute>, Option<DateTime<Utc>>) {
+        let mut routers = self.shared.routers.lock().unwrap();
+        let Some(d) = routers.get_mut(&id) else { return (vec![], vec![], None) };
+        let refilled = d.refilled_since.take();
+        let since = refilled.map_or(since, |r| r.min(since));
+        let mut ifaces = Vec::new();
+        for (name, q) in &d.ifaces {
+            ifaces.extend(minutes_of(q, since, until).into_iter().map(|(at, c)| IfaceMinute {
+                iface: name.clone(),
+                at,
+                rx_bps: avg(c.iter().map(|s| s.rx_bps)),
+                tx_bps: avg(c.iter().map(|s| s.tx_bps)),
+                rx_peak: c.iter().map(|s| s.rx_bps).max().unwrap_or(0),
+                tx_peak: c.iter().map(|s| s.tx_bps).max().unwrap_or(0),
+            }));
+        }
+        let cgnat = minutes_of(&d.cgnat, since, until)
+            .into_iter()
+            .map(|(at, c)| CgnatMinute {
+                at,
+                subscribers: avg(c.iter().map(|s| s.subscribers)),
+                ports_in_use: avg(c.iter().map(|s| s.ports_in_use)),
+                sessions: avg(c.iter().map(|s| s.sessions)),
+                sessions_peak: c.iter().map(|s| s.sessions).max().unwrap_or(0),
+                refusals: c.last().map_or(0, |s| s.refusals),
+            })
+            .collect();
+        (ifaces, cgnat, refilled)
     }
 
     pub fn pending(&self, id: Uuid) -> Option<PendingConfirm> {
@@ -234,15 +312,47 @@ impl Stamped for CgnatSample {
     }
 }
 
-fn window<T: Stamped>(q: &VecDeque<T>, minutes: u32) -> impl Iterator<Item = &T> {
-    let since = Utc::now() - chrono::Duration::minutes(minutes.clamp(1, 24 * 60) as i64);
-    q.iter().filter(move |s| s.at() >= since)
+fn merge_cgnat(c: &[CgnatSample]) -> CgnatSample {
+    CgnatSample {
+        timestamp: c.last().unwrap().timestamp,
+        subscribers: avg(c.iter().map(|s| s.subscribers)),
+        ports_in_use: avg(c.iter().map(|s| s.ports_in_use)),
+        sessions: avg(c.iter().map(|s| s.sessions)),
+        refusals: c.last().unwrap().refusals,
+    }
+}
+
+/// Whether the memory holds the window (#176): it starts within the last 24 hours.
+pub fn in_memory(from: DateTime<Utc>) -> bool {
+    from >= Utc::now() - chrono::Duration::from_std(RETENTION).unwrap()
+}
+
+fn span(from: DateTime<Utc>, to: DateTime<Utc>) -> u32 {
+    (to - from).num_seconds().clamp(60, 24 * 3600) as u32
+}
+
+fn between<T: Stamped>(q: &VecDeque<T>, from: DateTime<Utc>, to: DateTime<Utc>) -> impl Iterator<Item = &T> {
+    q.iter().filter(move |s| s.at() >= from && s.at() <= to)
+}
+
+/// The samples of each whole minute in [since, until), by the minute's start.
+fn minutes_of<T: Stamped + Copy>(q: &VecDeque<T>, since: DateTime<Utc>, until: DateTime<Utc>) -> Vec<(DateTime<Utc>, Vec<T>)> {
+    let floor = |t: DateTime<Utc>| DateTime::from_timestamp(t.timestamp().div_euclid(60) * 60, 0).unwrap();
+    let (since, until) = (floor(since), floor(until));
+    let mut out: Vec<(DateTime<Utc>, Vec<T>)> = Vec::new();
+    for s in q.iter().filter(|s| s.at() >= since && s.at() < until) {
+        let m = floor(s.at());
+        match out.last_mut() {
+            Some((at, v)) if *at == m => v.push(*s),
+            _ => out.push((m, vec![*s])),
+        }
+    }
+    out
 }
 
 /// At most `MAX_POINTS` buckets of equal duration over the window. By time,
 /// not by count: backfilled minutes and live 5 s samples share one series.
-fn downsample<T: Stamped>(samples: Vec<T>, minutes: u32, merge: impl Fn(&[T]) -> T) -> (u32, Vec<T>) {
-    let window = minutes.clamp(1, 24 * 60) * 60;
+fn downsample<T: Stamped, U>(samples: Vec<T>, window: u32, merge: impl Fn(&[T]) -> U) -> (u32, Vec<U>) {
     let step = window.div_ceil(MAX_POINTS as u32).max(SAMPLE_MS / 1000);
     let out = samples
         .chunk_by(|a, b| a.at().timestamp().div_euclid(step.into()) == b.at().timestamp().div_euclid(step.into()))
@@ -341,7 +451,12 @@ async fn backfill(h: &RouterHandle, shared: &Shared) {
     }
     let n = samples.len();
     let mut routers = shared.routers.lock().unwrap();
-    apply_history(routers.entry(h.id).or_default(), samples);
+    let d = routers.entry(h.id).or_default();
+    // The long history writes these minutes again (#176).
+    if let Some(first) = samples.first().and_then(|s| s.at).and_then(|t| DateTime::from_timestamp(t.seconds, 0)) {
+        d.refilled_since = Some(d.refilled_since.map_or(first, |r| r.min(first)));
+    }
+    apply_history(d, samples);
     tracing::info!(router = %h.name, samples = n, "telemetry history backfilled");
 }
 
@@ -620,11 +735,11 @@ mod tests {
     #[test]
     fn downsample_caps_points_and_reports_step() {
         // An hour of 5 s samples: 20 s buckets.
-        let (step, out) = downsample(rates(720, 5, 0), 60, |c| c[0]);
+        let (step, out) = downsample(rates(720, 5, 0), 3600, |c| c[0]);
         assert_eq!(step, 20);
         assert!(out.len() <= MAX_POINTS + 1);
         // 24 h: 8 min buckets, whatever the mix of minutes and 5 s samples.
-        let (step, out) = downsample(rates(1440, 60, 0), 24 * 60, |c| c[0]);
+        let (step, out) = downsample(rates(1440, 60, 0), 24 * 3600, |c| c[0]);
         assert_eq!(step, 480);
         assert!(out.len() <= MAX_POINTS + 1);
     }
@@ -654,5 +769,34 @@ mod tests {
         assert_eq!((d.ifaces["wan0"].len(), d.cgnat.len()), (2, 5));
         let wan_newest = d.ifaces["wan0"].back().unwrap().timestamp;
         assert_eq!(newest(&d), Some(wan_newest), "the oldest of each series' newest sample");
+    }
+
+    #[test]
+    fn minutes_group_whole_minutes_only() {
+        let base = DateTime::from_timestamp(1_800_000_000 / 60 * 60, 0).unwrap();
+        let q: VecDeque<RateSample> = (0..30).map(|i| RateSample { timestamp: base + chrono::Duration::seconds(i * 5), rx_bps: i as u64, tx_bps: 0 }).collect();
+        // 150 s of samples: minute 0 and minute 1 are whole, minute 2 is still running.
+        let m = minutes_of(&q, base, base + chrono::Duration::seconds(150));
+        assert_eq!(m.iter().map(|(at, v)| ((*at - base).num_seconds(), v.len())).collect::<Vec<_>>(), [(0, 12), (60, 12)]);
+        // From the middle of a minute: the whole minute is taken.
+        assert_eq!(minutes_of(&q, base + chrono::Duration::seconds(30), base + chrono::Duration::seconds(120)).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_router_s_minutes_carry_averages_peaks_and_the_refill() {
+        let t = Telemetry::new(sqlx::PgPool::connect_lazy("postgres://x@localhost/x").unwrap());
+        let id = Uuid::new_v4();
+        let base = DateTime::from_timestamp(1_800_000_000 / 60 * 60, 0).unwrap();
+        {
+            let mut r = t.shared.routers.lock().unwrap();
+            let d = r.entry(id).or_default();
+            d.ifaces.insert("wan0".into(), [10, 30, 20].iter().enumerate().map(|(i, v)| RateSample { timestamp: base + chrono::Duration::seconds(i as i64 * 5), rx_bps: *v, tx_bps: 1 }).collect());
+            d.refilled_since = Some(base - chrono::Duration::hours(2));
+        }
+        let (ifaces, cgnat, refilled) = t.minutes(id, base, base + chrono::Duration::minutes(1));
+        assert_eq!(ifaces, [IfaceMinute { iface: "wan0".into(), at: base, rx_bps: 20, tx_bps: 1, rx_peak: 30, tx_peak: 1 }]);
+        assert!(cgnat.is_empty());
+        assert_eq!(refilled, Some(base - chrono::Duration::hours(2)));
+        assert_eq!(t.minutes(id, base, base + chrono::Duration::minutes(1)).2, None, "the refill is read once");
     }
 }

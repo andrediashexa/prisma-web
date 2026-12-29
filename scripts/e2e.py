@@ -27,7 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 PASSED = 0
 
@@ -108,6 +108,35 @@ def check_backfill(admin, R, iface, registered_at):
     traffic = older(f"{R}/metrics/traffic?interface={iface}&minutes=1440")
     cgnat = older(f"{R}/metrics/cgnat?minutes=1440")
     check(traffic and cgnat, f"charts backfilled from GetHistory ({len(traffic)} traffic and {len(cgnat)} CGNAT points before registration)")
+
+
+def long_history_checks(admin, R):
+    """The charts' long history (#176): the minutes stored each minute, from the box's refilled day
+    on, and the hours from them; windows beyond 24 hours and ranges typed by hand."""
+    now = datetime.now(timezone.utc)
+    iso = lambda t: t.isoformat().replace("+00:00", "Z")
+    # 30 to 2 hours ago starts before the memory's day: it reads the stored minutes.
+    rng = f"from={iso(now - timedelta(hours=30))}&to={iso(now - timedelta(hours=2))}"
+    b = wait_for(
+        lambda: (lambda b: (b.get("source") == "minute" and len(b.get("samples", [])) > 10, b))(admin.get(f"{R}/metrics/traffic?interface=wan0&{rng}")[1]),
+        "a range older than a day reads the stored minutes (#176)", timeout=150)
+    pts = (b or {}).get("samples", [])
+    check(pts and all(p["rx_peak"] >= p["rx_bps"] and p["tx_peak"] >= p["tx_bps"] for p in pts) and b["step_seconds"] % 60 == 0,
+          "each stored point carries its average and its highest sample, in whole minutes", pts[:2])
+    check(pts and all(now - timedelta(hours=30) < datetime.fromisoformat(p["timestamp"]) <= now - timedelta(hours=2) for p in pts),
+          "a range's points lie within it", [pts[0]["timestamp"], pts[-1]["timestamp"]] if pts else pts)
+    st, b = admin.get(f"{R}/metrics/traffic?interface=wan0&minutes={30 * 1440}")
+    check(st == 200 and b["source"] == "hour" and b["step_seconds"] == 4 * 3600 and len(b["samples"]) >= 1,
+          "30 days read the hours, a point every 4 hours", {k: b.get(k) for k in ("source", "step_seconds")} if b else b)
+    st, b = admin.get(f"{R}/metrics/cgnat?minutes={7 * 1440}")
+    check(st == 200 and b["source"] == "minute" and len(b["samples"]) > 10 and all(p["sessions"] >= 0 for p in b["samples"]),
+          "a week of CGNAT reads the stored minutes", {k: b.get(k) for k in ("source", "step_seconds")} if b else b)
+    st, b = admin.get(f"{R}/metrics/traffic?interface=wan0&minutes=60")
+    check(st == 200 and b["source"] == "memory", "the last hour still reads the memory", b.get("source") if b else b)
+    st, b = admin.get(f"{R}/metrics/traffic?interface=wan0&from={iso(now - timedelta(hours=1))}&to={iso(now - timedelta(hours=2))}")
+    check(st == 422 and "before its end" in str(b), "a backwards range is refused", b)
+    st, b = admin.get(f"{R}/metrics/cgnat?from={iso(now - timedelta(days=500))}")
+    check(st == 422 and "400 days" in str(b), "a range older than the hours are kept is refused", b)
 
 
 def tls_test(client, url, profile=None, server_name=None):
@@ -3197,6 +3226,7 @@ def main():
         )
         check(all(s["rx_bps"] >= 0 and s["tx_bps"] >= 0 for s in series["samples"]), "rates never negative")
         check_backfill(admin, R, "wan0", registered_at)
+        long_history_checks(admin, R)
 
         # --- configuration flow ---------------------------------------------------
         st, running = admin.get(f"{R}/config/running")

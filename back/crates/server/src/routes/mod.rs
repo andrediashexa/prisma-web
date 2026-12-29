@@ -161,3 +161,20 @@ pub fn router(state: AppState) -> Router {
 async fn health() -> Json<Value> {
     Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
 }
+
+/// An optional whole number from a query string, also behind `#[serde(flatten)]`, where
+/// serde_urlencoded hands every value over as a string (#176).
+pub fn opt_u32<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum N {
+        S(String),
+        N(u32),
+    }
+    match <Option<N> as serde::Deserialize>::deserialize(d)? {
+        None => Ok(None),
+        Some(N::N(n)) => Ok(Some(n)),
+        Some(N::S(s)) if s.trim().is_empty() => Ok(None),
+        Some(N::S(s)) => s.trim().parse().map(Some).map_err(|_| serde::de::Error::custom(format!("'{s}' is not a whole number"))),
+    }
+}

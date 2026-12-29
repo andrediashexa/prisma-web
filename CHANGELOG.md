@@ -16,6 +16,12 @@ Portuguese and are kept as published (issue #15).
 | **How** | Written by hand from the issues, never generated from the commits. |
 | **How much** | One section per version. |
 
+## 0.92.0 - Charts beyond 24 hours — 2026-12-29
+
+### Changed
+- The traffic and CGNAT charts go back up to a year, or any range typed by hand (#176): a Period menu offers 15 min, 1 h, 6 h, 24 h, 7 d, 30 d, 90 d and 1 y, and "Custom range…" takes a start and an end in your time zone. Beyond the last 24 hours the charts read the history prisma-web now stores in PostgreSQL. It keeps a row a minute per interface for 7 days (`HISTORY_MINUTE_DAYS`) and a row an hour for 400 days (`HISTORY_HOUR_DAYS`). A point over a longer step is its average, and the tooltip gives the highest sample in it. The stored history starts on the upgrade, with the day the box still holds
+- `/metrics/traffic` and `/metrics/cgnat` take `minutes` up to a year, or `from` and `to`, and say where the points came from (`source`: `memory`, `minute` or `hour`)
+
 ## 0.91.0 - Single sign-on on its own page — 2026-12-29
 
 ### Changed

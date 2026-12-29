@@ -33,6 +33,8 @@ pub struct Config {
     /// the real providers; set only to point the tests at the simulated provider.
     pub sso_google_issuer: Option<String>,
     pub sso_microsoft_authority: Option<String>,
+    /// The charts' long history (#176): how many days its minutes and its hours are kept.
+    pub history: crate::history::Retention,
 }
 
 impl Config {
@@ -55,7 +57,11 @@ impl Config {
             content_refresh: !matches!(var("CONTENT_REFRESH").as_deref().map(str::to_lowercase).as_deref(), Some("off" | "false" | "0" | "no")),
             sso_google_issuer: var("SSO_GOOGLE_ISSUER").map(|v| v.trim_end_matches('/').to_string()),
             sso_microsoft_authority: var("SSO_MICROSOFT_AUTHORITY").map(|v| v.trim_end_matches('/').to_string()),
+            history: crate::history::Retention { minute_days: parse("HISTORY_MINUTE_DAYS", "7")?, hour_days: parse("HISTORY_HOUR_DAYS", "400")? },
         };
+        if !(1..=90).contains(&cfg.history.minute_days) || !(1..=3660).contains(&cfg.history.hour_days) {
+            bail!("HISTORY_MINUTE_DAYS must be 1 to 90 and HISTORY_HOUR_DAYS 1 to 3660");
+        }
         if cfg.session_ttl.is_zero() {
             bail!("SESSION_TTL_HOURS must be greater than zero");
         }

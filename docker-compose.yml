@@ -52,6 +52,9 @@ services:
       # The catalog of contents (#130) refreshes daily from the providers' published ranges and
       # RIPEstat; "off" for an installation without the Internet.
       CONTENT_REFRESH: ${CONTENT_REFRESH:-on}
+      # The charts' long history (#176): days its minutes and its hours are kept.
+      HISTORY_MINUTE_DAYS: ${HISTORY_MINUTE_DAYS:-7}
+      HISTORY_HOUR_DAYS: ${HISTORY_HOUR_DAYS:-400}
       # Single sign-on (#161) reads Google's and Microsoft's discovery documents. Leave these
       # unset: the tests set them to the simulated provider (sso-mock, docs/sso.md).
       SSO_GOOGLE_ISSUER: ${SSO_GOOGLE_ISSUER:-}
